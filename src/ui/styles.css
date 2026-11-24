@@ -260,9 +260,11 @@ input {
   color: #ffffff;
 }
 
-.app-header .button:hover:not(:disabled):not(.primary) {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: #ffffff;
+@media (hover: hover) and (pointer: fine) {
+  .app-header .button:hover:not(:disabled):not(.primary) {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: #ffffff;
+  }
 }
 
 .header-menu-toggle {
@@ -361,8 +363,10 @@ input {
   cursor: pointer;
 }
 
-.button:hover:not(:disabled) {
-  border-color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .button:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
 }
 
 .button.primary {
@@ -729,9 +733,14 @@ th.n {
   border-top: 3px solid var(--text);
 }
 
-.cart-break:hover::before,
 .cart-break:focus-visible::before {
   border-top-color: var(--accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cart-break:hover::before {
+    border-top-color: var(--accent);
+  }
 }
 
 .cart-forced {
@@ -1133,4 +1142,94 @@ select {
 
 .show-title .status-chip + .tag {
   margin-left: 0.9rem;
+}
+
+/* Motion. Small and quick: the app is used on a phone in a venue, so nothing here delays a tap. Screen only; print.css is
+   untouched. Movement is dropped for people who ask for less motion, and the fades stay. */
+@media screen {
+  :root {
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .button {
+    transition:
+      transform 160ms var(--ease-out),
+      border-color 120ms ease,
+      background-color 120ms ease;
+  }
+
+  .button:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  .cart-break::before {
+    transition: border-color 120ms ease;
+  }
+
+  .toast {
+    transition:
+      opacity 200ms var(--ease-out),
+      transform 200ms var(--ease-out);
+
+    @starting-style {
+      opacity: 0;
+      transform: translateX(-50%) translateY(0.75rem);
+    }
+  }
+
+  .dialog[open] {
+    transition:
+      opacity 200ms var(--ease-out),
+      transform 200ms var(--ease-out);
+
+    @starting-style {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+
+  .dialog[open]::backdrop {
+    transition: background-color 200ms ease;
+
+    @starting-style {
+      background-color: rgba(0, 0, 0, 0);
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .header-menu.open {
+      transition:
+        opacity 150ms var(--ease-out),
+        transform 150ms var(--ease-out);
+
+      @starting-style {
+        opacity: 0;
+        transform: translateY(-0.5rem);
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .button:active:not(:disabled) {
+      transform: none;
+    }
+
+    .toast {
+      @starting-style {
+        transform: translateX(-50%);
+      }
+    }
+
+    .dialog[open] {
+      @starting-style {
+        transform: none;
+      }
+    }
+
+    .header-menu.open {
+      @starting-style {
+        transform: none;
+      }
+    }
+  }
 }
