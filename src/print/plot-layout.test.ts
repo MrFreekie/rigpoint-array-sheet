@@ -84,6 +84,19 @@ describe('scale', () => {
     expect(markerSizeMm(400)).toBe(2);
   });
 
+  it('lays out an array absurdly far from the origin, as a damaged file can give, leaving out the grid that would never end', () => {
+    for (const x of [1e20, 1e308, -1e308]) {
+      const result = parseFixture('e');
+      const first = result.report.sources[0]!;
+      result.report.sources[0] = { ...first, position: { ...first.position!, x } };
+      const doc = newDoc(result, 'e.pdf');
+      const content = plotContent(doc, sheetModel(doc, false))!;
+      const pages = layoutPlotPages({ ...content, footer: () => '' }, estimateWidth);
+      expect(pages.length).toBeGreaterThan(0);
+      expect(pages[0]!.ops.filter((o) => o.op === 'line' && o.color === 'grid').length).toBeLessThan(1000);
+    }
+  });
+
   it('draws a scale bar of a round length no longer than the room', () => {
     expect(scaleBarMetres(1000 / 150, 60)).toBe(5);
     expect(scaleBarMetres(1000 / 400, 60)).toBe(20);

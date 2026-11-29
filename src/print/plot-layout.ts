@@ -44,6 +44,8 @@ export const PLOT_TABLE_ROWS = 24;
 const CONTINUED_ROWS = 40;
 /** The closest the grid lines are drawn on paper. */
 const GRID_MIN_MM = 1.5;
+/** More grid lines than this across the frame means the figures are absurd, and no grid is drawn. */
+const GRID_STEPS_MAX = 10_000;
 
 export const CHECK_BAR_MM = 100;
 export const CHECK_BAR_TEXT = 'This bar is 100 mm long when printed at 100 percent. Measure it to check the scale.';
@@ -558,6 +560,9 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
   while (grid * s < GRID_MIN_MM) grid += base;
   const gridSteps = (lo: number, hi: number): number[] => {
     const out: number[] = [];
+    // A place absurdly far from the origin, as only a damaged or edited file can give, gets no grid rather than a loop
+    // that cannot end: past 2^50 steps adding one no longer moves k.
+    if (!Number.isFinite(lo) || !Number.isFinite(hi) || (hi - lo) / grid > GRID_STEPS_MAX || Math.abs(lo / grid) > 2 ** 50) return out;
     for (let k = Math.ceil(lo / grid); k * grid <= hi; k++) if (k !== 0) out.push(k * grid);
     return out;
   };
