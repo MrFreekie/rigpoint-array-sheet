@@ -5,6 +5,7 @@ import { autoBreaks, cartRows, defaultCartSizes, forcedBreaks, groupsOf, normali
 import { matchByName } from '../engine/compare';
 import { GRID_DEFAULT_M } from '../engine/grid';
 import { EMPTY_EXTRA, trackExtras, type ExtraText } from '../engine/extra-weight';
+import { trackCablePicks, type CablePick, type CustomPoint } from '../engine/extra-points';
 import { cleanSymbolValue, defaultPair, defaultSymbolValues, isDefaultPair, SHAPES, sameSymbolValues, symbolValue, trackMarkers, type Marker, type MarkerPair, type PickupSide, type Shape, type SymbolValues } from '../engine/markers';
 import { fitPatch, patchUsed, trackPatches, type PatchField, type PatchRow, type PatchValue } from '../engine/patch';
 import type { ParseResult, Problem } from '../engine/types';
@@ -115,6 +116,10 @@ export interface Doc {
   cartSizes: CartSize[];
   /** The carts of an array the person cut by hand, by position in the report: the index of the first row of every cart after the first. Arrays not listed are automatic. Saved in the file. */
   carts: Record<number, number[]>;
+  /** Cable picks added to the rigging plot, in the order they were added. Content, so a read-only file cannot change them. Saved in the file. */
+  cablePicks: CablePick[];
+  /** Custom points typed for the rigging plot, in the order they were added. Content, so a read-only file cannot change them. Saved in the file. */
+  customPoints: CustomPoint[];
 }
 
 /** What the rigging plot draws besides the pickups: the Position dot of every array, and the outline of every array. */
@@ -158,6 +163,8 @@ export function newDoc(result: ParseResult, sourceName: string): Doc {
     underlay: null,
     cartSizes: defaultCartSizes(),
     carts: {},
+    cablePicks: [],
+    customPoints: [],
   };
 }
 
@@ -210,7 +217,7 @@ export function editKey(doc: Doc): string {
     Object.entries(r)
       .filter(([, text]) => text.trim() !== '')
       .sort(([a], [b]) => Number(a) - Number(b));
-  return JSON.stringify([doc.job, offsets, doc.status, doc.revision, doc.sourceName, doc.result, skipped, typed(doc.titles), typed(doc.notes), deletedList(doc), savedMarkers(doc), SHAPES.map((shape) => symbolValue(doc.symbolValues, shape)), savedExtras(doc), typed(doc.depths), savedPatches(doc), doc.underlay, doc.cartSizes, savedCarts(doc), offPlot, doc.plotPrintOff, doc.plotShow.position, doc.plotShow.outlines]);
+  return JSON.stringify([doc.job, offsets, doc.status, doc.revision, doc.sourceName, doc.result, skipped, typed(doc.titles), typed(doc.notes), deletedList(doc), savedMarkers(doc), SHAPES.map((shape) => symbolValue(doc.symbolValues, shape)), savedExtras(doc), typed(doc.depths), savedPatches(doc), doc.underlay, doc.cartSizes, savedCarts(doc), offPlot, doc.plotPrintOff, doc.plotShow.position, doc.plotShow.outlines, doc.cablePicks, doc.customPoints]);
 }
 
 /** The plot symbols that are not the default, by position, in order. Only what is saved counts, not a read-only file's override. */
@@ -351,6 +358,16 @@ export function withMarker(doc: Doc, index: number, side: PickupSide, marker: Ma
   return { ...doc, markers: set(doc.markers), markerOverride: null };
 }
 
+/** Replace the list of cable picks. A read-only file cannot change. */
+export function withCablePicks(doc: Doc, picks: CablePick[]): Doc {
+  return doc.locked ? doc : { ...doc, cablePicks: picks };
+}
+
+/** Replace the list of custom points. A read-only file cannot change. */
+export function withCustomPoints(doc: Doc, points: CustomPoint[]): Doc {
+  return doc.locked ? doc : { ...doc, customPoints: points };
+}
+
 /** Import a venue, or remove it with null. Replacing one starts with every layer on. A read-only file cannot change. */
 export function withUnderlay(doc: Doc, underlay: Underlay | null): Doc {
   return doc.locked ? doc : { ...doc, underlay };
@@ -430,6 +447,7 @@ export function updatedDoc(doc: Doc, fresh: ParseResult, sourceName: string): Do
     depths: carry(doc.depths, (t) => t.trim() !== ''),
     patches: trackPatches(doc.result.report, fresh.report, doc.patches).kept,
     carts: trackCarts(doc.result.report, fresh.report, doc.carts).kept,
+    cablePicks: trackCablePicks(doc.result.report, fresh.report, doc.cablePicks).kept,
   };
 }
 

@@ -5,7 +5,7 @@
 // The file is plain ASCII in the old R12 layout, which every CAD program reads. It has no library behind it.
 
 import { markerPrims, symbolValue, type Shape } from '../engine/markers';
-import { dotRadiusMm, layoutPlotPages, MARKER_REAL_M, type PlotInput, type PlotPlan } from './plot-layout';
+import { dotRadiusMm, layoutPlotPages, MARKER_REAL_M, placedExtras, type PlotInput, type PlotPlan } from './plot-layout';
 import type { Measure } from './array-image';
 import { PT_PER_MM } from './pdf-layout';
 import { plotSmallPrint } from './small-print';
@@ -31,6 +31,9 @@ const LAYERS: Layer[] = [
   { name: 'POSITIONS', colour: 7, linetype: 'CONTINUOUS' },
   { name: 'PICKUPS', colour: 7, linetype: 'CONTINUOUS' },
   { name: 'PICKUP_LINKS', colour: 8, linetype: 'CONTINUOUS' },
+  { name: 'CABLE_PICKS', colour: 7, linetype: 'CONTINUOUS' },
+  { name: 'CUSTOM_POINTS', colour: 7, linetype: 'CONTINUOUS' },
+  { name: 'CABLE_PICK_LINES', colour: 8, linetype: 'DASHED' },
   { name: 'LABELS', colour: 7, linetype: 'CONTINUOUS' },
   { name: 'LEADERS', colour: 8, linetype: 'CONTINUOUS' },
   { name: 'ORIGIN', colour: 7, linetype: 'DASHDOT' },
@@ -276,6 +279,15 @@ export function plotDxf(input: PlotInput, measure: Measure, options: { venue?: b
     for (const m of markerPrims(p.marker.shape, half * 2)) {
       if (m.kind === 'circle') w.circle(layer, x + m.cx, y + m.cy, m.r);
       else w.line(layer, x + m.x1, y + m.y1, x + m.x2, y + m.y2);
+    }
+  }
+  // Cable picks and custom points, with the dashed lines a cable pick is found from.
+  for (const p of placedExtras(input)) {
+    for (const [a, b] of p.guides) w.line('CABLE_PICK_LINES', mm(a.x), mm(a.y), mm(b.x), mm(b.y));
+    const layer = p.kind === 'cable' ? 'CABLE_PICKS' : 'CUSTOM_POINTS';
+    for (const m of markerPrims(p.shape, half * 2)) {
+      if (m.kind === 'circle') w.circle(layer, mm(p.at.x) + m.cx, mm(p.at.y) + m.cy, m.r);
+      else w.line(layer, mm(p.at.x) + m.x1, mm(p.at.y) + m.y1, mm(p.at.x) + m.x2, mm(p.at.y) + m.y2);
     }
   }
   const byArray = new Map<number, typeof input.points[number][]>();

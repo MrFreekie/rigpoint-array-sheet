@@ -147,6 +147,9 @@ export const MIGRATIONS: Record<number, Migration> = {
   // report for an array whose report names its pickups left and right. A file from before has neither. Nothing in an older file
   // changes; the step makes older copies of the app refuse every version 21 file, because they would drop the sides when they saved.
   20: (file) => file,
+  // Version 22 added cable picks and custom points, extra rigging points drawn on the plot and listed in the rigging summary.
+  // Earlier files had none. An older copy of the app would drop them when it saved, so it refuses version 22 files.
+  21: (file) => ({ ...file, cable_picks: [], custom_points: [] }),
 };
 
 export function migrate(

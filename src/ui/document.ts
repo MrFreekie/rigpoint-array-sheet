@@ -26,6 +26,8 @@ export {
   withPatch,
   withPlotPrinted,
   withPlotShow,
+  withCablePicks,
+  withCustomPoints,
   STATUS_LABELS,
   STATUSES,
   updatedDoc,

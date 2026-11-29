@@ -1,0 +1,264 @@
+// Cable picks and custom points: two pop-outs opened from the plot controls under the plot preview, on the same Dialog as
+// Venue. A change shows on the plot at once. In a read-only file they open to be looked at and change nothing.
+
+import { useId } from 'react';
+import { isTypingExtra } from '../engine/extra-weight';
+import {
+  CABLE_PICKS_MAX,
+  cleanPointText,
+  CUSTOM_POINTS_MAX,
+  isTypingCoord,
+  isValidCoord,
+  isValidPointWeight,
+  lineChoices,
+  newCablePick,
+  newCustomPoint,
+  notPlacedText,
+  parseRefKey,
+  POINT_NAME_MAX,
+  POINT_NOTES_MAX,
+  refKey,
+  type CablePick,
+  type CustomPoint,
+  type ExtraPoint,
+} from '../engine/extra-points';
+import { SHAPE_NAME, SHAPES, symbolValue, type Shape, type SymbolValues } from '../engine/markers';
+import type { PlotPoint } from '../engine/plot';
+import { Dialog } from './Dialog';
+
+/** The label of a button that opens one of the boxes: its name, then how many points it holds. */
+export const pointsButtonLabel = (name: string, count: number): string => (count === 0 ? name : `${name}: ${count}`);
+
+const WEIGHT_HINT = 'Shown on the plot and the rigging summary only. Never added to any load or total.';
+
+function SymbolSelect({ label, value, values, disabled, onChange }: { label: string; value: Shape; values: Readonly<SymbolValues>; disabled: boolean; onChange: (s: Shape) => void }) {
+  return (
+    <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as Shape)}>
+      {SHAPES.map((shape) => (
+        <option key={shape} value={shape}>
+          {`${symbolValue(values, shape)}, ${SHAPE_NAME[shape]}`}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+const where = (p: ExtraPoint | undefined): string => (!p ? '' : p.at ? `X ${p.at.x.toFixed(2)} m, Y ${p.at.y.toFixed(2)} m` : notPlacedText(p));
+
+interface CableProps {
+  picks: readonly CablePick[];
+  /** The numbered pickups on the plot, for the drop-downs. */
+  points: readonly PlotPoint[];
+  /** Where each pick lands, in the plot's order: a pick, then its mirror when ticked. */
+  placed: readonly ExtraPoint[];
+  symbolValues: Readonly<SymbolValues>;
+  locked: boolean;
+  onChange: (picks: CablePick[]) => void;
+  onClose: () => void;
+}
+
+export function CablePicksDialog({ picks, points, placed, symbolValues, locked, onChange, onClose }: CableProps) {
+  const id = useId();
+  const choices = lineChoices(points);
+  const set = (i: number, patch: Partial<CablePick>) => onChange(picks.map((p, k) => (k === i ? { ...p, ...patch } : p)));
+  // The plotted cable picks in order, so each pick finds its own and its mirror's place.
+  const cables = placed.filter((p) => p.kind === 'cable');
+  const firsts = picks.map((_, i) => picks.slice(0, i).reduce((sum, p) => sum + (p.mirror ? 2 : 1), 0));
+  return (
+    <Dialog title="Cable picks" onClose={onClose} className="points-dialog">
+      <p className="muted">
+        A cable pick sits where two lines cross. Choose a pair of pickups for the line through both, or one pickup for the line
+        along its array's azimuth. It follows the arrays when the report is updated.
+      </p>
+      {picks.length === 0 ? <p className="muted">No cable picks yet.</p> : null}
+      <div className="points-list">
+        {picks.map((pick, i) => {
+          const at = firsts[i] ?? 0;
+          const own = cables[at];
+          const twin = pick.mirror ? cables[at + 1] : undefined;
+          const label = own?.label ?? `CP${i + 1}`;
+          const bad = !isValidPointWeight(pick.weight);
+          const lineSelect = (which: 'a' | 'b', name: string) => {
+            const ref = pick[which];
+            const known = ref === null || choices.some((c) => refKey(c.ref) === refKey(ref));
+            return (
+              <label className="field">
+                <span>{name}</span>
+                <select value={ref ? refKey(ref) : ''} disabled={locked} onChange={(e) => set(i, { [which]: parseRefKey(e.target.value) })}>
+                  <option value="">Choose pickups</option>
+                  {!known && ref ? <option value={refKey(ref)}>Not on the plot</option> : null}
+                  {choices.map((c) => (
+                    <option key={refKey(c.ref)} value={refKey(c.ref)}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            );
+          };
+          return (
+            <fieldset key={i} className="points-item" data-testid="cable-pick">
+              <legend>{label}</legend>
+              <p className="muted" data-testid="cable-pick-where">
+                {where(own)}
+                {twin ? `. ${twin.label}: ${where(twin)}` : ''}
+              </p>
+              <div className="points-grid">
+                {lineSelect('a', 'First line')}
+                {lineSelect('b', 'Second line')}
+                <label className="field">
+                  <span>Symbol</span>
+                  <SymbolSelect label="Symbol" value={pick.shape} values={symbolValues} disabled={locked} onChange={(shape) => set(i, { shape })} />
+                </label>
+                <label className="field" htmlFor={`${id}-w${i}`}>
+                  <span>Weight (kg)</span>
+                  <input
+                    id={`${id}-w${i}`}
+                    type="text"
+                    inputMode="decimal"
+                    value={pick.weight}
+                    disabled={locked}
+                    aria-invalid={bad}
+                    onChange={(e) => {
+                      if (isTypingExtra(e.target.value)) set(i, { weight: e.target.value });
+                    }}
+                  />
+                </label>
+                <label className="field points-notes">
+                  <span>Notes</span>
+                  <input type="text" value={pick.notes} disabled={locked} maxLength={POINT_NOTES_MAX} onChange={(e) => set(i, { notes: cleanPointText(e.target.value, POINT_NOTES_MAX) })} />
+                </label>
+              </div>
+              <div className="points-row-actions">
+                <label className="check-field">
+                  <input type="checkbox" checked={pick.mirror} disabled={locked} onChange={(e) => set(i, { mirror: e.target.checked })} />
+                  <span>Mirror, also place it at minus X</span>
+                </label>
+                <button type="button" className="button" disabled={locked} onClick={() => onChange(picks.filter((_, k) => k !== i))}>
+                  Remove {label}
+                </button>
+              </div>
+            </fieldset>
+          );
+        })}
+      </div>
+      <p className="muted">{WEIGHT_HINT}</p>
+      <div className="dialog-actions">
+        <button type="button" className="button" data-testid="add-cable-pick" disabled={locked || picks.length >= CABLE_PICKS_MAX || choices.length === 0} onClick={() => onChange([...picks, newCablePick()])}>
+          Add cable pick
+        </button>
+        <button type="button" className="button primary" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+interface CustomProps {
+  points: readonly CustomPoint[];
+  placed: readonly ExtraPoint[];
+  symbolValues: Readonly<SymbolValues>;
+  locked: boolean;
+  onChange: (points: CustomPoint[]) => void;
+  onClose: () => void;
+}
+
+export function CustomPointsDialog({ points, placed, symbolValues, locked, onChange, onClose }: CustomProps) {
+  const set = (i: number, patch: Partial<CustomPoint>) => onChange(points.map((p, k) => (k === i ? { ...p, ...patch } : p)));
+  const customs = placed.filter((p) => p.kind === 'custom');
+  const coord = (i: number, axis: 'x' | 'y', value: string) => (
+    <input
+      type="text"
+      inputMode="decimal"
+      aria-label={`${axis.toUpperCase()} (m), point ${i + 1}`}
+      value={value}
+      disabled={locked}
+      aria-invalid={!isValidCoord(value)}
+      onChange={(e) => {
+        if (isTypingCoord(e.target.value)) set(i, { [axis]: e.target.value });
+      }}
+    />
+  );
+  return (
+    <Dialog title="Custom points" onClose={onClose} className="points-dialog">
+      <p className="muted">
+        A rigging point of your own, drawn on the plot at the X and Y you type, in metres from the Soundvision origin. A point with no
+        name is labelled C1, C2 and so on.
+      </p>
+      {points.length === 0 ? (
+        <p className="muted">No custom points yet.</p>
+      ) : (
+        <div className="table-wrap">
+          <table className="points-table" data-testid="custom-points">
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">X (m)</th>
+                <th scope="col">Y (m)</th>
+                <th scope="col">Symbol</th>
+                <th scope="col">Weight (kg)</th>
+                <th scope="col">Notes</th>
+                <th scope="col">
+                  <span className="visually-hidden">Remove</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {points.map((p, i) => (
+                <tr key={i}>
+                  <td>
+                    <input
+                      type="text"
+                      aria-label={`Name, point ${i + 1}`}
+                      value={p.name}
+                      placeholder={customs[i]?.label}
+                      disabled={locked}
+                      maxLength={POINT_NAME_MAX}
+                      onChange={(e) => set(i, { name: cleanPointText(e.target.value, POINT_NAME_MAX) })}
+                    />
+                  </td>
+                  <td>{coord(i, 'x', p.x)}</td>
+                  <td>{coord(i, 'y', p.y)}</td>
+                  <td>
+                    <SymbolSelect label={`Symbol, point ${i + 1}`} value={p.shape} values={symbolValues} disabled={locked} onChange={(shape) => set(i, { shape })} />
+                  </td>
+                  <td>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label={`Weight (kg), point ${i + 1}`}
+                      value={p.weight}
+                      disabled={locked}
+                      aria-invalid={!isValidPointWeight(p.weight)}
+                      onChange={(e) => {
+                        if (isTypingExtra(e.target.value)) set(i, { weight: e.target.value });
+                      }}
+                    />
+                  </td>
+                  <td>
+                    <input type="text" aria-label={`Notes, point ${i + 1}`} value={p.notes} disabled={locked} maxLength={POINT_NOTES_MAX} onChange={(e) => set(i, { notes: cleanPointText(e.target.value, POINT_NOTES_MAX) })} />
+                  </td>
+                  <td>
+                    <button type="button" className="button" disabled={locked} onClick={() => onChange(points.filter((_, k) => k !== i))}>
+                      Remove
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="muted">{WEIGHT_HINT}</p>
+      <div className="dialog-actions">
+        <button type="button" className="button" data-testid="add-custom-point" disabled={locked || points.length >= CUSTOM_POINTS_MAX} onClick={() => onChange([...points, newCustomPoint()])}>
+          Add custom point
+        </button>
+        <button type="button" className="button primary" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </Dialog>
+  );
+}

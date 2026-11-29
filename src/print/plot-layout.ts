@@ -3,6 +3,8 @@
 // anticlockwise onto the portrait sheet; the renderers do that turn, nothing here knows about it.
 
 import { GRID_DEFAULT_M, gridText } from '../engine/grid';
+import { type ExtraPoint } from '../engine/extra-points';
+import { kgText } from '../engine/extra-weight';
 import { markerPrims, SHAPES, symbolValue, type Shape, type SymbolValues } from '../engine/markers';
 import { type PlotArray, type PlotPoint, type Pt2 } from '../engine/plot';
 import { pickupName } from '../engine/types';
@@ -53,6 +55,8 @@ const COLUMN = { x0: 214, w: 70 };
 const COLUMN_WIDTHS = [6.5, 14, 7.6, 8.7, 9.2, 7.6, 7.6, 8.8];
 const COLUMN_HEADS: readonly (readonly string[])[] = [['Point'], ['Array'], ['Pickup'], ['Load kg'], ['Symbol'], ['X (m)'], ['Y (m)'], ['Spacing', '(m)']];
 const ROW_MM = 4;
+/** The dashes of the lines a cable pick is found from. */
+const GUIDE_DASH = [1.2, 0.9];
 const HEAD_MM = 6;
 /** An array name that needs a second line adds this much to its row. */
 const TABLE_LINE_MM = 2.1;
@@ -67,6 +71,8 @@ const LABEL_MAX_MM = 60;
 export interface PlotInput {
   arrays: readonly PlotArray[];
   points: readonly PlotPoint[];
+  /** Cable picks and custom points. Those with no position are not drawn and not in the plot's table. */
+  extras?: readonly ExtraPoint[];
   /** Arrays left out because the report lacks a position, size or azimuth. */
   notDrawn: readonly string[];
   /** The layers of the venue that are on, drawn grey under everything else. They never change the scale or the page. */
@@ -366,6 +372,25 @@ export function tableRow(p: PlotPoint, values: Readonly<SymbolValues>): string[]
   return [p.label, p.source, p.single ? 'Single' : pickupName(p), p.load === null ? NOT_STATED : String(p.load), symbolValue(values, p.marker.shape), p.at.x.toFixed(2), p.at.y.toFixed(2), p.spacing === null ? '' : p.spacing.toFixed(2)];
 }
 
+type Placed = ExtraPoint & { at: Pt2 };
+
+/** The cable picks and custom points that have a position, in order. */
+export const placedExtras = (input: Pick<PlotInput, 'extras'>): Placed[] => (input.extras ?? []).filter((p): p is Placed => p.at !== null);
+
+/** A cable pick or custom point as a row of the plot's table: the Array column says which it is and Load is its typed weight. */
+export function extraTableRow(p: Placed, values: Readonly<SymbolValues>): string[] {
+  return [p.label, p.kind === 'cable' ? 'Cable pick' : 'Custom point', '', p.weight === null ? '' : kgText(p.weight), symbolValue(values, p.shape), p.at.x.toFixed(2), p.at.y.toFixed(2), ''];
+}
+
+/** How many rows the plot's table has: the pickups, then the cable picks and custom points that are drawn. */
+export const plotRowCount = (input: Pick<PlotInput, 'points' | 'extras'>): number => input.points.length + placedExtras(input).length;
+
+interface TableLine {
+  cells: string[];
+  /** The text of the Array column, which may take two lines. */
+  name: string;
+}
+
 /** The array name on at most two lines, cut in the middle of the second if it is still too long. */
 export function tableNameLines(name: string, measure: Measure): string[] {
   const max = (COLUMN_WIDTHS[1] ?? 0) - 1.2;
@@ -374,7 +399,7 @@ export function tableNameLines(name: string, measure: Measure): string[] {
   return [lines[0] as string, clipMiddle(lines.slice(1).join(' '), TABLE_PT, false, max * PT_PER_MM, measure)];
 }
 
-function tableOps(rows: readonly PlotPoint[], values: Readonly<SymbolValues>, x0: number, y0: number, measure: Measure): { ops: PlotOp[]; bottom: number } {
+function tableOps(rows: readonly TableLine[], x0: number, y0: number, measure: Measure): { ops: PlotOp[]; bottom: number } {
   const ops: PlotOp[] = [];
   const xs = COLUMN_WIDTHS.reduce<number[]>((acc, w, i) => [...acc, (acc[i] ?? x0) + w], [x0]);
   const right = (i: number) => i >= 3;
@@ -388,8 +413,8 @@ function tableOps(rows: readonly PlotPoint[], values: Readonly<SymbolValues>, x0
   y += HEAD_MM;
   ops.push(line(x0, y, x0 + COLUMN.w, y, 0.3, 'ink'));
   for (const p of rows) {
-    const names = tableNameLines(p.source, measure);
-    tableRow(p, values).forEach((t, i) => {
+    const names = tableNameLines(p.name, measure);
+    p.cells.forEach((t, i) => {
       if (i !== 1) cell(i, t, y, i === 0);
     });
     names.forEach((n, k) => ops.push(text((xs[1] ?? 0) + 0.6, y + 0.9 + k * TABLE_LINE_MM, n, TABLE_PT)));
@@ -412,6 +437,10 @@ function extent(input: PlotInput): { x0: number; y0: number; x1: number; y1: num
     ys.push(a.position.y);
   }
   for (const p of input.points) {
+    xs.push(p.at.x);
+    ys.push(p.at.y);
+  }
+  for (const p of placedExtras(input)) {
     xs.push(p.at.x);
     ys.push(p.at.y);
   }
@@ -482,8 +511,6 @@ function venueOps(layers: readonly UnderlayLayer[] | undefined, X: (x: number) =
 
 export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] {
   const pages: PlotPage[] = [];
-  const first = input.points.slice(0, PLOT_TABLE_ROWS);
-  const more = input.points.slice(PLOT_TABLE_ROWS);
 
   // ---- The plan ----
   const ops: PlotOp[] = [];
@@ -507,6 +534,17 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
   const kept = new Set(arrays.map((a) => a.index));
   const points = fits ? input.points : input.points.filter((p) => kept.has(p.arrayIndex) && inside(p.at.x, p.at.y));
   const offPage = input.arrays.filter((a) => !kept.has(a.index)).map((a) => a.name);
+  const extras = placedExtras(input).filter((p) => fits || inside(p.at.x, p.at.y));
+  const tableLines: TableLine[] = [
+    ...input.points.map((p) => ({ cells: tableRow(p, input.symbolValues), name: p.source })),
+    // Every placed point is in the table, like every pickup, even one outside a plot that cannot fit, so the page count agrees.
+    ...placedExtras(input).map((p) => {
+      const cells = extraTableRow(p, input.symbolValues);
+      return { cells, name: cells[1] as string };
+    }),
+  ];
+  const first = tableLines.slice(0, PLOT_TABLE_ROWS);
+  const more = tableLines.slice(PLOT_TABLE_ROWS);
 
   ops.push(...headerOps(input, 'Rigging plot', ratio, measure));
 
@@ -616,6 +654,8 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
   }
   const markerRects: Rect[] = [];
   for (const p of points) markerRects.push(rectAround(X(p.at.x), Y(p.at.y), d / 2 + 0.2));
+  const extraRects = extras.map((p) => rectAround(X(p.at.x), Y(p.at.y), d / 2 + 0.2));
+  markerRects.push(...extraRects);
   const softRects = new Set<Rect>(boxRects.values());
   for (const r of boxRects.values()) occupied.push(r);
   occupied.push(...markerRects);
@@ -640,7 +680,15 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
       segments.push({ x1: X(f.at.x), y1: Y(f.at.y), x2: X(r.at.x), y2: Y(r.at.y) });
     }
   }
+  // The faint dashed lines a cable pick was found from: from each pickup it uses to the pick.
+  for (const p of extras) {
+    for (const [a, b] of p.guides) {
+      ops.push(line(X(a.x), Y(a.y), X(b.x), Y(b.y), 0.12, 'grey', GUIDE_DASH));
+      segments.push({ x1: X(a.x), y1: Y(a.y), x2: X(b.x), y2: Y(b.y) });
+    }
+  }
   for (const p of points) marker(ops, p.marker.shape, X(p.at.x), Y(p.at.y), d);
+  for (const p of extras) marker(ops, p.shape, X(p.at.x), Y(p.at.y), d);
 
   // Labels: pickups first, then the arrays.
   const requests: LabelRequest[] = points.map((p, i) => ({
@@ -648,6 +696,7 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
     ignore: [boxRects.get(p.arrayIndex)].filter((r): r is Rect => !!r),
     lines: [{ text: `${p.label}  ${p.load === null ? 'load not stated' : `${p.load} kg`}`, bold: true }],
   }));
+  extras.forEach((p, i) => requests.push({ anchor: extraRects[i] as Rect, lines: [{ text: p.weight === null ? p.label : `${p.label}  ${kgText(p.weight)} kg`, bold: true }] }));
   const pointLabels = placeLabels(requests, occupied, softRects, segments, bounds, measure);
   const spacings = new Map<number, number>();
   for (const p of points) if (p.which === 'front' && p.spacing !== null) spacings.set(p.arrayIndex, p.spacing);
@@ -743,7 +792,7 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
   }
 
   // ---- The side column: table, legend, small print ----
-  const tbl = tableOps(first, input.symbolValues, COLUMN.x0, FRAME.y0, measure);
+  const tbl = tableOps(first, COLUMN.x0, FRAME.y0, measure);
   ops.push(...tbl.ops);
   let y = tbl.bottom + 4;
   const sw = 6;
@@ -759,6 +808,7 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
     ...(showPosition ? ([[() => ops.push({ op: 'circle', cx: COLUMN.x0 + sw / 2, cy: y + 1.2, r: dotR, width: 0.1, color: 'dot', fill: true }), 'Position']] as [() => void, string][]) : []),
     ...(showOutlines && hasStacks ? ([[() => stackBox(ops, swatch()), 'Stacked array on the ground']] as [() => void, string][]) : []),
     [() => ops.push(line(COLUMN.x0, y + 1.2, COLUMN.x0 + sw, y + 1.2, 0.2, 'grey')), "Between an array's pickups"],
+    ...(extras.some((p) => p.guides.length > 0) ? ([[() => ops.push(line(COLUMN.x0, y + 1.2, COLUMN.x0 + sw, y + 1.2, 0.12, 'grey', GUIDE_DASH)), 'Lines a cable pick is found from']] as [() => void, string][]) : []),
   ];
   ops.push(text(COLUMN.x0, y, 'Key', 5.5, { bold: true }));
   y += 4.2;
@@ -790,14 +840,14 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
     const rows = more.slice(i, i + CONTINUED_ROWS);
     const page = pages.length;
     const cont: PlotOp[] = [...headerOps(input, 'Rigging plot (continued)', 0, measure)];
-    cont.push(...tableOps(rows, input.symbolValues, 0, FRAME.y0, measure).ops);
+    cont.push(...tableOps(rows, 0, FRAME.y0, measure).ops);
     cont.push(...footerOps(input, page, measure));
     pages.push({ ops: cont, ratio: 0, overflow: false });
   }
   return pages;
 }
 
-/** How many pages the plot takes for this many pickup points. */
-export function plotPageCount(points: number): number {
-  return 1 + Math.ceil(Math.max(0, points - PLOT_TABLE_ROWS) / CONTINUED_ROWS);
+/** How many pages the plot takes for this many rows in its table (plotRowCount). */
+export function plotPageCount(rows: number): number {
+  return 1 + Math.ceil(Math.max(0, rows - PLOT_TABLE_ROWS) / CONTINUED_ROWS);
 }

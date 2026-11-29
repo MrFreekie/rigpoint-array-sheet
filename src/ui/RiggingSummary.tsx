@@ -1,7 +1,8 @@
 import { EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, extraTableRows, extrasUsed, weightTableColumns, weightTableRows, type FixationRow, type RiggingRow, type RiggingWeight } from '../engine/sheet';
+import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE } from '../engine/extra-points';
 import { NOT_STATED, num } from './format';
 
-export function RiggingSummary({ rows, weights = [], fixations = [] }: { rows: readonly RiggingRow[]; weights?: readonly RiggingWeight[]; fixations?: readonly FixationRow[] }) {
+export function RiggingSummary({ rows, weights = [], fixations = [], points = [] }: { rows: readonly RiggingRow[]; weights?: readonly RiggingWeight[]; fixations?: readonly FixationRow[]; points?: readonly string[][] }) {
   const used = extrasUsed(rows);
   return (
     <section className="panel" aria-labelledby="rigging-heading">
@@ -62,6 +63,34 @@ export function RiggingSummary({ rows, weights = [], fixations = [] }: { rows: r
                   <td>{r[2]}</td>
                   {r.slice(3).map((v, k) => (
                     <td key={k} className="n">
+                      {v}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {points.length > 0 ? (
+        <div className="table-wrap" data-testid="rigging-extra-points">
+          <table>
+            <caption>{POINT_TABLE_TITLE}</caption>
+            <thead>
+              <tr>
+                {POINT_TABLE_COLUMNS.map((h, i) => (
+                  <th key={h} scope="col" className={POINT_TABLE_LEFT_COLUMNS.includes(i) ? undefined : 'n'}>
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {points.map((r, i) => (
+                <tr key={i}>
+                  <th scope="row" className="n">{r[0]}</th>
+                  {r.slice(1).map((v, k) => (
+                    <td key={k} className={POINT_TABLE_LEFT_COLUMNS.includes(k + 1) ? undefined : 'n'}>
                       {v}
                     </td>
                   ))}

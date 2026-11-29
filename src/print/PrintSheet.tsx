@@ -15,8 +15,9 @@ import { panelHeader, type PanelHeader } from './panel-header';
 import { qrMatrix, qrPath, qrSize } from './qr';
 import { CLOUD_LINK_HEADING, CLOUD_LINK_LABEL, cloudUrlOf } from '../files/cloud-url';
 import { PlotSvg } from './PlotSvg';
-import { plotForPrint, pointLabelOf } from './plot-input';
-import { layoutPlotPages, plotPageCount, PRINT_PALETTE } from './plot-layout';
+import { extraPointsOf, plotForPrint, pointLabelOf } from './plot-input';
+import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE, POINT_TABLE_WIDTHS_MM, pointTableRows } from '../engine/extra-points';
+import { layoutPlotPages, plotPageCount, plotRowCount, PRINT_PALETTE } from './plot-layout';
 import { SMALL_PRINT } from './small-print';
 import { canvasMeasurePt } from './array-image';
 import { CARD_W_MM, FULL_H_MM, MIN_FULL_SCALE, PAGE_W_MM, fitScale, planPages } from './layout';
@@ -167,6 +168,7 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
   const weights = useMemo(() => riggingWeights(model.sources, model.printedSources, extraOf), [model.sources, model.printedSources, extraOf]);
   const extrasOn = extrasUsed(rigging);
   const fixations = useMemo(() => riggingFixations(model.sources, model.printedSources), [model.sources, model.printedSources]);
+  const pointRows = useMemo(() => pointTableRows(extraPointsOf(doc, model), doc.symbolValues, NOT_STATED), [doc, model]);
   const showNotes = riggingNotes(doc.job);
   // Names too long for their column are cut with an ellipsis, by the same rule as the PDF.
   const rigMeasure = useMemo(() => canvasMeasurePt(), []);
@@ -199,7 +201,7 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [rigging, fixations]);
+  }, [rigging, fixations, pointRows]);
 
   const sized = useMemo(() => {
     const measure = canvasMeasurePt();
@@ -211,7 +213,7 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
   useEffect(() => onOverflow?.(overflow), [overflow, onOverflow]);
 
   const plotData = useMemo(() => plotForPrint(doc, model), [doc, model]);
-  const plotCount = plotData ? plotPageCount(plotData.points.length) : 0;
+  const plotCount = plotData ? plotPageCount(plotRowCount(plotData)) : 0;
   const total = plan.length + plotCount + 1;
   const draft = doc.status === 'draft';
   const footerText = (n: number) => pageFooterText(footer, checks, n, total);
@@ -324,6 +326,36 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
                   {r.slice(3).map((v, k) => (
                     <td key={k} className="n">
                       {v}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      ) : null}
+      {pointRows.length > 0 ? (
+        <>
+          <p className="as-rigging-heading">{POINT_TABLE_TITLE}</p>
+          <table className="as-table as-table-second" data-testid="print-extra-points">
+            <colgroup>
+              {POINT_TABLE_WIDTHS_MM.map((w, i) => (
+                <col key={i} style={{ width: `${(w / 192) * 100}%` }} />
+              ))}
+            </colgroup>
+            <thead>
+              <tr>
+                {POINT_TABLE_COLUMNS.map((h, i) => (
+                  <th key={h} className={POINT_TABLE_LEFT_COLUMNS.includes(i) ? undefined : 'n'}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {pointRows.map((r, i) => (
+                <tr key={i}>
+                  {r.map((v, k) => (
+                    <td key={k} className={POINT_TABLE_LEFT_COLUMNS.includes(k) ? undefined : 'n'}>
+                      {cell(v, k, POINT_TABLE_WIDTHS_MM, 7)}
                     </td>
                   ))}
                 </tr>

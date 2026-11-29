@@ -1,10 +1,11 @@
-// Zod schema for saved files (*.arraysheet.json, format "arraysheet/21").
+// Zod schema for saved files (*.arraysheet.json, format "arraysheet/22").
 // Every opened file is untrusted: it is validated here before anything reads it.
 
 import { z } from 'zod';
 import { CART_SIZE_MAX, CART_SIZES_MAX, CART_TYPE_MAX } from '../engine/carts';
 import { DEPTH_MAX_M, isValidDepth } from '../engine/depth';
 import { EXTRA_WEIGHT_MAX_KG, isValidExtra } from '../engine/extra-weight';
+import { CABLE_PICKS_MAX, CUSTOM_POINTS_MAX, isValidCoord, POINT_COORD_MAX_M, POINT_NAME_MAX, POINT_NOTES_MAX } from '../engine/extra-points';
 import { GRID_MAX_M, GRID_MIN_M } from '../engine/grid';
 import { SHAPES, SYMBOL_VALUE_MAX } from '../engine/markers';
 import { PATCH_DIGITS } from '../engine/patch';
@@ -25,7 +26,7 @@ import { isShowDate } from '../files/show-date';
 import { ProblemSchema, ReportSchema } from './report';
 
 export const FORMAT_NAME = 'arraysheet';
-export const FORMAT_VERSION = 21;
+export const FORMAT_VERSION = 22;
 export const FORMAT = `${FORMAT_NAME}/${FORMAT_VERSION}`;
 
 /** The longest Origin (P0) note the file accepts. */
@@ -97,6 +98,41 @@ const UnderlaySchema = z
   })
   .nullable();
 
+const LineRefSchema = z
+  .object({
+    array: z.number({ error: 'A cable pick line must name an array by number' }).int({ error: 'A cable pick line must name an array by a whole number' }).min(0, { error: 'A cable pick line names an array that is not in the report' }),
+    pickup: z.enum(['front', 'rear', 'pair'], { error: 'A cable pick line must use the front pickup, the rear pickup or the pair' }),
+  })
+  .nullable();
+
+const PointWeightSchema = z
+  .string({ error: 'The weight of a rigging point must be text' })
+  .refine(isValidExtra, { error: `The weight of a rigging point must be blank or a number of kilograms from 0 to ${EXTRA_WEIGHT_MAX_KG} with at most 2 decimals` });
+
+const PointNotesSchema = z.string({ error: 'The note of a rigging point must be text' }).max(POINT_NOTES_MAX, { error: `The note of a rigging point is longer than ${POINT_NOTES_MAX} characters` });
+
+const CoordSchema = z
+  .string({ error: 'The X and Y of a custom point must be text' })
+  .refine(isValidCoord, { error: `The X and Y of a custom point must be blank or a number of metres up to ${POINT_COORD_MAX_M} either way with at most 2 decimals` });
+
+const CablePickSchema = z.object({
+  a: LineRefSchema,
+  b: LineRefSchema,
+  shape: z.enum(SHAPES, { error: 'A cable pick symbol must be one of the four shapes' }),
+  weight: PointWeightSchema,
+  mirror: z.boolean({ error: 'The mirror choice of a cable pick must be true or false' }),
+  notes: PointNotesSchema,
+});
+
+const CustomPointSchema = z.object({
+  name: z.string({ error: 'The name of a custom point must be text' }).max(POINT_NAME_MAX, { error: `The name of a custom point is longer than ${POINT_NAME_MAX} characters` }),
+  x: CoordSchema,
+  y: CoordSchema,
+  shape: z.enum(SHAPES, { error: 'A custom point symbol must be one of the four shapes' }),
+  weight: PointWeightSchema,
+  notes: PointNotesSchema,
+});
+
 const text = (what: string, max = 500) => z.string({ error: `${what} must be text` }).max(max, { error: `${what} is too long` });
 
 export const ArrayFileSchema = z
@@ -140,6 +176,8 @@ export const ArrayFileSchema = z
     cart_sizes: z.array(CartSizeSchema, { error: 'Cart sizes must be a list' }).max(CART_SIZES_MAX, { error: `There are more than ${CART_SIZES_MAX} cart sizes` }),
     carts: z.array(CartSchema, { error: 'Carts must be a list' }),
     underlay: UnderlaySchema,
+    cable_picks: z.array(CablePickSchema, { error: 'Cable picks must be a list' }).max(CABLE_PICKS_MAX, { error: `There are more than ${CABLE_PICKS_MAX} cable picks` }),
+    custom_points: z.array(CustomPointSchema, { error: 'Custom points must be a list' }).max(CUSTOM_POINTS_MAX, { error: `There are more than ${CUSTOM_POINTS_MAX} custom points` }),
     report: ReportSchema,
     problems: z.array(ProblemSchema, { error: 'Problems must be a list' }).max(MAX_PROBLEMS, { error: 'There are too many problems listed' }),
   })
@@ -219,6 +257,18 @@ export const ArrayFileSchema = z
       );
       if (edges > UNDERLAY_MAX_EDGES) ctx.addIssue({ code: 'custom', path: ['underlay'], message: `The venue has more than ${UNDERLAY_MAX_EDGES} lines` });
     }
+    file.cable_picks.forEach((p, i) => {
+      for (const key of ['a', 'b'] as const) {
+        const ref = p[key];
+        if (ref && ref.array >= sources.length) ctx.addIssue({ code: 'custom', path: ['cable_picks', i, key, 'array'], message: 'A cable pick line names an array that is not in the report' });
+      }
+      // eslint-disable-next-line no-control-regex
+      if (/[ -]/.test(p.notes)) ctx.addIssue({ code: 'custom', path: ['cable_picks', i, 'notes'], message: 'The note of a cable pick cannot hold line breaks or control characters' });
+    });
+    file.custom_points.forEach((p, i) => {
+      // eslint-disable-next-line no-control-regex
+      if (/[ -]/.test(p.name + p.notes)) ctx.addIssue({ code: 'custom', path: ['custom_points', i], message: 'The name and note of a custom point cannot hold line breaks or control characters' });
+    });
     if (file.job.show_date !== '' && !isShowDate(file.job.show_date)) {
       ctx.addIssue({ code: 'custom', path: ['job', 'show_date'], message: 'The show date must be a real date or blank' });
     }

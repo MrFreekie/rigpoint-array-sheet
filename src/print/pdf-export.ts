@@ -27,9 +27,11 @@ import {
 } from './layout';
 import { panelHeader, type PanelHeader } from './panel-header';
 import { PT_PER_MM, layoutPocketCard, layoutRiggingPage, ptToPx, riggingNotes, riggingSubtitle, type Laid } from './pdf-layout';
-import { plotForPrint, pointLabelOf } from './plot-input';
+import { extraPointsOf, plotForPrint, pointLabelOf } from './plot-input';
+import { pointTableRows } from '../engine/extra-points';
+import { NOT_STATED } from '../ui/format';
 import { drawPlotOps } from './plot-pdf';
-import { layoutPlotPages, plotPageCount, PRINT_PALETTE } from './plot-layout';
+import { layoutPlotPages, plotPageCount, plotRowCount, PRINT_PALETTE } from './plot-layout';
 import { qrMatrix } from './qr';
 import { wrap } from './array-image';
 
@@ -200,7 +202,7 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
     .map((c) => ({ item: c.item, heightPx: ptToPx(c.item.height) }));
   const plan = planPages(cards);
   const plotData = plotForPrint(doc, model);
-  const plotCount = plotData ? plotPageCount(plotData.points.length) : 0;
+  const plotCount = plotData ? plotPageCount(plotRowCount(plotData)) : 0;
   const total = plan.length + plotCount + 1;
   const draft = doc.status === 'draft';
   const footerFor = (n: number) => pageFooterText(footer, checks, n, total);
@@ -243,6 +245,7 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
       rows: riggingRows(model.sources, model.printedSources, extraKgFor(doc, model), pointLabelOf(model)),
       weights: riggingWeights(model.sources, model.printedSources, extraKgFor(doc, model)),
       fixations: riggingFixations(model.sources, model.printedSources),
+      points: pointTableRows(extraPointsOf(doc, model), doc.symbolValues, NOT_STATED),
       subtitle: riggingSubtitle(doc.job),
       notes: riggingNotes(doc.job),
       qr: qrMatrix(APP_URL),

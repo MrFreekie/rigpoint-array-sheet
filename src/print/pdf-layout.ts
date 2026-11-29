@@ -2,6 +2,7 @@
 // browser): one pocket card, and the rigging summary page. pdf-export.ts draws them with pdf-lib.
 // Sizes match the print stylesheet, so the downloaded PDF and the printed sheet look alike.
 
+import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE, POINT_TABLE_WIDTHS_MM } from '../engine/extra-points';
 import { EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, EXTRA_TABLE_WIDTHS_MM, extraTableRows, extrasUsed, weightTableColumns, weightTableRows, weightTableWidthsMm, type FixationRow, type RiggingRow, type RiggingWeight } from '../engine/sheet';
 import { CLOUD_LINK_HEADING, CLOUD_LINK_LABEL } from '../files/cloud-url';
 import { showDateText } from '../files/show-date';
@@ -225,6 +226,8 @@ export interface RiggingInput {
   /** The weights of each array with a pickup: the report's total and, when typed, the additional weight. */
   weights?: readonly RiggingWeight[];
   fixations: readonly FixationRow[];
+  /** The rows of the cable picks and custom points table (pointTableRows), or none. */
+  points?: readonly string[][];
   /** Show and venue line under the heading. */
   subtitle: string;
   /** Notes for the whole show, or blank. Printed at the end of the page content, above the small print. */
@@ -316,6 +319,11 @@ export function layoutRiggingPage(input: RiggingInput, measure: Measure, widthMm
   if (used) {
     heading(EXTRA_TABLE_TITLE);
     table(EXTRA_TABLE_COLUMNS, EXTRA_TABLE_WIDTHS_MM, extraTableRows(input.rows, NOT_STATED), true, EXTRA_TABLE_LEFT_COLUMNS);
+  }
+  const points = input.points ?? [];
+  if (points.length > 0) {
+    heading(POINT_TABLE_TITLE);
+    table(POINT_TABLE_COLUMNS, POINT_TABLE_WIDTHS_MM, points.map((r) => [...r]), true, POINT_TABLE_LEFT_COLUMNS);
   }
   const weights = input.weights ?? [];
   if (weights.length > 0) {

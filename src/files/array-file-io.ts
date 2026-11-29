@@ -4,6 +4,7 @@
 import { cloudUrlOf } from './cloud-url';
 import { canonicalDepth } from '../engine/depth';
 import { canonicalExtra, type ExtraText } from '../engine/extra-weight';
+import { canonicalCoord } from '../engine/extra-points';
 import { defaultPair, isDefaultPair, SHAPES, symbolValue, type MarkerPair, type SymbolValues } from '../engine/markers';
 import { fitPatch, patchUsed, type PatchRow } from '../engine/patch';
 import { packEdges, unpackEdges, type Underlay } from '../engine/underlay';
@@ -62,6 +63,8 @@ export function docToFile(doc: Doc, appVersion: string, now: Date): ArrayFile {
     underlay: doc.underlay
       ? { layers: doc.underlay.layers.map((l) => ({ name: l.name, hidden: l.hidden, shades: l.shades.map((sh) => ({ step: sh.step, edges: packEdges(sh.edges) })) })) }
       : null,
+    cable_picks: doc.cablePicks.map((p) => ({ a: p.a ? { ...p.a } : null, b: p.b ? { ...p.b } : null, shape: p.shape, weight: canonicalExtra(p.weight), mirror: p.mirror, notes: p.notes })),
+    custom_points: doc.customPoints.map((p) => ({ name: p.name, x: canonicalCoord(p.x), y: canonicalCoord(p.y), shape: p.shape, weight: canonicalExtra(p.weight), notes: p.notes })),
     report: doc.result.report,
     problems: doc.result.problems,
   };
@@ -184,6 +187,8 @@ export function openFileText(text: string, fileName: string | null): OpenedFile 
     underlay,
     cartSizes: f.cart_sizes.map((c) => ({ type: c.type, size: c.size })),
     carts,
+    cablePicks: f.cable_picks.map((p) => ({ a: p.a ? { ...p.a } : null, b: p.b ? { ...p.b } : null, shape: p.shape, weight: p.weight, mirror: p.mirror, notes: p.notes })),
+    customPoints: f.custom_points.map((p) => ({ ...p })),
   };
   doc.savedKey = editKey(doc);
   return { doc, savedAt: f.saved_at };

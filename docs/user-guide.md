@@ -63,11 +63,21 @@ The layers of the file are SketchUp layers, and each has a tick under Layers to 
 
 Beside Download DXF, once a venue is imported, is an Include venue in the DXF tick, off to start with. The tick is not saved with the file. When it is on, the DXF carries the layers that are shown, every line of them and not only the part inside the plot page, at full size in millimetres like the rest of the file. Each SketchUp layer is a DXF layer of its own, named VENUE_ and the SketchUp layer name, so you can switch them off in your CAD program. The greys follow the height, and the height itself is not kept.
 
+### Cable picks and custom points
+
+Under the plot preview, beside the Venue button, are the Cable picks and Custom points buttons. Each opens a box. Once a box holds points, its button says how many.
+
+A cable pick is an extra rigging point, placed where two lines cross. In the Cable picks box choose Add cable pick, then a line in each of the two drop-downs. A line can be a pair of pickups, such as PA1 and PA2, which gives the line through both, or a single pickup, which gives the line through it along its array's azimuth. The pick is numbered CP1, CP2 and so on and drawn on the plot with faint dashed lines back to the pickups it was found from. The box says where it lands, or why it cannot be placed, for example when the two lines do not cross. It starts with the 0.5 t symbol, and you can choose another. Tick Mirror to place the same pick again at minus X, on the other side of the plan, with the next number. When the report is updated from a newer PDF, the picks follow their arrays. A line whose array or pickups are gone is cleared and listed with the other changes, and the pick is not placed until you choose that line again.
+
+A custom point is a rigging point of your own. In the Custom points box choose Add custom point and type its name, X and Y in metres from the Soundvision origin, the symbol, a weight and notes. The name is its label on the plot. A point with no name is labelled C1, C2 and so on.
+
+The weight of a cable pick or a custom point is printed beside its label and in the tables. It is never added to a pickup load or an array total. The plot's table lists the points after the pickups, and the rigging summary has a table of its own, Cable picks and custom points, with what each pick was made from, its symbol, weight, X, Y and notes. The notes appear only in that table. Both boxes open in an approved or superseded file, so you can read them, but nothing in them can be changed.
+
 ### Download DXF
 
 Under the plot on screen is a Download DXF button. It saves the same plot as a DXF file that CAD programs open. The units are millimetres at full size (1:1), and the app says so beside the button and inside the file. The origin of the Soundvision report is 0,0, +X is towards house left and +Y is towards the audience, so every coordinate is the report's figure in metres times 1000. A 1.2 m wide array is 1200 units wide. When you bring the file into your CAD program, choose millimetres if it asks.
 
-The file has the same arrays, pickups, labels and axes as the plot, drawn on separate layers: ARRAYS for arrays with pickups, ARRAYS_NO_PICKUP, STACKS and STACK_DIAGONALS, POSITIONS, PICKUPS, PICKUP_LINKS, LABELS and LEADERS, ORIGIN, AXIS_X and AXIS_Y, SIDES and NOTES. Pickup symbols are 250 mm across. Labels are plain text with no formatting, placed where the plot page puts them and sized so they read at the scale of the plot page, so at a different scale in your CAD program you may want to resize them. The notes under the drawing give the unit, the origin, the value written for each symbol and the small print of the plot page, all as text.
+The file has the same arrays, pickups, labels and axes as the plot, drawn on separate layers: ARRAYS for arrays with pickups, ARRAYS_NO_PICKUP, STACKS and STACK_DIAGONALS, POSITIONS, PICKUPS, PICKUP_LINKS, CABLE_PICKS, CABLE_PICK_LINES, CUSTOM_POINTS, LABELS and LEADERS, ORIGIN, AXIS_X and AXIS_Y, SIDES and NOTES. Pickup symbols are 250 mm across. Labels are plain text with no formatting, placed where the plot page puts them and sized so they read at the scale of the plot page, so at a different scale in your CAD program you may want to resize them. The notes under the drawing give the unit, the origin, the value written for each symbol and the small print of the plot page, all as text.
 
 The DXF has no scale bar, because it is already full size. It is a design aid and not a definitive CAD drawing. Check every figure against the Soundvision report.
 

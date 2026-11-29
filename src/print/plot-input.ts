@@ -11,6 +11,7 @@ import { panelHeader } from './panel-header';
 import { riggingSubtitle } from './pdf-layout';
 import { visibleLayers } from '../engine/underlay';
 import type { PlotInput } from './plot-layout';
+import { extraPoints, type ExtraPoint } from '../engine/extra-points';
 
 export type PlotContent = Omit<PlotInput, 'footer'>;
 
@@ -27,6 +28,16 @@ export function pointLabelOf(model: SheetModel): PointLabel {
   const { drawn } = plotArrays(model.sources, model.plottedSources);
   const labels = new Map(numberPickups(drawn).map((p) => [`${p.arrayIndex}:${p.which}`, p.label]));
   return (arrayIndex, side) => labels.get(`${arrayIndex}:${side}`) ?? '';
+}
+
+/**
+ * The cable picks and custom points of the document, placed against the same numbered pickups as the plot, for the plot and for
+ * the rigging summary. A cable pick whose array is not on the plot is not placed.
+ */
+export function extraPointsOf(doc: Doc, model: SheetModel): ExtraPoint[] {
+  if (doc.cablePicks.length === 0 && doc.customPoints.length === 0) return [];
+  const { drawn } = plotArrays(model.sources, model.plottedSources, (i) => parseDepthM(depthOf(doc, i)));
+  return extraPoints(doc.cablePicks, doc.customPoints, numberPickups(drawn), model.sources);
 }
 
 /** Null when no array on the plot can be drawn, in which case there is nothing to show. */
@@ -53,6 +64,7 @@ export function plotContent(doc: Doc, model: SheetModel): PlotContent | null {
   return {
     arrays,
     points,
+    extras: extraPoints(doc.cablePicks, doc.customPoints, points, model.sources),
     additionalWeight,
     notDrawn,
     origin: doc.job.origin,

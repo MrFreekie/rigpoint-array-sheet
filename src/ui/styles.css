@@ -1031,6 +1031,64 @@ select {
   flex: 1 1 14rem;
   min-width: 0;
 }
+/* Cable picks and custom points: the pop-outs opened beside Venue. */
+.points-dialog {
+  width: min(52rem, calc(100vw - 2rem));
+}
+
+.points-list {
+  display: grid;
+  gap: 0.75rem;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+
+.points-item {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
+  margin: 0;
+}
+
+.points-item legend {
+  font-weight: 700;
+  padding: 0 0.25rem;
+}
+
+.points-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0 0.75rem;
+}
+
+.points-grid select,
+.points-grid input {
+  width: 100%;
+  min-width: 0;
+}
+
+.points-grid .points-notes {
+  grid-column: 1 / -1;
+}
+
+.points-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.points-table input,
+.points-table select {
+  width: 100%;
+  min-width: 4.5rem;
+}
+
+.points-table td {
+  padding: 0.2rem;
+}
+
 .plot-controls .plot-venue {
   flex: 1 1 100%;
   display: flex;
