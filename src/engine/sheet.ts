@@ -27,7 +27,7 @@ export interface FlySheetColumn {
   group: string | null;
   configuration: string | null;
   mounting: 'flown' | 'stacked' | null;
-  totalMass: number | null;
+  totalWeight: number | null;
   frontMotorLoad: number | null;
   rearMotorLoad: number | null;
   groundOffset: number;
@@ -61,7 +61,7 @@ export function flySheetColumn(source: ArraySource, groundOffset = 0): FlySheetC
     group: source.groups[source.groups.length - 1] ?? null,
     configuration: source.configuration,
     mounting: source.mounting,
-    totalMass: source.weights.total,
+    totalWeight: source.weights.total,
     frontMotorLoad: source.weights.frontMotorLoad,
     rearMotorLoad: source.weights.rearMotorLoad,
     groundOffset,

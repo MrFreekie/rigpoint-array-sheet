@@ -20,7 +20,7 @@ describe('flySheetColumn, report A', () => {
   it('left main', () => {
     const c = flySheetColumn(named(a, 'KARA II L Main'));
     expect(c).toMatchObject({
-      name: 'KARA II L Main', group: 'MAINS', totalMass: 414.2, groundOffset: 0,
+      name: 'KARA II L Main', group: 'MAINS', totalWeight: 414.2, groundOffset: 0,
       topHeight: 9.4, bottomHeight: 5.75, topSite: 3.8, bottomSite: -41.2, azimuth: 0,
       bumper: 'M-BUMP+MBAR hole A', motors: 1,
     });
@@ -34,7 +34,7 @@ describe('flySheetColumn, report A', () => {
   });
 
   it('a lip fill has no bumper and its own group', () => {
-    expect(flySheetColumn(named(a, 'X8 2'))).toMatchObject({ group: 'LIPFILL', totalMass: 12, topHeight: 2, bottomHeight: 1.88, bumper: null });
+    expect(flySheetColumn(named(a, 'X8 2'))).toMatchObject({ group: 'LIPFILL', totalWeight: 12, topHeight: 2, bottomHeight: 1.88, bumper: null });
   });
 
   it('takes the ground offset off both heights', () => {
@@ -45,7 +45,7 @@ describe('flySheetColumn, report A', () => {
 describe('flySheetColumn, report B', () => {
   it('two-motor array', () => {
     const c = flySheetColumn(named(b, 'FL KARA II L'));
-    expect(c).toMatchObject({ group: null, totalMass: 235.4, frontMotorLoad: 182.7, rearMotorLoad: 52.7, topHeight: 8.5, bottomHeight: 6.58, topSite: 22.3, bottomSite: -30.7 });
+    expect(c).toMatchObject({ group: null, totalWeight: 235.4, frontMotorLoad: 182.7, rearMotorLoad: 52.7, topHeight: 8.5, bottomHeight: 6.58, topSite: 22.3, bottomSite: -30.7 });
     expect(c.pickups.map((p) => p.position)).toEqual([16, 0]);
   });
 

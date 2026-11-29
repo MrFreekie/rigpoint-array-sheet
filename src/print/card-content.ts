@@ -118,7 +118,7 @@ export function frameFacts(
 export function cardContent(entry: SheetEntry, ctx: CardContext): CardContent {
   const c = entry.column;
 
-  const facts: CardContent['facts'] = [['Total weight', kg(c.totalMass)]];
+  const facts: CardContent['facts'] = [['Total weight', kg(c.totalWeight)]];
   if (c.motors !== null) {
     const [frontLoad, rearLoad] = motorLoadLabels(c.pickups);
     facts.push([frontLoad, kg(c.frontMotorLoad)]);

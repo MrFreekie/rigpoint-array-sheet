@@ -133,7 +133,7 @@ export function ArrayCard({ column: c, offsetText, offsetBad, defaultBad, onOffs
 
       <dl className="facts">
         <dt>Total weight</dt>
-        <dd>{kg(c.totalMass)}</dd>
+        <dd>{kg(c.totalWeight)}</dd>
         {c.motors !== null ? (
           <>
             <dt>{motorLoadLabels(c.pickups)[0]}</dt>
