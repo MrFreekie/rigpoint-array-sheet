@@ -89,6 +89,15 @@ export function App() {
   const [cardsOff, setCardsOff] = useState(false);
   // The header menu on a narrow screen: Open and Save stay in view, the rest wait behind a Menu button.
   const [menuOpen, setMenuOpen] = useState(false);
+  // Escape closes the open menu wherever the focus is, not only inside the header.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('keydown', close);
+    return () => document.removeEventListener('keydown', close);
+  }, [menuOpen]);
   const model = useMemo(() => (doc ? sheetModel(doc, showMirrors, cardsOff) : null), [doc, showMirrors, cardsOff]);
   const printCount = model ? model.entries.filter((e) => e.print).length : 0;
   const printable = doc !== null && doc.result.ok && model !== null && !model.badOffsets && printCount > 0;
@@ -489,7 +498,7 @@ export function App() {
       onDragLeave={() => setDragging(false)}
       onDrop={onDrop}
     >
-      <header className="app-header" onKeyDown={(e) => (e.key === 'Escape' ? setMenuOpen(false) : undefined)}>
+      <header className="app-header">
         <div className="header-top">
           <div className="brand">
           <span className="brand-name">RigPoint</span> <span className="brand-app">Array Sheet</span>

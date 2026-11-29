@@ -3,7 +3,7 @@
 // Anything it cannot read is reported as a problem rather than guessed.
 
 import * as msg from './messages';
-import { enclosureLabel } from './types';
+import { enclosureLabel, pickupWord } from './types';
 import type {
   ArraySource,
   ArrayTuning,
@@ -495,6 +495,11 @@ export function parseSoundvision(items: readonly TextItem[]): ParseResult {
       if (lacksAngle && s.mounting === 'flown' && s.cabinets.length > 1 && !allSameSite(s)) note('check', msg.missingColumn('Angle'));
     }
     if (s.motors !== null && s.pickups.length !== s.motors) note('check', msg.pickupCount(s.motors, s.pickups.length));
+    for (const which of ['front', 'rear'] as const) {
+      const load = which === 'front' ? s.weights.frontMotorLoad : s.weights.rearMotorLoad;
+      const pickup = s.pickups.find((p) => p.which === which);
+      if (load !== null && load < 0) note('check', msg.negativeLoad(pickup ? pickupWord(pickup) : which, load));
+    }
     if (s.fixationCount !== undefined && (s.fixations?.length ?? 0) !== s.fixationCount) {
       note('check', msg.fixationCount(s.fixationCount, s.fixations?.length ?? 0));
     }

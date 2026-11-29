@@ -75,6 +75,11 @@ export function bottomSiteMismatch(): string {
   return `"Bottom site" does not match the site angle of the last enclosure. ${CHECK_PDF}`;
 }
 
+/** A motor load the report states below zero: that pickup pushes up on the array instead of carrying it. */
+export function negativeLoad(pickup: string, kg: number): string {
+  return `The report gives the ${pickup} pickup a negative load of ${kg} kg, so the array pushes up at that pickup. Check the pickup positions in Soundvision before rigging.`;
+}
+
 export function pickupCount(motors: number, found: number): string {
   return `The report says ${motors} motor${motors === 1 ? '' : 's'} but ${found} pickup position${found === 1 ? '' : 's'} ${found === 1 ? 'was' : 'were'} found. ${CHECK_PDF}`;
 }

@@ -121,6 +121,13 @@ describe('a report that names its pickups left and right', () => {
     expect(messages.some((m) => m.includes('Rear left pickup position'))).toBe(true);
   });
 
+  it('names a pickup with a negative load left or right in its check', () => {
+    const { problems } = read([hang(1, 'Hang A', { weights: { total: 650, enclosures: 600, frontMotorLoad: 700, rearMotorLoad: -50 } })]);
+    expect(problems.map((p) => p.message)).toContain(
+      'The report gives the right pickup a negative load of -50 kg, so the array pushes up at that pickup. Check the pickup positions in Soundvision before rigging.',
+    );
+  });
+
   it('asks for the Angle column when the rows do not share one site', () => {
     const moving = hang(1, 'Hang A', { cabinets: [row(1, 0, 8.5, 8), row(2, -3, 8, 7.5), row(3, -6, 7.5, 7)], topSite: 0, bottomSite: -6 });
     const messages = read([moving]).problems.map((p) => p.message);
