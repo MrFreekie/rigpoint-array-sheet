@@ -6,6 +6,7 @@ import { newCablePick, newCustomPoint, POINT_TABLE_TITLE, pointTableRows, type C
 import { parseFixture } from '../testing/fixtures';
 import { NOT_STATED } from '../ui/format';
 import { newDoc, withCablePicks, withCustomPoints, type Doc } from '../ui/document';
+import { CablePicksDialog } from '../ui/PointsDialogs';
 import { RiggingPlotPreview } from '../ui/RiggingPlotPreview';
 import { RiggingSummary } from '../ui/RiggingSummary';
 import { sheetModel } from '../ui/sheet-model';
@@ -88,6 +89,30 @@ describe('a point far from the arrays', () => {
     expect(plotTexts(pages[0]!.ops)).toContain('FAR');
     expect(pages[0]!.plan!.mmPerM).toBeLessThan(plain.mmPerM);
   });
+
+  it('keeps the lines of a cable pick inside the frame when the plot cannot fit and its pickups are left off', () => {
+    const doc = withCustomPoints(newDoc(parseFixture('e'), 'e.pdf'), [
+      { ...newCustomPoint(), x: '-1000', y: '0' },
+      { ...newCustomPoint(), x: '2000', y: '0' },
+    ]);
+    const content = plotContent(doc, sheetModel(doc, false))!;
+    const pick = { label: 'CP1', kind: 'cable' as const, at: { x: 500, y: 0 }, shape: 'half' as const, weight: null, notes: '', madeFrom: 'PA1/PA2', guides: [[{ x: 0, y: 10.62 }, { x: 500, y: 0 }]] as [{ x: number; y: number }, { x: number; y: number }][] };
+    const page = layoutPlotPages({ ...content, extras: [...(content.extras ?? []), pick], footer: () => '' }, estimateWidth)[0]!;
+    // The plot does not fit, so the arrays are left off, but the pick is in the frame.
+    expect(page.plan!.keptArrays).toEqual([]);
+    expect(plotTexts(page.ops)).toContain('CP1');
+    const { ox, oy, mmPerM, frame } = page.plan!;
+    const atPick = (x: number, y: number) => Math.abs(x - (ox + 500 * mmPerM)) < 0.01 && Math.abs(y - oy) < 0.01;
+    const guides = page.ops.filter((o) => o.op === 'line' && o.color === 'grey' && o.dash !== undefined && (atPick(o.x1, o.y1) || atPick(o.x2, o.y2)));
+    expect(guides.length).toBe(1);
+    const g = guides[0]!;
+    if (g.op !== 'line') throw new Error('not a line');
+    // It runs from the left edge of the frame, where the line from PA1 comes in, to the pick.
+    expect(g.x1).toBeCloseTo(frame.x0, 6);
+    expect(g.y1).toBeGreaterThan(frame.y0);
+    expect(g.y1).toBeLessThan(frame.y1);
+    expect(atPick(g.x2, g.y2)).toBe(true);
+  });
 });
 
 describe('the DXF with cable picks and custom points', () => {
@@ -139,5 +164,18 @@ describe('the plot controls', () => {
     const typed = preview(typedDoc());
     expect(typed).toContain('>Cable picks: 2</button>');
     expect(typed).toContain('>Custom points: 2</button>');
+  });
+
+  it('number the cable picks as the summary does when no array is on the plot', () => {
+    const doc = typedDoc();
+    const model = { ...sheetModel(doc, false), plottedSources: new Set<number>() };
+    expect(plotContent(doc, model)).toBeNull();
+    const html = renderToStaticMarkup(
+      <CablePicksDialog picks={doc.cablePicks} points={[]} placed={[]} symbolValues={doc.symbolValues} locked={false} onChange={() => {}} onClose={() => {}} />,
+    );
+    const legends = [...html.matchAll(/<legend>([^<]*)<\/legend>/g)].map((m) => m[1]);
+    expect(legends).toEqual(['CP1', 'CP3']);
+    expect(extraPointsOf(doc, model).map((p) => p.label)).toEqual(['CP1', 'CP2', 'CP3', 'FOH', 'C1']);
+    expect(html).toContain('Remove CP3');
   });
 });

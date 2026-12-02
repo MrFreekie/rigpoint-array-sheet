@@ -76,7 +76,7 @@ export function CablePicksDialog({ picks, points, placed, symbolValues, locked, 
           const at = firsts[i] ?? 0;
           const own = cables[at];
           const twin = pick.mirror ? cables[at + 1] : undefined;
-          const label = own?.label ?? `CP${i + 1}`;
+          const label = own?.label ?? `CP${at + 1}`;
           const bad = !isValidPointWeight(pick.weight);
           const lineSelect = (which: 'a' | 'b', name: string) => {
             const ref = pick[which];

@@ -288,7 +288,7 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
               {rigging.map((r, i) => (
                 <tr key={i}>
                   <td className="n">{r.point}</td>
-                  <td>{cell(r.source, RIGGING_PICKUP_ARRAY_COLUMN, RIGGING_PICKUP_WIDTHS_MM)}</td>
+                  <td>{cell(r.source, RIGGING_PICKUP_ARRAY_COLUMN, RIGGING_PICKUP_WIDTHS_MM, 7)}</td>
                   <td>{r.location}</td>
                   <td className="n">{r.pickupPosition}</td>
                   <td className="n">{r.x}</td>

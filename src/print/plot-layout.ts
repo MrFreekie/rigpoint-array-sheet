@@ -685,11 +685,14 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
       segments.push({ x1: X(f.at.x), y1: Y(f.at.y), x2: X(r.at.x), y2: Y(r.at.y) });
     }
   }
-  // The faint dashed lines a cable pick was found from: from each pickup it uses to the pick.
+  // The faint dashed lines a cable pick was found from: from each pickup it uses to the pick, cut to the frame, as a pickup
+  // left off a plot that cannot fit is outside it.
   for (const p of extras) {
     for (const [a, b] of p.guides) {
-      ops.push(line(X(a.x), Y(a.y), X(b.x), Y(b.y), 0.12, 'grey', GUIDE_DASH));
-      segments.push({ x1: X(a.x), y1: Y(a.y), x2: X(b.x), y2: Y(b.y) });
+      const c = clipSegment(X(a.x), Y(a.y), X(b.x), Y(b.y), FRAME);
+      if (!c) continue;
+      ops.push(line(c[0], c[1], c[2], c[3], 0.12, 'grey', GUIDE_DASH));
+      segments.push({ x1: c[0], y1: c[1], x2: c[2], y2: c[3] });
     }
   }
   for (const p of points) marker(ops, p.marker.shape, X(p.at.x), Y(p.at.y), d);
