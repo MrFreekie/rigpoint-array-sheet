@@ -101,4 +101,41 @@ describe('saveText', () => {
     };
     await expect(saveText(request({ handle: handle('a.json') }), access)).rejects.toThrow('disk full');
   });
+
+  it('tries again once when the browser says the file changed on disk, then saves', async () => {
+    const { access, log } = fake();
+    let calls = 0;
+    access.write = async (h, text) => {
+      calls += 1;
+      if (calls === 1) throw new DOMException('An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.', 'NotReadableError');
+      log.writes.push({ name: h.name, text });
+    };
+    expect(await saveText(request({ handle: handle('a.json') }), access)).toEqual({ kind: 'handle', handle: expect.anything(), name: 'a.json' });
+    expect(calls).toBe(2);
+    expect(log.writes).toEqual([{ name: 'a.json', text: '{"x":1}' }]);
+  });
+
+  it('says plainly that nothing was saved when the file keeps changing, and points to Save As', async () => {
+    const { access } = fake();
+    let calls = 0;
+    access.write = async () => {
+      calls += 1;
+      throw new DOMException('state had changed', 'InvalidStateError');
+    };
+    await expect(saveText(request({ handle: handle('a.json') }), access)).rejects.toThrow(
+      'a.json changed on disk since the app last read it, perhaps through a sync service or another program. Nothing was saved. Use Save As to save a copy.',
+    );
+    expect(calls).toBe(2);
+  });
+
+  it('does not retry any other failure', async () => {
+    const { access } = fake();
+    let calls = 0;
+    access.write = async () => {
+      calls += 1;
+      throw new DOMException('no space', 'QuotaExceededError');
+    };
+    await expect(saveText(request({ handle: handle('a.json') }), access)).rejects.toThrow('no space');
+    expect(calls).toBe(1);
+  });
 });

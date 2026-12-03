@@ -45,6 +45,26 @@ export async function saveText(request: SaveRequest, access: Access = browserAcc
   const target = request.asNew || !request.handle ? await access.pickSave(request.suggestedName) : request.handle;
   if (!target) return { kind: 'cancelled' };
   if (!(await access.ensurePermission(target, 'readwrite'))) return { kind: 'denied', name: target.name };
-  await access.write(target, request.text);
+  await writeOnce(access, target, request.text);
   return { kind: 'handle', handle: target, name: target.name };
+}
+
+/** The browser's name for a file that changed on disk since the handle last read it, for example under a sync service. */
+function fileChangedOnDisk(e: unknown): boolean {
+  return typeof e === 'object' && e !== null && 'name' in e && (e.name === 'NotReadableError' || e.name === 'InvalidStateError');
+}
+
+/** The browser re-reads the file on the second try, so one retry clears a change that happened since it was opened. */
+async function writeOnce(access: Access, target: FileSystemFileHandle, text: string): Promise<void> {
+  try {
+    await access.write(target, text);
+  } catch (first) {
+    if (!fileChangedOnDisk(first)) throw first;
+    try {
+      await access.write(target, text);
+    } catch (second) {
+      if (!fileChangedOnDisk(second)) throw second;
+      throw new Error(`${target.name} changed on disk since the app last read it, perhaps through a sync service or another program. Nothing was saved. Use Save As to save a copy.`, { cause: second });
+    }
+  }
 }
