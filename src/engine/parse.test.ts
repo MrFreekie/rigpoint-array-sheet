@@ -4,6 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { loadItems, parseFixture } from '../testing/fixtures';
+import { renderReport } from '../testing/render-report';
 import { parseSoundvision } from './parse';
 import { flySheetColumn } from './sheet';
 import { enclosureLabel, type ArraySource, type TextItem } from './types';
@@ -586,5 +587,27 @@ describe('tuning read from the acoustic configuration and the group settings', (
   it('report E: the whole Autofilter line is kept, and the FIR and air lines are not read', () => {
     expect(tuning(e, 'YZ Sym of Left')).toEqual({ ...blank, autofilter: 'Autofilter active - Reduced latency (Disabled LF filters)', delay: '5' });
     expect(tuning(e, 'KARA II 2')?.delay).toBeNull();
+  });
+});
+
+describe('group numbers that skip', () => {
+  const document = e.report.document;
+  const base = e.report.sources[0]!;
+  const read = (groupLines: string[]) => {
+    const names = groupLines.map((l) => /^\d+\. Group: (.+)$/.exec(l)![1]!);
+    const source = { ...base, groups: names, groupLines };
+    const result = parseSoundvision(renderReport(document, [source]));
+    return { problems: result.problems.map((p) => p.message), groups: result.report.sources[0]?.groups };
+  };
+
+  it('follows a number that jumps ahead, because the report leaves out groups that hold no array', () => {
+    expect(read(['1. Group: K2', '2. Group: SIDE', '3. Group: FILLS', '4. Group: SUBS', '9. Group: ALL', '1. Group: MAIN', '1. Group: KARA'])).toEqual({ problems: [], groups: ['ALL', 'MAIN', 'KARA'] });
+    expect(read(['1. Group: ALL', '2. Group: MAINS', '5. Group: SUBS'])).toEqual({ problems: [], groups: ['SUBS'] });
+  });
+
+  it('still says when a number cannot be followed: nothing lower before it, or a number that goes back', () => {
+    const check = 'The group numbering at "2. Group: MAIN" could not be followed, so group names may be wrong. Check this against the PDF.';
+    expect(read(['2. Group: MAIN']).problems).toEqual([check]);
+    expect(read(['1. Group: X', '3. Group: A', '2. Group: MAIN']).problems).toEqual([check]);
   });
 });

@@ -237,11 +237,17 @@ export function parseSoundvision(items: readonly TextItem[]): ParseResult {
 
   function setGroup(n: number, name: string, text: string) {
     if (n > 1) {
-      while (groupStack.length > 0 && groupStack[groupStack.length - 1]?.n !== n - 1) groupStack.pop();
-      if (groupStack.length === 0) {
-        problems.push({ level: 'check', source: null, message: msg.groupNumbering(text) });
+      // The number is the group's place among its siblings. The report leaves out siblings that hold no array, so it
+      // can jump (4, then 9): the group then replaces the nearest earlier sibling. Only a number with nothing lower
+      // before it, or one that goes backwards, cannot be followed.
+      const find = (match: (g: GroupEntry) => boolean) => groupStack.map(match).lastIndexOf(true);
+      const at = find((g) => g.n === n - 1);
+      const earlier = at >= 0 ? at : find((g) => g.n < n);
+      if (earlier >= 0) {
+        groupStack.length = earlier;
       } else {
-        groupStack.pop();
+        groupStack.length = 0;
+        problems.push({ level: 'check', source: null, message: msg.groupNumbering(text) });
       }
     }
     groupStack.push({ n, name, delay: null, gain: null });
