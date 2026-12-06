@@ -20,7 +20,7 @@ const mm = (n: number) => n * PT_PER_MM;
 export const ptToPx = (pt: number) => (pt / PT_PER_MM) * PX_PER_MM;
 
 /** A clickable area of a page, in the same points as the ops, that opens an address. */
-export interface LinkArea {
+interface LinkArea {
   x: number;
   y: number;
   w: number;
@@ -217,11 +217,11 @@ export function riggingNotes(job: { notes: string }): string {
 }
 
 /** The lines of the show notes: each line break the person typed starts a new line, a blank line stays blank, long lines wrap. */
-export function showNoteLines(notes: string, size: number, max: number, measure: Measure): string[] {
+function showNoteLines(notes: string, size: number, max: number, measure: Measure): string[] {
   return notes.split(/\r?\n/).flatMap((segment) => (segment.trim() === '' ? [''] : wrap(segment, size, false, max, measure)));
 }
 
-export interface RiggingInput {
+interface RiggingInput {
   rows: readonly RiggingRow[];
   /** The weights of each array with a pickup: the report's total and, when typed, the additional weight. */
   weights?: readonly RiggingWeight[];

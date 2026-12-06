@@ -19,12 +19,12 @@ export interface PatchRow {
 
 export type PatchField = keyof PatchRow;
 
-export const EMPTY_PATCH_ROW: PatchRow = { feeder: '', way: '' };
+const EMPTY_PATCH_ROW: PatchRow = { feeder: '', way: '' };
 
 export const isPatchValue = (v: unknown): v is PatchValue => v === '' || (typeof v === 'string' && (PATCH_DIGITS as readonly string[]).includes(v));
 
 /** True when a row has a feeder or a way. */
-export const patchRowUsed = (r: PatchRow): boolean => r.feeder !== '' || r.way !== '';
+const patchRowUsed = (r: PatchRow): boolean => r.feeder !== '' || r.way !== '';
 
 /** True when any row of a patch has a feeder or a way. */
 export const patchUsed = (rows: readonly PatchRow[]): boolean => rows.some(patchRowUsed);
@@ -74,7 +74,7 @@ export const PATCH_COLUMNS = ['Feeder', 'Way'] as const;
 export const isPatchColumn = (title: string): boolean => (PATCH_COLUMNS as readonly string[]).includes(title);
 
 /** What follows from Update from PDF: the patches that carry over, by position in the new report, and the ones that cannot. */
-export interface TrackedPatches {
+interface TrackedPatches {
   kept: Record<number, PatchRow[]>;
   reset: { array: string; rows: number; wasRows: number; nowRows: number }[];
 }

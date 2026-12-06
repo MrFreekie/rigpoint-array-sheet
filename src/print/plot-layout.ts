@@ -18,7 +18,7 @@ import { plotSmallPrint } from './small-print';
 export const PLOT_W_MM = 284;
 export const PLOT_H_MM = 198;
 
-export type PlotColor = 'ink' | 'grey' | 'grid' | 'dot' | 'axisX' | 'axisY' | 'under0' | 'under1' | 'under2' | 'under3';
+type PlotColor = 'ink' | 'grey' | 'grid' | 'dot' | 'axisX' | 'axisY' | 'under0' | 'under1' | 'under2' | 'under3';
 
 export type PlotOp =
   | { op: 'line'; x1: number; y1: number; x2: number; y2: number; width: number; color: PlotColor; dash?: number[] }
@@ -35,10 +35,10 @@ export const SCREEN_PALETTE: PlotPalette = { ink: '#000000', grey: '#555555', gr
 export const PRINT_PALETTE: PlotPalette = { ink: '#000000', grey: '#555555', grid: '#d0d0d0', dot: '#000000', axisX: '#000000', axisY: '#555555', under0: '#8c8c8c', under1: '#a6a6a6', under2: '#c0c0c0', under3: '#d8d8d8' };
 
 /** The standard ratios, 1:n, the plot may use. The largest drawing that fits is chosen. */
-export const STANDARD_RATIOS = [50, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 2500];
+const STANDARD_RATIOS = [50, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 2500];
 /** A pickup marker is 250 mm across in the real world, but never smaller than this on paper. */
 export const MARKER_REAL_M = 0.25;
-export const MARKER_MIN_MM = 2;
+const MARKER_MIN_MM = 2;
 /** Points above this many go on a second page. */
 export const PLOT_TABLE_ROWS = 24;
 const CONTINUED_ROWS = 40;
@@ -49,7 +49,7 @@ const GRID_STEPS_MAX = 10_000;
 
 export const CHECK_BAR_MM = 100;
 export const CHECK_BAR_TEXT = 'This bar is 100 mm long when printed at 100 percent. Measure it to check the scale.';
-export const DOWNLOAD_NOTE = 'For the right scale, print the file from Download PDF at 100 percent.';
+const DOWNLOAD_NOTE = 'For the right scale, print the file from Download PDF at 100 percent.';
 
 // The page, in millimetres.
 const FRAME = { x0: 0, y0: 15, x1: 210, y1: 176 };
@@ -102,7 +102,7 @@ export interface PlotInput {
 }
 
 /** One line of text on the plan, for a writer that draws the plan at full size. x is the left edge and y the top, in paper millimetres. */
-export interface PlotPlanText {
+interface PlotPlanText {
   kind: 'pickup' | 'array' | 'origin' | 'side' | 'axis';
   text: string;
   bold: boolean;
@@ -380,7 +380,7 @@ type Placed = ExtraPoint & { at: Pt2 };
 export const placedExtras = (input: Pick<PlotInput, 'extras'>): Placed[] => (input.extras ?? []).filter((p): p is Placed => p.at !== null);
 
 /** A cable pick or custom point as a row of the plot's table: the Array column says which it is and Load is its typed weight. */
-export function extraTableRow(p: Placed, values: Readonly<SymbolValues>): string[] {
+function extraTableRow(p: Placed, values: Readonly<SymbolValues>): string[] {
   return [p.label, p.kind === 'cable' ? 'Cable pick' : 'Custom point', '', p.weight === null ? '' : kgText(p.weight), symbolValue(values, p.shape), p.at.x.toFixed(2), p.at.y.toFixed(2), ''];
 }
 
@@ -488,7 +488,7 @@ function clipSegment(x1: number, y1: number, x2: number, y2: number, r: Rect): [
 
 const hundredth = (v: number) => Math.round(v * 100) / 100;
 /** The venue's hairlines. */
-export const VENUE_WIDTH_MM = 0.1;
+const VENUE_WIDTH_MM = 0.1;
 
 /** The venue lines inside the frame, one op for each shade of grey. Lines outside the frame are dropped before any op is built. */
 function venueOps(layers: readonly UnderlayLayer[] | undefined, X: (x: number) => number, Y: (y: number) => number, frame: Rect): PlotOp[] {

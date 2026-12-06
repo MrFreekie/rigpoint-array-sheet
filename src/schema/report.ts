@@ -20,7 +20,7 @@ const figure = () =>
     .regex(NUMBER_TEXT, { error: 'must be a number' })
     .nullable();
 
-export const TuningSchema = z.object({
+const TuningSchema = z.object({
   autofilter: z
     .string({ error: 'must be text' })
     .max(AUTOFILTER_MAX, { error: 'is too long' })
@@ -37,7 +37,7 @@ export const TuningSchema = z.object({
   }),
 });
 
-export const CabinetSchema = z.object({
+const CabinetSchema = z.object({
   number: z.number({ error: 'Enclosure number must be a number' }).int({ error: 'Enclosure number must be a whole number' }).positive({ error: 'Enclosure number must be 1 or more' }),
   column: z.number({ error: 'Enclosure column must be a number' }).int({ error: 'Enclosure column must be a whole number' }).positive({ error: 'Enclosure column must be 1 or more' }).optional(),
   row: z.number({ error: 'Enclosure row must be a number' }).int({ error: 'Enclosure row must be a whole number' }).positive({ error: 'Enclosure row must be 1 or more' }).optional(),
@@ -49,13 +49,13 @@ export const CabinetSchema = z.object({
   panflex: text().nullable(),
 });
 
-export const WarningSchema = z.object({
+const WarningSchema = z.object({
   severity: text(),
   title: text(),
   message: text(),
 });
 
-export const ArraySourceSchema = z.object({
+const ArraySourceSchema = z.object({
   number: z.number({ error: 'Source number must be a number' }).int({ error: 'Source number must be a whole number' }),
   name: text(),
   groups: z.array(text(), { error: 'Groups must be a list' }),

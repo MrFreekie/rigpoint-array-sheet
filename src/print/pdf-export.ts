@@ -39,7 +39,7 @@ const MARGIN_MM = 6;
 const A4 = { w: 595.28, h: 841.89 };
 const mm = (n: number) => n * PT_PER_MM;
 
-export interface PdfInput {
+interface PdfInput {
   doc: Doc;
   model: SheetModel;
   /** Footer text without the page number, e.g. from printFooter. */

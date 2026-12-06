@@ -128,7 +128,7 @@ export interface PlotShow {
   outlines: boolean;
 }
 
-export const SHOW_ALL: PlotShow = { position: true, outlines: true };
+const SHOW_ALL: PlotShow = { position: true, outlines: true };
 
 export const EMPTY_JOB: Job = { show: '', venue: '', engineer: '', company: '', zAxisZero: '', defaultOffset: '', origin: '', sideLabels: true, gridM: GRID_DEFAULT_M, notes: '', showDate: '', cloudUrl: '' };
 

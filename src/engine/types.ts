@@ -75,7 +75,7 @@ export interface SoundvisionWarning {
   message: string;
 }
 
-export interface ArrayWeights {
+interface ArrayWeights {
   /** "Total weight (Enclosures + Frames)". */
   total: number | null;
   /** "Total enclosure weight". */
@@ -85,7 +85,7 @@ export interface ArrayWeights {
 }
 
 /** The delay and gain a Soundvision group states for the sources in it. Each is the number as printed, or null when not stated. */
-export interface GroupTuning {
+interface GroupTuning {
   group: string;
   delay: string | null;
   gain: string | null;
@@ -153,7 +153,7 @@ export interface ReportDocument {
   weightUnit: string | null;
 }
 
-export type ProblemLevel = 'error' | 'check';
+type ProblemLevel = 'error' | 'check';
 
 export interface Problem {
   level: ProblemLevel;

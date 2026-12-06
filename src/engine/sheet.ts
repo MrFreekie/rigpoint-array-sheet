@@ -7,7 +7,7 @@ import { addKg, kgText, sumKg } from './extra-weight';
 import { panflexLabel, type PanflexLabel } from './panflex';
 import { pickupName, type ArraySource, type Fixation, type Pickup, type PickupWord, type SoundvisionWarning } from './types';
 
-export interface SheetRow {
+interface SheetRow {
   number: number;
   /** The column of a ground stack laid out in columns, or null. */
   column: number | null;
@@ -145,7 +145,7 @@ export function riggingRows(
 export type PointLabel = (arrayIndex: number, side: 'front' | 'rear') => string;
 
 /** The additional weight typed for a pickup of the array at this position in the report, or null for none. */
-export type ExtraKg = (arrayIndex: number, side: 'front' | 'rear') => number | null;
+type ExtraKg = (arrayIndex: number, side: 'front' | 'rear') => number | null;
 
 /** The weights of one array on the rigging summary: what the report states, what was typed, and what they make together. */
 export interface RiggingWeight {

@@ -70,7 +70,7 @@ const FIELD_NAMES: Record<string, string> = {
 };
 
 /** Describe a Zod issue path, e.g. "Array 2, Enclosures, entry 3, Top height". */
-export function describePath(path: readonly PropertyKey[]): string {
+function describePath(path: readonly PropertyKey[]): string {
   const parts: string[] = [];
   for (let i = 0; i < path.length; i++) {
     const key = path[i];

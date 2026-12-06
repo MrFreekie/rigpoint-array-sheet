@@ -24,11 +24,11 @@ export const POINT_NOTES_MAX = 60;
 export const POINT_COORD_MAX_M = 9999;
 
 /** The symbol a new cable pick and a new custom point start with: half a tonne, and one tonne. */
-export const CABLE_PICK_SHAPE: Shape = 'half';
-export const CUSTOM_POINT_SHAPE: Shape = 'one';
+const CABLE_PICK_SHAPE: Shape = 'half';
+const CUSTOM_POINT_SHAPE: Shape = 'one';
 
 /** Which pickups of one array a line comes from: both (the line through them) or one (the line along the array's azimuth). */
-export type LinePickup = 'front' | 'rear' | 'pair';
+type LinePickup = 'front' | 'rear' | 'pair';
 
 export interface LineRef {
   /** Position of the array in the report. */
@@ -95,7 +95,7 @@ export function parseRefKey(key: string): LineRef | null {
 }
 
 /** A choice in a cable pick's drop-down. */
-export interface LineChoice {
+interface LineChoice {
   ref: LineRef;
   /** e.g. "PA1 and PA2, 12 K1 6 K2" or "PA5, 9 KARA II (azimuth)". */
   label: string;
@@ -130,7 +130,7 @@ interface Line {
 }
 
 /** Why a cable pick has no place on the plot. */
-export type NotPlacedReason = 'unset' | 'missing' | 'parallel';
+type NotPlacedReason = 'unset' | 'missing' | 'parallel';
 
 /** The line a choice stands for, or null when its pickups are not on the plot or its array has no azimuth. */
 function lineOf(ref: LineRef, points: readonly PlotPoint[], sources: readonly ArraySource[]): Line | null {
@@ -281,7 +281,7 @@ export function pointTableRows(points: readonly ExtraPoint[], values: Readonly<R
 export const isValidPointWeight = isValidExtra;
 
 /** What follows from Update from PDF: the cable picks with their lines moved to the new report, and the lines that cannot follow. */
-export interface TrackedPicks {
+interface TrackedPicks {
   kept: CablePick[];
   reset: { pick: string; line: string; array: string }[];
 }

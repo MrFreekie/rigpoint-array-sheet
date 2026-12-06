@@ -4,7 +4,7 @@
 
 import { SHARE_CACHE, SHARE_KEY, SHARE_NAME_HEADER, SHARE_PARAM } from './share-constants';
 
-export type SharedFile = { file: File } | { error: string };
+type SharedFile = { file: File } | { error: string };
 
 /**
  * If the app was opened by a share, take the shared file out of the cache.

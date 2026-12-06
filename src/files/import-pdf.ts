@@ -6,7 +6,7 @@ import { formatIssues } from '../schema/errors';
 import { ParseResultSchema } from '../schema/report';
 import { readPdfItems } from './pdf-items';
 
-export class ImportError extends Error {}
+class ImportError extends Error {}
 
 export async function importPdf(data: Uint8Array): Promise<ParseResult> {
   const items = await readPdfItems(data);

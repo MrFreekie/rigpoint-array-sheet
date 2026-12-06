@@ -32,7 +32,7 @@ export const MIN_FULL_SCALE = 0.5;
 
 const mmToPx = (mm: number) => mm * PX_PER_MM;
 
-export interface Fit {
+interface Fit {
   scale: number;
   /** True when the content does not fit even at the smallest allowed scale. */
   overflow: boolean;

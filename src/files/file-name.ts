@@ -2,7 +2,7 @@ import { isShowDate } from './show-date';
 
 // Suggested names for saved files, e.g. "2026-11-15 - Main stage - Example Theatre (Rev B 2026-11-20).arraysheet.json".
 
-export const FILE_SUFFIX = '.arraysheet.json';
+const FILE_SUFFIX = '.arraysheet.json';
 
 /** Removes characters that Windows, macOS or Linux would not accept in a file name. */
 export function safeName(text: string, max = 80): string {

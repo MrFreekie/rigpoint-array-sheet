@@ -79,7 +79,7 @@ function azimuthFrontBack(a: number | null, b: number | null): boolean {
 }
 
 /** Which way a pair is mirrored: across the centre line (X = 0), or across the line through the stage (Y = 0). */
-export type MirrorAxis = 'leftRight' | 'frontBack';
+type MirrorAxis = 'leftRight' | 'frontBack';
 
 /**
  * True when `b` is `a` reflected across the centre line (X = 0), or, with `frontBack`, across Y = 0. Front to back is

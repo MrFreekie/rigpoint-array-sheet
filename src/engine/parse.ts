@@ -37,7 +37,7 @@ const COLUMN_SLACK = 6;
 /** Soundvision rounds each figure to the nearest 0.1° or 0.01 m, so allow for that. */
 const SITE_TOLERANCE = 0.15;
 
-export function toLines(items: readonly TextItem[]): Line[] {
+function toLines(items: readonly TextItem[]): Line[] {
   const byPage = new Map<number, TextItem[]>();
   for (const item of items) {
     if (item.text.trim() === '') continue;

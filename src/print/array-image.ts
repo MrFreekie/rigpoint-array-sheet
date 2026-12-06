@@ -43,7 +43,7 @@ export function canvasMeasurePt(): Measure {
   };
 }
 
-export function canvasFont(size: number, bold: boolean): string {
+function canvasFont(size: number, bold: boolean): string {
   return `${bold ? 'bold ' : ''}${size}px ${FONT}`;
 }
 
@@ -125,7 +125,7 @@ export function noteLines(note: string, size: number, max: number, measure: Meas
   return out;
 }
 
-export interface ImageOptions {
+interface ImageOptions {
   /** Footer text, e.g. which file and when it was exported. */
   footer: string;
   draft: boolean;
@@ -270,7 +270,7 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
 }
 
 /** Draws a layout on a canvas context. Text is drawn from its top edge. */
-export function drawLayout(ctx: CanvasRenderingContext2D, layout: ImageLayout): void {
+function drawLayout(ctx: CanvasRenderingContext2D, layout: ImageLayout): void {
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, layout.width, layout.height);
   ctx.textBaseline = 'top';

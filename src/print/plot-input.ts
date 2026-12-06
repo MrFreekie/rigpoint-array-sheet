@@ -13,7 +13,7 @@ import { visibleLayers } from '../engine/underlay';
 import type { PlotInput } from './plot-layout';
 import { extraPoints, type ExtraPoint } from '../engine/extra-points';
 
-export type PlotContent = Omit<PlotInput, 'footer'>;
+type PlotContent = Omit<PlotInput, 'footer'>;
 
 /** What the printout draws: the plot, unless Print rigging plot is off or no array is on it. The screen preview and the DXF use plotContent. */
 export function plotForPrint(doc: Doc, model: SheetModel): PlotContent | null {

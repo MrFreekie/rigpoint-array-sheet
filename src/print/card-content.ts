@@ -62,7 +62,7 @@ export const FIXATION_NUMBER_MM = 14;
 export const PATCH_CHIP = { widthMm: 3.4, heightPt: 8.4, outlineMm: 0.2 };
 
 /** The look of a blank cell of a patch column: an empty box with a thin black outline, so a person can write in it in pencil. */
-export const EMPTY_PATCH_BOX: PatchColour = { name: 'empty', fill: '#ffffff', text: '#000000', outline: '#000000' };
+const EMPTY_PATCH_BOX: PatchColour = { name: 'empty', fill: '#ffffff', text: '#000000', outline: '#000000' };
 
 /** The chip of a cell of a patch column: its colour when it holds a digit, the empty pencil box when it is blank, and null for every other column. */
 export function patchChip(column: string, cell: string): PatchColour | null {
@@ -88,7 +88,7 @@ export function warningText(w: { title: string; message: string }): string {
  * the position number as its frame and bar hole; with two, each pickup is named front or rear, or left or right when the report
  * names them so.
  */
-export function pickupFact(pickups: readonly CardPickup[]): [label: string, value: string] {
+function pickupFact(pickups: readonly CardPickup[]): [label: string, value: string] {
   if (pickups.length === 0) return ['Pickups', NOT_STATED];
   if (pickups.length === 1) return ['Frame/Bar Hole', String(pickups[0]?.position)];
   return ['Pickups', pickups.map((p) => `${pickupName(p)} ${p.position}`).join(', ')];

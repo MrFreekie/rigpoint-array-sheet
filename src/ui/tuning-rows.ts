@@ -7,14 +7,14 @@ import type { ArrayTuning } from '../engine/types';
 export const TUNING_COLUMNS = ['Array', 'Delay', 'Gain', 'Autofilter', 'LF Contour', 'Zoom'] as const;
 
 
-export interface TuningLine {
+interface TuningLine {
   text: string;
   /** True for a line set smaller under the main one: a group's figure, or the name in the report. */
   small: boolean;
 }
 
 /** The lines of one cell. An empty list is a blank cell. */
-export type TuningCell = TuningLine[];
+type TuningCell = TuningLine[];
 
 export interface TuningRow {
   /** Position of the array in the report. */

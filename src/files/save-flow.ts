@@ -12,7 +12,7 @@ export interface Access {
   download(name: string, text: string): void;
 }
 
-export const browserAccess: Access = {
+const browserAccess: Access = {
   supported: fsAccessSupported,
   pickSave: pickSaveLocation,
   ensurePermission,
@@ -20,7 +20,7 @@ export const browserAccess: Access = {
   download: downloadText,
 };
 
-export type SaveOutcome =
+type SaveOutcome =
   | { kind: 'cancelled' }
   /** The browser would not let the app write to the file. Nothing was written. */
   | { kind: 'denied'; name: string }

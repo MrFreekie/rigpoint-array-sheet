@@ -13,7 +13,7 @@ export const VENUE_MAX_BYTES = 8 * 1024 * 1024;
 /** Coordinates are kept in whole centimetres and must stay within 100 km of the origin. */
 const LIMIT_CM = 10_000_000;
 
-export interface UnderlayShade {
+interface UnderlayShade {
   /** 0 is the lowest part of the venue and the darkest grey. */
   step: number;
   /** Lines as x1, y1, x2, y2 in whole centimetres, one after another. */
@@ -31,7 +31,7 @@ export interface Underlay {
   layers: UnderlayLayer[];
 }
 
-export type VenueResult =
+type VenueResult =
   | { ok: true; underlay: Underlay; edges: number; badLines: number; blocks: number }
   | { ok: false; message: string };
 

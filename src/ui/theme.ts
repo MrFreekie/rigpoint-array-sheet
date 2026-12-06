@@ -3,7 +3,7 @@
 
 export type ThemeChoice = 'auto' | 'light' | 'dark';
 
-export const THEME_ORDER: readonly ThemeChoice[] = ['auto', 'light', 'dark'];
+const THEME_ORDER: readonly ThemeChoice[] = ['auto', 'light', 'dark'];
 export const THEME_LABELS: Record<ThemeChoice, string> = { auto: 'Auto', light: 'Day', dark: 'Night' };
 
 const KEY = 'rigpoint-array-sheet:theme';

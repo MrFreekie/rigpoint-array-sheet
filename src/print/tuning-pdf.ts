@@ -14,7 +14,7 @@ const PAGE = { w: 841.89, h: 595.28 };
 const MARGIN = 28;
 const FONT = 9;
 
-export interface TuningPdfInput {
+interface TuningPdfInput {
   doc: Doc;
   /** Footer text without the page number, e.g. from printFooter. */
   footer: string;

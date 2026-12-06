@@ -12,7 +12,7 @@ export interface Pt2 {
 }
 
 /** Arrays whose Position y differ by no more than this many metres count as one row when numbering. */
-export const BAND_TOLERANCE_M = 1;
+const BAND_TOLERANCE_M = 1;
 
 export interface PlotArray {
   /** Position of the array in the report. */
@@ -80,7 +80,7 @@ export function footprint(s: Pick<ArraySource, 'position' | 'dimensions' | 'azim
   return [at(-half, 0), at(half, 0), at(half, depth), at(-half, depth)];
 }
 
-export interface PlotArrays {
+interface PlotArrays {
   drawn: PlotArray[];
   /** Names of arrays the plot cannot draw because the report lacks a position, a size or an azimuth. */
   notDrawn: string[];

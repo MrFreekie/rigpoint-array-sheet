@@ -1,6 +1,6 @@
 // Fixed wording for the problems the engine reports. Each says what to check in the PDF.
 
-export const CHECK_PDF = 'Check this against the PDF.';
+const CHECK_PDF = 'Check this against the PDF.';
 
 export const NO_TEXT =
   'No text could be read from this PDF. It may be a scan or a picture of a report. Export the report from Soundvision again.';

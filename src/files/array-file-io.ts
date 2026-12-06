@@ -74,7 +74,7 @@ export function serialiseDoc(doc: Doc, appVersion: string, now: Date = new Date(
   return `${JSON.stringify(docToFile(doc, appVersion, now), null, 2)}\n`;
 }
 
-export interface OpenedFile {
+interface OpenedFile {
   doc: Doc;
   /** When the file was saved, as the file states. */
   savedAt: string;

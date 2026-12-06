@@ -59,20 +59,20 @@ export const defaultPair = (): MarkerPair => ({ front: { ...DEFAULT_MARKER }, re
 export const isDefaultMarker = (m: Marker): boolean => m.shape === DEFAULT_MARKER.shape;
 export const isDefaultPair = (p: MarkerPair): boolean => isDefaultMarker(p.front) && isDefaultMarker(p.rear);
 
-export interface MarkerLine {
+interface MarkerLine {
   kind: 'line';
   x1: number;
   y1: number;
   x2: number;
   y2: number;
 }
-export interface MarkerCircle {
+interface MarkerCircle {
   kind: 'circle';
   cx: number;
   cy: number;
   r: number;
 }
-export type MarkerPrim = MarkerLine | MarkerCircle;
+type MarkerPrim = MarkerLine | MarkerCircle;
 
 /**
  * The strokes of a symbol of overall width `size`, centred on (0, 0) with y up. The caller moves them to the pickup
@@ -100,7 +100,7 @@ export function markerPrims(shape: Shape, size: number): MarkerPrim[] {
 }
 
 /** What follows from Update from PDF: the choices that carry over, by position in the new report, and the ones that cannot. */
-export interface TrackedMarkers {
+interface TrackedMarkers {
   kept: Record<number, MarkerPair>;
   reset: { array: string; side: PickupWord; shape: Shape }[];
 }

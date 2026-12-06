@@ -12,7 +12,7 @@ export interface CartSize {
 }
 
 /** The sizes a new file starts with. Soundvision prints the type as KARA II or K2, so each name is its own row. */
-export const DEFAULT_CART_SIZES: readonly CartSize[] = [
+const DEFAULT_CART_SIZES: readonly CartSize[] = [
   { type: 'K1', size: 4 },
   { type: 'K2', size: 4 },
   { type: 'KARA II', size: 3 },
@@ -116,7 +116,7 @@ export function cartRows(cabinets: readonly { type: string; column?: number | nu
 }
 
 /** What follows from Update from PDF: the hand cut carts that carry over, by position in the new report, and the ones that cannot. */
-export interface TrackedCarts {
+interface TrackedCarts {
   kept: Record<number, number[]>;
   reset: { array: string; groups: string }[];
 }

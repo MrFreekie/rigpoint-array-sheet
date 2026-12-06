@@ -6,7 +6,7 @@ import { FORMAT_NAME, FORMAT_VERSION } from '../schema/array-file';
 
 export class FileError extends Error {}
 
-export type Migration = (file: Record<string, unknown>) => Record<string, unknown>;
+type Migration = (file: Record<string, unknown>) => Record<string, unknown>;
 
 /** The report's sources, one for each array, or undefined when the file does not hold a list of them. */
 function sourcesOf(file: Record<string, unknown>): unknown[] | undefined {

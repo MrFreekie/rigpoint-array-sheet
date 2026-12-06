@@ -9,8 +9,6 @@ import { pickupWord, type PickupWord, type Report } from './types';
 /** The largest additional weight for one pickup, in kilograms. */
 export const EXTRA_WEIGHT_MAX_KG = 100000;
 
-export type PickupSideKey = 'front' | 'rear';
-
 /** What is typed for the two pickups of one array, as text. Blank means none. */
 export interface ExtraText {
   front: string;
@@ -61,7 +59,7 @@ export function addKg(a: number | null, b: number | null): number | null {
 export const kgText = (kg: number): string => String(Math.round(kg * 100) / 100);
 
 /** What follows from Update from PDF: the weights that carry over, by position in the new report, and the ones that cannot. */
-export interface TrackedExtras {
+interface TrackedExtras {
   kept: Record<number, ExtraText>;
   reset: { array: string; side: PickupWord; weight: string }[];
 }

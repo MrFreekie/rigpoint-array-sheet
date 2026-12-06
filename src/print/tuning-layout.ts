@@ -9,14 +9,14 @@ import { TUNING_COLUMNS, type TuningRow } from '../ui/tuning-rows';
 
 export const TUNING_TITLE = 'Tuning sheet';
 
-export interface TuningSheetInput {
+interface TuningSheetInput {
   header: PanelHeader;
   rows: readonly TuningRow[];
   /** The footer line of a page. The page number and the total are given so the PDF can print them. */
   footer: (page: number, total: number) => string;
 }
 
-export interface TuningGeometry {
+interface TuningGeometry {
   width: number;
   /** The height of a page, or null for one page as tall as the table needs. */
   height: number | null;
