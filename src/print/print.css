@@ -578,3 +578,19 @@
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
+
+/* The custom logo at the right of a panel header; the text stops short of it (18 mm and a 2 mm gap). */
+.as-panel-head-logo {
+  position: relative;
+  padding-right: 20mm;
+}
+
+.as-panel-logo {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 18mm;
+  height: 6.8mm;
+  object-fit: contain;
+  object-position: right top;
+}

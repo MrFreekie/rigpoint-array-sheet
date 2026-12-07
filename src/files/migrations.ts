@@ -150,6 +150,12 @@ export const MIGRATIONS: Record<number, Migration> = {
   // Version 22 added cable picks and custom points, extra rigging points drawn on the plot and listed in the rigging summary.
   // Earlier files had none. An older copy of the app would drop them when it saved, so it refuses version 22 files.
   21: (file) => ({ ...file, cable_picks: [], custom_points: [] }),
+  // Version 23 added the custom logo. Earlier files had none. An older copy of the app would drop the logo when it saved,
+  // so it refuses version 23 files.
+  22: (file) => {
+    const job = file['job'];
+    return typeof job === 'object' && job !== null && !Array.isArray(job) ? { ...file, job: { ...job, logo: '' } } : file;
+  },
 };
 
 export function migrate(

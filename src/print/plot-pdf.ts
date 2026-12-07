@@ -1,7 +1,7 @@
 // Draws the rigging plot's steps on a portrait PDF page, turned a quarter turn anticlockwise so the page reads
 // when it is turned clockwise. The steps are in millimetres on the landscape printable area, 6 mm in from the paper.
 
-import { degrees, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import { degrees, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
 import { PT_PER_MM } from './pdf-layout';
 import type { PlotOp, PlotPalette } from './plot-layout';
 
@@ -12,7 +12,7 @@ function hex(color: string) {
   return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 }
 
-export function drawPlotOps(page: PDFPage, fonts: { regular: PDFFont; bold: PDFFont }, safe: (t: string) => string, ops: readonly PlotOp[], palette: PlotPalette) {
+export function drawPlotOps(page: PDFPage, fonts: { regular: PDFFont; bold: PDFFont }, safe: (t: string) => string, ops: readonly PlotOp[], palette: PlotPalette, logo: PDFImage | null = null) {
   // Landscape (x across, y down) to the portrait page: the landscape top edge is the page's left edge and the landscape left edge is its bottom.
   const PX = (y: number) => (y + MARGIN_MM) * PT_PER_MM;
   const PY = (x: number) => (x + MARGIN_MM) * PT_PER_MM;
@@ -35,6 +35,9 @@ export function drawPlotOps(page: PDFPage, fonts: { regular: PDFFont; bold: PDFF
           color: colour,
         });
       }
+    } else if (o.op === 'image') {
+      // Turned with the page: the anchor is the picture's bottom left corner as the plot reads.
+      if (logo) page.drawImage(logo, { x: PX(o.y + o.h), y: PY(o.x), width: o.w * PT_PER_MM, height: o.h * PT_PER_MM, rotate: degrees(90) });
     } else if (o.op === 'circle') {
       const colour = hex(palette[o.color]);
       page.drawCircle({

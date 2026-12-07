@@ -37,6 +37,7 @@ export function docToFile(doc: Doc, appVersion: string, now: Date): ArrayFile {
       show_date: doc.job.showDate,
       // Text that is not a web address is not saved: the file refuses it.
       cloud_url: cloudUrlOf(doc.job),
+      logo: doc.job.logo,
     },
     offsets: Array.from({ length: count }, (_, i) => doc.offsets[i] ?? ''),
     print: Array.from({ length: count }, (_, i) => !doc.noPrint[i]),
@@ -160,6 +161,7 @@ export function openFileText(text: string, fileName: string | null): OpenedFile 
       notes: f.job.notes,
       showDate: f.job.show_date,
       cloudUrl: f.job.cloud_url,
+      logo: f.job.logo,
     },
     offsets,
     titles,

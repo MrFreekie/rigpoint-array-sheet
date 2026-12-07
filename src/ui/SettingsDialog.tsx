@@ -10,6 +10,7 @@ import { Dialog } from './Dialog';
 import type { Doc, Job } from './document';
 import type { SheetModel } from './sheet-model';
 import { SymbolIcon } from './SymbolIcon';
+import { LogoField } from './LogoField';
 
 interface Props {
   doc: Doc;
@@ -234,6 +235,10 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
           </div>
         </section>
 
+        <section aria-labelledby="settings-logo">
+          <h3 id="settings-logo">Logo</h3>
+          <LogoField logo={doc.job.logo} locked={locked} onLogo={(logo) => onJob({ logo })} />
+        </section>
         <section aria-labelledby="settings-display">
           <h3 id="settings-display">Display</h3>
           {model.mirrorPairs > 0 ? (

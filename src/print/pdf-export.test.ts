@@ -21,7 +21,7 @@ const FOOTER = printFooter({
 
 function sampleDoc(name: 'a' | 'b' | 'c' | 'e' = 'a'): Doc {
   const doc = newDoc(parseFixture(name), `${name}.pdf`);
-  doc.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme Audio', zAxisZero: 'Arena floor', defaultOffset: '', origin: 'DSE', sideLabels: true, gridM: 10, notes: '', showDate: '', cloudUrl: '' };
+  doc.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme Audio', zAxisZero: 'Arena floor', defaultOffset: '', origin: 'DSE', sideLabels: true, gridM: 10, notes: '', showDate: '', cloudUrl: '', logo: '' };
   return doc;
 }
 
@@ -55,7 +55,7 @@ describe('renderPdf', () => {
 
   it('prints the cloud link under the notes as a link area and a QR code, and nothing without one', async () => {
     const doc = sampleDoc();
-    doc.job = { ...doc.job, notes: 'Bring spare cable', cloudUrl: 'https://example.com/a1' };
+    doc.job = { ...doc.job, notes: 'Bring spare cable', cloudUrl: 'https://example.com/a1', logo: '' };
     const withLink = await make(doc);
     expect(withLink.text(withLink.pages)).toContain('Cloud Link');
     expect(withLink.text(withLink.pages)).toContain('https://example.com/a1');
@@ -88,7 +88,7 @@ describe('renderPdf', () => {
 
   it('prints the show date, UK style, on every panel, the plot and the rigging page, and nothing when there is none', async () => {
     const doc = sampleDoc();
-    doc.job = { ...doc.job, showDate: '2026-10-23', cloudUrl: '' };
+    doc.job = { ...doc.job, showDate: '2026-10-23', cloudUrl: '', logo: '' };
     const withDate = await make(doc);
     for (let p = 1; p <= withDate.pages; p++) expect(withDate.text(p), `page ${p}`).toContain('23/10/2026');
     const without = await make(sampleDoc());

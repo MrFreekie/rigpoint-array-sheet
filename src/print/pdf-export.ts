@@ -3,6 +3,9 @@
 // twice for A6 panels), then the rigging plot (a landscape drawing turned onto the sheet), then the rigging summary page.
 // Text uses the PDF's built-in Helvetica, so nothing is fetched and no font is embedded.
 
+import type { PDFImage } from 'pdf-lib';
+import { fitInside, logoSize, type Size } from '../files/logo';
+import { PANEL_LOGO_MM } from './layout';
 import { PDFDocument, PDFString, StandardFonts, degrees, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import { APP_URL } from '../app-info';
 import { cloudUrlOf } from '../files/cloud-url';
@@ -59,6 +62,7 @@ interface PanelContext {
   measure: Measure;
   header: PanelHeader;
   draft: boolean;
+  logo: PanelLogo | null;
 }
 
 function hex(color: string) {
@@ -128,7 +132,17 @@ export function drawWatermark(page: PDFPage, font: PDFFont, left: number, top: n
   });
 }
 
-function drawPanelHead(page: PDFPage, fonts: Fonts, safe: (t: string) => string, header: PanelHeader, left: number, top: number, width: number) {
+interface PanelLogo {
+  image: PDFImage;
+  size: Size;
+}
+
+function drawPanelHead(page: PDFPage, fonts: Fonts, safe: (t: string) => string, header: PanelHeader, left: number, top: number, full: number, logo: PanelLogo | null) {
+  // The logo stands at the right of the header, and the text stops short of it.
+  const size = logo ? fitInside(logo.size, { w: mm(PANEL_LOGO_MM.w), h: mm(PANEL_LOGO_MM.h) }) : null;
+  if (logo && size) page.drawImage(logo.image, { x: left + full - size.w, y: A4.h - top - size.h, width: size.w, height: size.h });
+  // The whole box is kept clear whatever the shape of the logo, as the print stylesheet does.
+  const width = size ? full - mm(PANEL_LOGO_MM.w + 2) : full;
   const status = header.status.toUpperCase();
   const statusW = fonts.bold.widthOfTextAtSize(safe(status), 6);
   const ops: DrawOp[] = [
@@ -136,7 +150,7 @@ function drawPanelHead(page: PDFPage, fonts: Fonts, safe: (t: string) => string,
     { op: 'text', x: 0, y: 0, text: clip(header.title, fonts.bold, safe, 8.5, width - statusW - 6), size: 8.5, bold: true, align: 'left', color: '#000000' },
   ];
   if (header.details) ops.push({ op: 'text', x: 0, y: 11.5, text: clip(header.details, fonts.regular, safe, 6, width), size: 6, bold: false, align: 'left', color: '#000000' });
-  ops.push({ op: 'line', x1: 0, y1: mm(PANEL_HEADER_MM) - 1, x2: width, y2: mm(PANEL_HEADER_MM) - 1, width: 0.85, color: '#000000' });
+  ops.push({ op: 'line', x1: 0, y1: mm(PANEL_HEADER_MM) - 1, x2: full, y2: mm(PANEL_HEADER_MM) - 1, width: 0.85, color: '#000000' });
   drawOps(page, fonts, safe, ops, left, top, 1);
 }
 
@@ -179,7 +193,7 @@ function drawPanel(page: PDFPage, ctx: PanelContext, left: number, top: number, 
   const pad = mm(CELL_PAD_MM);
   const padY = mm(CELL_PAD_Y_MM);
   if (ctx.draft) drawWatermark(page, ctx.fonts.bold, left, top, w, h, 44);
-  drawPanelHead(page, ctx.fonts, ctx.safe, ctx.header, left + pad, top + padY, w - 2 * pad);
+  drawPanelHead(page, ctx.fonts, ctx.safe, ctx.header, left + pad, top + padY, w - 2 * pad, ctx.logo);
   drawOps(page, ctx.fonts, ctx.safe, item.ops, left + pad, top + padY + mm(PANEL_HEADER_MM) + 1, scale);
   drawPanelFooter(page, ctx.fonts, ctx.safe, ctx.measure, footer, left + pad, top + h - padY - mm(PANEL_FOOTER_MM), w - 2 * pad);
 }
@@ -196,6 +210,11 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
   const measure: Measure = (t, size, bold) => (bold ? fonts.bold : fonts.regular).widthOfTextAtSize(safe(t), size);
 
   const header = panelHeader(doc);
+  // Embedded once and drawn on every panel and plot page.
+  const size = logoSize(doc.job.logo);
+  // A damaged picture in an opened file is left out; it must not stop the PDF.
+  const image = size ? await pdf.embedPng(doc.job.logo).catch(() => null) : null;
+  const logo = size && image ? { image, size } : null;
   const ctx = { show: doc.job.show, venue: doc.job.venue, status: doc.status, revision: doc.revision, zAxisZero: doc.job.zAxisZero, showDate: doc.job.showDate };
   const cards = model.printedCards
     .map((e) => ({ item: layoutPocketCard(cardContent(e, ctx), measure) }))
@@ -212,7 +231,7 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
   const cellW = pageW / 2;
   const cellH = mm(PAGE_H_MM) / 2;
   const pad = mm(CELL_PAD_MM);
-  const panelCtx: PanelContext = { fonts, safe, measure, header, draft };
+  const panelCtx: PanelContext = { fonts, safe, measure, header, draft, logo };
 
   plan.forEach((p, n) => {
     const page = pdf.addPage([A4.w, A4.h]);
@@ -235,7 +254,7 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
     for (const plotPage of pages) {
       const page = pdf.addPage([A4.w, A4.h]);
       if (draft) drawWatermark(page, fonts.bold, margin, margin, pageW, mm(PAGE_H_MM), 90);
-      drawPlotOps(page, fonts, safe, plotPage.ops, PRINT_PALETTE);
+      drawPlotOps(page, fonts, safe, plotPage.ops, PRINT_PALETTE, logo?.image ?? null);
     }
   }
 

@@ -134,9 +134,10 @@ function CardView({ content }: { content: CardContent }) {
 }
 
 /** Who this panel is for. On every pocket panel, so a folded card still says whose it is. */
-function PanelHead({ header }: { header: PanelHeader }) {
+function PanelHead({ header, logo }: { header: PanelHeader; logo: string }) {
   return (
-    <div className="as-panel-head">
+    <div className={logo ? 'as-panel-head as-panel-head-logo' : 'as-panel-head'}>
+      {logo ? <img className="as-panel-logo" src={logo} alt="" /> : null}
       <p className="as-panel-top">
         <span className="as-panel-title">{header.title}</span>
         <span className="as-panel-status">{header.status}</span>
@@ -242,7 +243,7 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
     return (
       <div key={c.item.index} className="as-cell" data-testid="print-card">
         {panelWatermark}
-        <PanelHead header={header} />
+        <PanelHead header={header} logo={doc.job.logo} />
         <div className="as-cell-body">
           <div className="as-fit" data-planned-height={heightPx.toFixed(2)} style={{ width: `${CARD_W_MM}mm`, transform: c.scale < 1 ? `scale(${c.scale})` : undefined }}>
             <CardView content={c.item.content} />

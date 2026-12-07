@@ -52,7 +52,7 @@ describe('cable picks and custom points in a saved file', () => {
   it('are saved with plain numbers and open again as they were', () => {
     const doc = typed();
     const saved = JSON.parse(serialiseDoc(doc, '0.1.0', NOW));
-    expect(saved.format).toBe('arraysheet/22');
+    expect(saved.format).toBe('arraysheet/23');
     expect(saved.cable_picks[0]).toMatchObject({ weight: '150.5', mirror: true, shape: 'two' });
     expect(saved.custom_points[0]).toMatchObject({ name: 'FOH', x: '0', y: '-25.5', weight: '80' });
     const back = roundTrip(doc);

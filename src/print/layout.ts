@@ -9,6 +9,8 @@ export const PAGE_H_MM = 284;
 export const FOOTER_MM = 6;
 /** Every pocket panel has its own header (who it is for) and footer (which version and file). */
 export const PANEL_HEADER_MM = 8;
+/** The room for the custom logo at the right of a pocket panel's header. */
+export const PANEL_LOGO_MM = { w: 18, h: 6.8 };
 export const PANEL_FOOTER_MM = 10;
 export const PX_PER_MM = 96 / 25.4;
 /** Space kept clear inside each panel, at the sides and at the top and bottom. */

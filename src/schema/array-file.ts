@@ -1,4 +1,4 @@
-// Zod schema for saved files (*.arraysheet.json, format "arraysheet/22").
+// Zod schema for saved files (*.arraysheet.json, format "arraysheet/23").
 // Every opened file is untrusted: it is validated here before anything reads it.
 
 import { z } from 'zod';
@@ -23,10 +23,11 @@ import {
 import { REVISION_PATTERN } from '../files/revision';
 import { CLOUD_URL_MAX, isCloudUrl } from '../files/cloud-url';
 import { isShowDate } from '../files/show-date';
+import { isValidLogo } from '../files/logo';
 import { ProblemSchema, ReportSchema } from './report';
 
 export const FORMAT_NAME = 'arraysheet';
-export const FORMAT_VERSION = 22;
+export const FORMAT_VERSION = 23;
 export const FORMAT = `${FORMAT_NAME}/${FORMAT_VERSION}`;
 
 /** The longest Origin (P0) note the file accepts. */
@@ -158,6 +159,7 @@ export const ArrayFileSchema = z
       notes: text('Show notes', SHOW_NOTES_MAX),
       show_date: text('Show date', 10),
       cloud_url: text('Cloud link', CLOUD_URL_MAX),
+      logo: z.string({ error: 'Logo must be text' }).refine(isValidLogo, { error: 'The logo must be blank or a small PNG picture' }),
     }),
     offsets: z.array(text('Ground offset', 20), { error: 'Offsets must be a list' }),
     print: z.array(z.boolean({ error: 'Print must be true or false' }), { error: 'Print choices must be a list' }),

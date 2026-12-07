@@ -2,6 +2,7 @@
 // tested without a browser) and then drawn on a canvas. Drawing text on a canvas needs no markup, so
 // it works under the strict Content Security Policy.
 
+import { logoFit } from '../files/logo';
 import { CART_SHADE } from '../engine/carts';
 import { isPatchColumn } from '../engine/patch';
 import { CARD_TABLE_WIDTHS_MM, FIXATION_COLUMNS, isLeftColumn, PATCH_CHIP, patchChip, warningText, type CardContent } from './card-content';
@@ -21,6 +22,7 @@ export interface ImageLayout {
   width: number;
   height: number;
   ops: DrawOp[];
+  images?: { x: number; y: number; w: number; h: number; href: string }[];
 }
 
 /** Width of text in pixels at a size. The browser version measures real text; tests use an estimate. */
@@ -125,10 +127,15 @@ export function noteLines(note: string, size: number, max: number, measure: Meas
   return out;
 }
 
+/** The room for the custom logo on a card image, in layout pixels. */
+const IMAGE_LOGO = { w: 160, h: 60 };
+
 interface ImageOptions {
   /** Footer text, e.g. which file and when it was exported. */
   footer: string;
   draft: boolean;
+  /** The custom logo, drawn at the top right, or blank. */
+  logo?: string;
 }
 
 export function layoutCardImage(content: CardContent, options: ImageOptions, measure: Measure = estimateWidth): ImageLayout {
@@ -138,8 +145,13 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
 
   const text = (t: string, size: number, opts: { bold?: boolean; color?: string; x?: number; align?: 'left' | 'right' | 'center'; yy?: number } = {}) =>
     ops.push({ op: 'text', x: opts.x ?? PAD, y: opts.yy ?? y, text: t, size, bold: opts.bold ?? false, align: opts.align ?? 'left', color: opts.color ?? '#000' });
+  // The heading lines wrap short of the logo while they are beside it.
+  const logo = logoFit(options.logo, IMAGE_LOGO);
+  const images = logo ? [{ x: IMAGE_W - PAD - logo.w, y: PAD, w: logo.w, h: logo.h, href: options.logo as string }] : [];
+  const logoBottom = logo ? PAD + logo.h : 0;
   const paragraph = (t: string, size: number, opts: { bold?: boolean; color?: string; gap?: number } = {}) => {
-    for (const line of wrap(t, size, opts.bold ?? false, inner, measure)) {
+    const room = logo && y < logoBottom ? inner - logo.w - 12 : inner;
+    for (const line of wrap(t, size, opts.bold ?? false, room, measure)) {
       text(line, size, opts);
       y += Math.round(size * 1.3);
     }
@@ -150,6 +162,7 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
   paragraph(content.subtitle, 14, { gap: 2 });
   if (content.context) paragraph(content.context, 12, { color: '#444', gap: 8 });
   else y += 6;
+  y = Math.max(y, logoBottom + (logo ? 8 : 0));
 
   const box = (lines: { text: string; bold: boolean }[], lineWidth: number) => {
     const size = 12;
@@ -266,7 +279,23 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
       op: 'text', x: IMAGE_W / 2, y: height / 2 - 60, text: 'DRAFT', size: 150, bold: true, align: 'center', color: 'rgba(0,0,0,0.07)', rotate: -35,
     });
   }
-  return { width: IMAGE_W, height, ops };
+  return { width: IMAGE_W, height, ops, images };
+}
+
+/** Pictures are decoded before drawing, which cannot wait. */
+async function loadImages(layout: ImageLayout) {
+  const loaded = await Promise.all(
+    (layout.images ?? []).map(async (at) => {
+      const img = new Image();
+      img.src = at.href;
+      // A damaged picture in an opened file is left out; it must not stop the image.
+      return img.decode().then(
+        () => ({ ...at, img }),
+        () => null,
+      );
+    }),
+  );
+  return loaded.filter((p) => p !== null);
 }
 
 /** Draws a layout on a canvas context. Text is drawn from its top edge. */
@@ -324,7 +353,9 @@ export async function layoutImageBlob(make: (measure: Measure) => ImageLayout, s
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('This browser cannot draw images.');
   ctx.scale(scale, scale);
+  const pictures = await loadImages(layout);
   drawLayout(ctx, layout);
+  for (const p of pictures) ctx.drawImage(p.img, p.x, p.y, p.w, p.h);
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The image could not be made.'))), 'image/png');
   });

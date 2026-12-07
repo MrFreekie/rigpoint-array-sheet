@@ -2,6 +2,7 @@
 // the print view, the on-screen preview and the PDF draw the same thing. The page is printed turned a quarter turn
 // anticlockwise onto the portrait sheet; the renderers do that turn, nothing here knows about it.
 
+import { logoFit } from '../files/logo';
 import { GRID_DEFAULT_M, gridText } from '../engine/grid';
 import { type ExtraPoint } from '../engine/extra-points';
 import { kgText } from '../engine/extra-weight';
@@ -24,6 +25,7 @@ export type PlotOp =
   | { op: 'line'; x1: number; y1: number; x2: number; y2: number; width: number; color: PlotColor; dash?: number[] }
   // Many separate lines in one colour and weight, as x1, y1, x2, y2 one after another: the venue underlay.
   | { op: 'segs'; pts: number[]; width: number; color: PlotColor }
+  | { op: 'image'; x: number; y: number; w: number; h: number; href: string }
   | { op: 'circle'; cx: number; cy: number; r: number; width: number; color: PlotColor; fill: boolean }
   | { op: 'text'; x: number; y: number; text: string; size: number; bold: boolean; align: 'left' | 'center' | 'right'; color: PlotColor };
 
@@ -97,6 +99,8 @@ export interface PlotInput {
   subtitle: string;
   /** The second line under the heading: company, system engineer and revision, with the empty ones left out. */
   details?: string;
+  /** The custom logo, drawn at the top of every page, or blank. */
+  logo?: string;
   /** e.g. "Draft Rev B". */
   status: string;
   /** The footer for page n of the plot pages, counting from 0. */
@@ -358,10 +362,17 @@ function arrow(ops: PlotOp[], x1: number, y1: number, x2: number, y2: number, co
   for (const s of [-1, 1]) ops.push(line(x2, y2, x2 - 2.2 * Math.cos(a + s * 0.45), y2 - 2.2 * Math.sin(a + s * 0.45), 0.45, color));
 }
 
+/** The room for the logo, and how far its right edge sits from the page's, clear of the status and the scale. */
+const LOGO_BOX_MM = { w: 40, h: 13 };
+const LOGO_RIGHT_MM = 34;
+
 const headerOps = (input: PlotInput, title: string, ratio: number, measure: Measure): PlotOp[] => {
   const ops: PlotOp[] = [text(0, 0, title, 14, { bold: true })];
-  if (input.subtitle) ops.push(text(0, 7.3, clipToWidth(input.subtitle, 8, false, PLOT_W_MM * PT_PER_MM, measure), 8));
-  if (input.details) ops.push(text(0, 11.1, clipToWidth(input.details, 7, false, PLOT_W_MM * PT_PER_MM, measure), 7));
+  const logo = logoFit(input.logo, LOGO_BOX_MM);
+  if (logo) ops.push({ op: 'image', x: PLOT_W_MM - LOGO_RIGHT_MM - logo.w, y: 0, w: logo.w, h: logo.h, href: input.logo as string });
+  const lineW = (logo ? PLOT_W_MM - LOGO_RIGHT_MM - logo.w - 3 : PLOT_W_MM) * PT_PER_MM;
+  if (input.subtitle) ops.push(text(0, 7.3, clipToWidth(input.subtitle, 8, false, lineW, measure), 8));
+  if (input.details) ops.push(text(0, 11.1, clipToWidth(input.details, 7, false, lineW, measure), 7));
   ops.push(text(PLOT_W_MM, 0.4, input.status.toUpperCase(), 6, { bold: true, align: 'right' }));
   ops.push(text(PLOT_W_MM, 3.8, ratio > 0 ? `Plan view, scale 1:${ratio}` : 'Plan view', 6, { align: 'right' }));
   return ops;

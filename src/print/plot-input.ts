@@ -76,6 +76,7 @@ export function plotContent(doc: Doc, model: SheetModel): PlotContent | null {
     venue: visibleLayers(doc.underlay),
     subtitle: riggingSubtitle(doc.job),
     details: plotDetails(doc),
+    logo: doc.job.logo,
     status: panelHeader(doc).status,
   };
 }

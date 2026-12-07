@@ -19,6 +19,8 @@ You will see one of three messages above the cards:
 
 Show, venue, system engineer, company and Z-axis zero go on every pocket card, so a folded card still says whose it is. Soundvision does not state the venue, so type it. Origin (P0) says where the Soundvision origin is, for example DSE, Iron Line or Arena Centre. It is printed on the rigging plot. Type it in the row under the plot preview.
 
+A logo of your own can go on the pocket cards, the card images and the rigging plot. In Settings, under Logo, choose a PNG or JPEG picture. It is shrunk to fit and saved inside the file, so anyone who opens the file prints the same logo. Remove logo takes it off. When the app is installed on your device, it also keeps the last eight logos you chose and lists them to pick from, with a Forget button on each. A page open in a browser tab keeps none. The logo is not in the DXF, on the rigging summary or on the tuning sheet.
+
 Show date is optional. Pick it with the date field and it prints day, month, year, for example 23/10/2026, beside the venue on every pocket card, on the rigging plot and on the rigging summary. It is separate from the date inside the Soundvision report. Leave it blank and nothing is printed.
 
 Notes for the whole show have their own Notes panel below the rigging summary, not in Show details. Use it for anything the whole crew needs to know, up to 500 characters, with line breaks kept. It prints under a small Notes heading at the end of the rigging summary page, after the tables and above the small print, and only there. Each array also has its own note on its card. Leave the box blank and the page is unchanged.
@@ -101,7 +103,7 @@ The carts are saved with the file. An approved or superseded file shows them but
 
 ## Settings
 
-The Settings button in the toolbar opens a box with the choices that belong to the whole job and not to one card. Escape or Close shuts it. Under Cards are the sizes of the carts, one field for each type of enclosure in the report, and a button to bring back the usual sizes. Leave a field blank to keep that type as one block. Under Rigging plot are the Grid size, the tick for the side labels and the four Symbols with the value written for each. Under Display is the tick that shows the exact mirror images too. The Origin (P0) note, the ground offset every array uses and the venue are not in Settings: they are in the row under the rigging plot preview, with Print rigging plot and Download DXF. An approved or superseded file shows all of it but cannot change it.
+The Settings button in the toolbar opens a box with the choices that belong to the whole job and not to one card. Escape or Close shuts it. Under Cards are the sizes of the carts, one field for each type of enclosure in the report, and a button to bring back the usual sizes. Leave a field blank to keep that type as one block. Under Rigging plot are the Grid size, the tick for the side labels and the four Symbols with the value written for each. Under Logo is the picture printed on the cards and the plot. Under Display is the tick that shows the exact mirror images too. The Origin (P0) note, the ground offset every array uses and the venue are not in Settings: they are in the row under the rigging plot preview, with Print rigging plot and Download DXF. An approved or superseded file shows all of it but cannot change it.
 
 ## Tuning sheet
 

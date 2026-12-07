@@ -22,6 +22,7 @@ const FIELD_NAMES: Record<string, string> = {
   notes: 'Notes',
   show_date: 'Show date',
   cloud_url: 'Cloud link',
+  logo: 'Logo',
   titles: 'Card titles',
   deleted: 'Deleted arrays',
   markers: 'Pickup symbols',

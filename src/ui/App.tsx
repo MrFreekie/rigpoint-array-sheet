@@ -169,7 +169,7 @@ export function App() {
         verb: 'Exported',
       });
       for (const entry of entries) {
-        const blob = await cardImageBlob(cardContent(entry, ctx), { footer, draft: doc.status === 'draft' });
+        const blob = await cardImageBlob(cardContent(entry, ctx), { footer, draft: doc.status === 'draft', logo: doc.job.logo });
         downloadBlob(suggestedImageName(showTitle(doc), entry.column.name), blob);
         if (entries.length > 1) await new Promise((r) => setTimeout(r, 250));
       }
@@ -522,7 +522,7 @@ export function App() {
           ) : null}
           <p className="file-state" role="status">
             {!doc ? (
-              <span>Nothing is stored or sent anywhere</span>
+              <span>Nothing is uploaded or sent anywhere</span>
             ) : dirty ? (
               <span className="unsaved">● Unsaved changes{autosaveFailed ? '. This browser could not keep a safety copy, so save the file to keep your work.' : ''}</span>
             ) : locked ? (
