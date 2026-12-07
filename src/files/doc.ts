@@ -130,7 +130,8 @@ export interface PlotShow {
   outlines: boolean;
 }
 
-const SHOW_ALL: PlotShow = { position: true, outlines: true };
+/** What a new document's rigging plot shows: the array outlines, without the Position dots. */
+const SHOW_NEW: PlotShow = { position: false, outlines: true };
 
 export const EMPTY_JOB: Job = { show: '', venue: '', engineer: '', company: '', zAxisZero: '', defaultOffset: '', origin: '', sideLabels: true, gridM: GRID_DEFAULT_M, notes: '', showDate: '', cloudUrl: '', logo: '' };
 
@@ -154,7 +155,7 @@ export function newDoc(result: ParseResult, sourceName: string): Doc {
     plotOverride: null,
     plotPrintOff: false,
     plotPrintOverride: null,
-    plotShow: { ...SHOW_ALL },
+    plotShow: { ...SHOW_NEW },
     plotShowOverride: null,
     markers: {},
     markerOverride: null,

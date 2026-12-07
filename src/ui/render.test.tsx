@@ -259,10 +259,10 @@ describe('the controls under the rigging plot', () => {
   const preview = (d: Doc, locked = false) =>
     renderToStaticMarkup(<RiggingPlotPreview doc={d} model={sheetModel(d, false)} locked={locked} onJob={() => {}} onPlotPrinted={() => {}} onPlotShow={() => {}} onUnderlay={() => {}} onLayer={() => {}} onCablePicks={() => {}} onCustomPoints={() => {}} onPrintPlot={null} onDownloadPlotPdf={null} />);
 
-  it('hold Show position and Show outlines, ticked until they are hidden, and still switched on for a read-only file', () => {
+  it('hold Show position and Show outlines, with only the outlines ticked on a new document, and still switched on for a read-only file', () => {
     const d = newDoc(parseFixture('a'), 'a.pdf');
     const on = preview(d);
-    expect(on).toMatch(/<input type="checkbox" checked=""[^>]*\/><span>Show position/);
+    expect(on).toMatch(/<input type="checkbox"(?! checked)[^>]*\/><span>Show position/);
     expect(on).toMatch(/<input type="checkbox" checked=""[^>]*\/><span>Show outlines/);
     const hidden = preview({ ...d, plotShow: { position: false, outlines: false } });
     expect(hidden).toMatch(/<input type="checkbox"(?! checked)[^>]*\/><span>Show position/);

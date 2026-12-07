@@ -170,26 +170,26 @@ describe('rigging plot choices', () => {
 });
 
 describe('what the rigging plot shows', () => {
-  it('shows the Position dots and the outlines for a new document, and saves a choice to hide them', () => {
+  it('shows the outlines without the Position dots for a new document, and saves another choice', () => {
     const file = docToFile(sample(), '0.1.0', NOW);
-    expect(file.show_position).toBe(true);
+    expect(file.show_position).toBe(false);
     expect(file.show_outlines).toBe(true);
     const doc = sample();
-    doc.plotShow = { position: false, outlines: true };
+    doc.plotShow = { position: true, outlines: false };
     const saved = docToFile(doc, '0.1.0', NOW);
-    expect(saved.show_position).toBe(false);
-    expect(saved.show_outlines).toBe(true);
+    expect(saved.show_position).toBe(true);
+    expect(saved.show_outlines).toBe(false);
     const back = roundTrip(doc).doc;
-    expect(back.plotShow).toEqual({ position: false, outlines: true });
+    expect(back.plotShow).toEqual({ position: true, outlines: false });
     expect(back.plotShowOverride).toBeNull();
   });
 
   it("does not save a read-only file's session choice", () => {
     const doc = sample();
     doc.locked = true;
-    doc.plotShowOverride = { position: false, outlines: false };
+    doc.plotShowOverride = { position: true, outlines: false };
     const file = docToFile(doc, '0.1.0', NOW);
-    expect(file.show_position).toBe(true);
+    expect(file.show_position).toBe(false);
     expect(file.show_outlines).toBe(true);
   });
 

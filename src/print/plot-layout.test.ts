@@ -32,6 +32,7 @@ import {
 function pages(name: 'a' | 'c' | 'e', tweak: (d: ReturnType<typeof newDoc>) => void = () => undefined) {
   const doc = newDoc(parseFixture(name), `${name}.pdf`);
   doc.job.origin = 'DSE';
+  doc.plotShow = { position: true, outlines: true };
   // Every array with a pickup has its pickup to max depth typed, so it has an outline, unless a test says otherwise.
   doc.result.report.sources.forEach((src, i) => {
     if (src.pickups.length > 0) doc.depths[i] = '1.5';

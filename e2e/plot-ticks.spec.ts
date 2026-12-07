@@ -75,8 +75,10 @@ const BOX_KEY = 'Flown Array Outline';
 test('Show position and Show outlines take the dots, the boxes and their key entries off the preview, and are saved with the file', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
-  await expect(showPosition(page)).toBeChecked();
+  await expect(showPosition(page)).not.toBeChecked();
   await expect(showOutlines(page)).toBeChecked();
+  await expect(keyEntry(page, POSITION_KEY)).toHaveCount(0);
+  await showPosition(page).check();
   await expect(keyEntry(page, POSITION_KEY)).toHaveCount(1);
   await expect(keyEntry(page, BOX_KEY)).toHaveCount(1);
   const dots = () => preview(page).getByTestId('plot-svg').locator('circle[fill]:not([fill="none"])').count();
@@ -170,6 +172,7 @@ test.describe('printing', () => {
   test('Show position and Show outlines are followed by the print view and by Download PDF', async ({ page }) => {
     await start(page);
     await openPdf(page, samplePdf('a'));
+    await showPosition(page).check();
     expect(await downloadedText(page)).toContain('Position');
     await showPosition(page).uncheck();
     await showOutlines(page).uncheck();
@@ -192,7 +195,7 @@ test.describe('printing', () => {
     await expect(showOutlines(page)).toBeEnabled();
     await showOutlines(page).uncheck();
     await expect(keyEntry(page, BOX_KEY)).toHaveCount(0);
-    expect(approved.json['show_position']).toBe(true);
+    expect(approved.json['show_position']).toBe(false);
     expect(approved.json['show_outlines']).toBe(true);
   });
 
