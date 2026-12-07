@@ -330,6 +330,7 @@ export function plotDxf(input: PlotInput, measure: Measure, options: { venue?: b
   const origin = input.origin.trim();
   const notes: string[] = [
     input.subtitle.trim() ? `Rigging plot, ${input.subtitle.trim()}`.slice(0, 160) : 'Rigging plot',
+    ...(input.details ? [input.details.slice(0, 160)] : []),
     `${DXF_UNITS_NOTE} The origin 0,0 is the Soundvision origin${origin ? `, ${origin}` : ''}. +X is towards house left and +Y towards the audience.`,
     `Pickup symbols, a guide only: ${SYMBOL_WORDS.map(([shape, word]) => `${word} ${symbolValue(input.symbolValues, shape)}`).join(', ')}.`,
     ...(input.notDrawn.length > 0 ? [`Not drawn, no position, size or azimuth in the report: ${input.notDrawn.join(', ')}`] : []),

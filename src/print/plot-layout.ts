@@ -95,6 +95,8 @@ export interface PlotInput {
   symbolValues: Readonly<SymbolValues>;
   /** The line under the heading: show, venue and Z-axis zero. */
   subtitle: string;
+  /** The second line under the heading: company, system engineer and revision, with the empty ones left out. */
+  details?: string;
   /** e.g. "Draft Rev B". */
   status: string;
   /** The footer for page n of the plot pages, counting from 0. */
@@ -359,6 +361,7 @@ function arrow(ops: PlotOp[], x1: number, y1: number, x2: number, y2: number, co
 const headerOps = (input: PlotInput, title: string, ratio: number, measure: Measure): PlotOp[] => {
   const ops: PlotOp[] = [text(0, 0, title, 14, { bold: true })];
   if (input.subtitle) ops.push(text(0, 7.3, clipToWidth(input.subtitle, 8, false, PLOT_W_MM * PT_PER_MM, measure), 8));
+  if (input.details) ops.push(text(0, 11.1, clipToWidth(input.details, 7, false, PLOT_W_MM * PT_PER_MM, measure), 7));
   ops.push(text(PLOT_W_MM, 0.4, input.status.toUpperCase(), 6, { bold: true, align: 'right' }));
   ops.push(text(PLOT_W_MM, 3.8, ratio > 0 ? `Plan view, scale 1:${ratio}` : 'Plan view', 6, { align: 'right' }));
   return ops;

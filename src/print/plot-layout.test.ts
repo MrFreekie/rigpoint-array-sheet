@@ -548,6 +548,22 @@ describe('plotContent', () => {
     expect(c.arrays.map((a) => a.name).sort()).toEqual(['KARA II L Main', 'KARA II R Main']);
   });
 
+  it('heads every page with the company, system engineer and revision, leaving out what is blank', () => {
+    const doc = newDoc(parseFixture('a'), 'a.pdf');
+    expect(plotContent(doc, sheetModel(doc, false))!.details).toBe('');
+    doc.job = { ...doc.job, company: 'Example Audio', engineer: ' A Person ' };
+    doc.revision = 'B';
+    const content = plotContent(doc, sheetModel(doc, false))!;
+    const line = 'Company: Example Audio · System engineer: A Person · Revision: B';
+    expect(content.details).toBe(line);
+    for (const page of layoutPlotPages({ ...content, footer: () => '' }, estimateWidth)) {
+      expect(page.ops.some((o) => o.op === 'text' && o.text === line)).toBe(true);
+    }
+    doc.job = { ...doc.job, company: '' };
+    doc.revision = '';
+    expect(plotContent(doc, sheetModel(doc, false))!.details).toBe('System engineer: A Person');
+  });
+
   it('numbers the same way as the engine', () => {
     const doc = newDoc(parseFixture('e'), 'e.pdf');
     const model = sheetModel(doc, false);

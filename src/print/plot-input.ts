@@ -75,6 +75,14 @@ export function plotContent(doc: Doc, model: SheetModel): PlotContent | null {
     symbolValues: Object.fromEntries(SHAPES.map((shape) => [shape, symbolValue(doc.symbolValues, shape)])) as SymbolValues,
     venue: visibleLayers(doc.underlay),
     subtitle: riggingSubtitle(doc.job),
+    details: plotDetails(doc),
     status: panelHeader(doc).status,
   };
+}
+
+/** Company, system engineer and revision as the plot prints them. */
+function plotDetails(doc: Doc): string {
+  const company = doc.job.company.trim();
+  const engineer = doc.job.engineer.trim();
+  return [company && `Company: ${company}`, engineer && `System engineer: ${engineer}`, doc.revision && `Revision: ${doc.revision}`].filter(Boolean).join(' · ');
 }
