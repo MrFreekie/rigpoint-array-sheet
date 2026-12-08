@@ -37,7 +37,7 @@ Playwright's Firefox may not start on Windows. CI on Linux runs it, so use `npm 
 | `src/schema/` | Zod schema for the report, with plain-English errors that name the field |
 | `src/engine/patch.ts` | The cable patch: the digits, the chip colours, and how a patch follows an array through Update from PDF |
 | `src/engine/sheet.ts` | What each fly sheet card and rigging row shows, including the one height subtraction |
-| `src/files/` | Reading a PDF with pdf.js, the document model, saving and opening files, migrations, revisions, file names and autosave |
+| `src/files/` | Reading a PDF with pdf.js, the document model, saving and opening files, migrations, revisions, file names, autosave and sharing |
 | `src/ui/` | The React interface. It displays engine results and calculates nothing itself |
 | `src/print/` | The print sheet, the card content shared with the image export, the PNG layout and the QR code |
 | `e2e/` | Playwright tests, with PDFs built from the committed fixtures |
