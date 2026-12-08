@@ -8,6 +8,7 @@ import { symbolValue, trackMarkers, type Marker, type PickupSide } from '../engi
 import { riggingFixations, riggingRows, riggingWeights } from '../engine/sheet';
 import type { ParseResult, Problem } from '../engine/types';
 import { openFileText, serialiseDoc } from '../files/array-file-io';
+import { isShowDate } from '../files/show-date';
 import { browserStore, readAutosave, writeAutosave, type Restorable } from '../files/autosave';
 import { deletedList, editKey, isDirty, isLocked, keepsHandle, markSaved, sameDocument, statusLocks } from '../files/doc';
 import { downloadBlob } from '../files/download';
@@ -284,7 +285,9 @@ export function App() {
     try {
       if (isJson(file)) {
         if (file.size > MAX_FILE_BYTES) throw new Error(`That file is larger than ${MAX_FILE_BYTES / 1024 / 1024} MB, which is too big for a RigPoint Array Sheet file.`);
-        setDoc(openFileText(await file.text(), file.name).doc);
+        const opened = openFileText(await file.text(), file.name);
+        setDoc(opened.doc);
+        setNotice(opened.warning);
         setHandle(fileHandle);
         if (fileHandle) void remember(fileHandle);
       } else {
@@ -330,6 +333,12 @@ export function App() {
     const snapshot = doc;
     const suggested = suggestedFileName(fileTitle(snapshot), snapshot.revision, localDateText());
     setError(null);
+    // Saving it would leave a file with a date that no copy of the app can use.
+    if (snapshot.job.showDate !== '' && !isShowDate(snapshot.job.showDate)) {
+      setNotice(null);
+      setError('Show date is not a real date. Correct it or clear it under Show details, then save. Nothing was saved.');
+      return;
+    }
     try {
       const outcome = await saveText({ text: serialiseDoc(snapshot, __APP_VERSION__), suggestedName: suggested, handle, asNew });
       if (outcome.kind === 'cancelled') return;

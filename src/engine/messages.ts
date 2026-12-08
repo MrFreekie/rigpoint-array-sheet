@@ -76,6 +76,9 @@ export function bottomSiteMismatch(): string {
 }
 
 /** A motor load the report states below zero: that pickup pushes up on the array instead of carrying it. */
+/** True for the check negativeLoad writes, which is kept as text in saved files. */
+export const isNegativeLoad = (message: string): boolean => message.includes(' pickup a negative load of ');
+
 export function negativeLoad(pickup: string, kg: number): string {
   return `The report gives the ${pickup} pickup a negative load of ${kg} kg, so the array pushes up at that pickup. Check the pickup positions in Soundvision before rigging.`;
 }

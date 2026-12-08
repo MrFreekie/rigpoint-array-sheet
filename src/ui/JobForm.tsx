@@ -25,7 +25,7 @@ export function JobForm({ doc, locked, onJob, onStatus, onRevision }: Props) {
         </label>
         <label className="field">
           <span>Show date</span>
-          <input type="date" value={doc.job.showDate} disabled={locked} onChange={(e) => onJob({ showDate: e.target.value })} />
+          <input type="date" min="1900-01-01" max="9999-12-31" value={doc.job.showDate} disabled={locked} onChange={(e) => onJob({ showDate: e.target.value })} />
         </label>
         <label className="field">
           <span>System engineer</span>

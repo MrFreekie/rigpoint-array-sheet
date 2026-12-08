@@ -17,7 +17,7 @@ import { CLOUD_LINK_HEADING, CLOUD_LINK_LABEL, cloudUrlOf } from '../files/cloud
 import { PlotSvg } from './PlotSvg';
 import { extraPointsOf, plotForPrint, pointLabelOf } from './plot-input';
 import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE, POINT_TABLE_WIDTHS_MM, pointTableRows } from '../engine/extra-points';
-import { layoutPlotPages, plotPageCount, plotRowCount, PRINT_PALETTE } from './plot-layout';
+import { firstPageRows, layoutPlotPages, plotPageCount, plotRowCount, PRINT_PALETTE } from './plot-layout';
 import { SMALL_PRINT } from './small-print';
 import { canvasMeasurePt } from './array-image';
 import { CARD_W_MM, FULL_H_MM, MIN_FULL_SCALE, PAGE_W_MM, fitScale, planPages } from './layout';
@@ -214,7 +214,7 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
   useEffect(() => onOverflow?.(overflow), [overflow, onOverflow]);
 
   const plotData = useMemo(() => plotForPrint(doc, model), [doc, model]);
-  const plotCount = plotData ? plotPageCount(plotRowCount(plotData)) : 0;
+  const plotCount = plotData ? plotPageCount(plotRowCount(plotData), firstPageRows(plotData, rigMeasure)) : 0;
   const total = plan.length + plotCount + 1;
   const draft = doc.status === 'draft';
   const footerText = (n: number) => pageFooterText(footer, checks, n, total);

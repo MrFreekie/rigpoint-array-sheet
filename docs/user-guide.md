@@ -12,7 +12,7 @@ The PDF is read on your device. Nothing is uploaded.
 You will see one of three messages above the cards:
 
 - READ OK: every line in the array sections was understood and the report's own figures agree with each other.
-- CHECK: something looks odd, such as a line the app did not understand. Each item names the array. Compare it with the PDF. A pickup the report gives a negative motor load also shows as a CHECK: the array pushes up at that pickup, so check the pickup positions in Soundvision before rigging. The figure is shown as the report states it.
+- CHECK: something looks odd, such as a line the app did not understand. Each item names the array. Compare it with the PDF. A pickup the report gives a negative motor load means the array pushes up at that pickup, so check the pickup positions in Soundvision before rigging. When Soundvision prints a warning for that array, it is on the array's card and there is no CHECK at the top; otherwise the app adds one. The figure is shown as the report states it.
 - ERROR: the report cannot be relied on, for example because it is in pounds or feet. The cards are not shown.
 
 ## Fill in the show details
@@ -21,7 +21,7 @@ Show, venue, system engineer, company and Z-axis zero go on every pocket card, s
 
 A logo of your own can go on the pocket cards, the card images and the rigging plot. In Settings, under Logo, choose a PNG or JPEG picture. It is shrunk to fit and saved inside the file, so anyone who opens the file prints the same logo. Remove logo takes it off. When the app is installed on your device, it also keeps the last eight logos you chose and lists them to pick from, with a Forget button on each. A page open in a browser tab keeps none. The logo is not in the DXF, on the rigging summary or on the tuning sheet.
 
-Show date is optional. Pick it with the date field and it prints day, month, year, for example 23/10/2026, beside the venue on every pocket card, on the rigging plot and on the rigging summary. It is separate from the date inside the Soundvision report. Leave it blank and nothing is printed.
+Show date is optional. Pick it with the date field and it prints day, month, year, for example 23/10/2026, beside the venue on every pocket card, on the rigging plot and on the rigging summary. It is separate from the date inside the Soundvision report. Leave it blank and nothing is printed. The app does not save a date that is not a real one, and a saved file that already holds such a date opens with it left blank and says so.
 
 Notes for the whole show have their own Notes panel below the rigging summary, not in Show details. Use it for anything the whole crew needs to know, up to 500 characters, with line breaks kept. It prints under a small Notes heading at the end of the rigging summary page, after the tables and above the small print, and only there. Each array also has its own note on its card. Leave the box blank and the page is unchanged.
 
@@ -167,7 +167,7 @@ The weight is added to that pickup's load on the rigging plot, in the label and 
 
 The rigging summary never changes what the report states. Its pickup table keeps the report's load. Under it, when any weight is typed, a table headed Rigging Point Static Loads lists every pickup of those arrays, starting with its Point number, with the report's load, the weight and the two added together. Below that, an Array weights table gives the Soundvision Array Weight as its own item for every array with a pickup, and when a weight is typed it adds the Additional weight and the Total, which is the pickup loads plus that weight. This is the one place the app adds figures: it adds only the weight you typed to the report's, and a pickup whose load the report does not state shows a dash.
 
-The Notes panel also has a Cloud link. Type a short web address (http or https, up to 100 characters) for the hosted copy of the PDF. The rigging summary then prints a Cloud Link under the notes: a QR code and the address, with a line that invites the crew to click or scan to find the most up to date version. In the downloaded PDF both the QR code and the address are clickable. Text that is not a web address is not printed and is not saved. An approved or superseded file cannot change it.
+The Notes panel also has a Cloud link. Type a short web address (http or https, up to 100 characters) for the hosted copy of the PDF. The rigging summary then prints a Cloud Link under the notes: a QR code and the address, with a line that invites the crew to click or scan to find the most up to date version. The first page of the rigging plot prints the same link at the bottom right, under the key; if the table is long, a few of its rows move to the next page to make room. In the downloaded PDF both the QR code and the address are clickable. Text that is not a web address is not printed and is not saved. An approved or superseded file cannot change it.
 
 ## Card title and notes for the crew
 

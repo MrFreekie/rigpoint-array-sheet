@@ -498,7 +498,7 @@ export function parseSoundvision(items: readonly TextItem[]): ParseResult {
       note('check', msg.noEnclosureTable());
     } else {
       checkTable(s, note);
-      if (lacksAngle && s.mounting === 'flown' && s.cabinets.length > 1 && !allSameSite(s)) note('check', msg.missingColumn('Angle'));
+      if (lacksAngle && needsAngleColumn(s)) note('check', msg.missingColumn('Angle'));
     }
     if (s.motors !== null && s.pickups.length !== s.motors) note('check', msg.pickupCount(s.motors, s.pickups.length));
     for (const which of ['front', 'rear'] as const) {
@@ -529,6 +529,11 @@ function sameSiteAsAbove(src: ArraySource, site: number): boolean {
 }
 
 /** True when every row has the same site, as in a rigid array, so the table having no Angle column loses nothing. */
+/** A flown array of several boxes at different sites should print its angles. Boxes that all share one site have none to print. */
+export function needsAngleColumn(src: ArraySource): boolean {
+  return src.mounting === 'flown' && src.cabinets.length > 1 && !allSameSite(src);
+}
+
 function allSameSite(src: ArraySource): boolean {
   const first = src.cabinets[0]?.site;
   return first != null && src.cabinets.every((c) => c.site != null && Math.abs(c.site - first) <= SITE_TOLERANCE);

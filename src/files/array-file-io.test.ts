@@ -79,19 +79,21 @@ describe('show date', () => {
     expect(openFileText(JSON.stringify(v6), null).doc.job.showDate).toBe('');
   });
 
-  it('is refused when it is not a real calendar date or not text, and blank is fine', () => {
+  it('is left blank with a warning when it is not a real calendar date, is refused when it is not text, and blank is fine', () => {
     const f = () => JSON.parse(serialiseDoc(sample(), '0.1.0', NOW)) as { job: Record<string, unknown> };
-    for (const bad of ['23/10/2026', '2026-02-30', '2026-13-01', 'tomorrow']) {
+    for (const bad of ['23/10/2026', '2026-02-30', '2026-13-01', '20207-01-28', 'tomorrow']) {
       const file = f();
       file.job['show_date'] = bad;
-      expect(() => openFileText(JSON.stringify(file), null), bad).toThrow(/show date must be a real date or blank/i);
+      const opened = openFileText(JSON.stringify(file), null);
+      expect(opened.doc.job.showDate, bad).toBe('');
+      expect(opened.warning, bad).toContain(bad);
     }
     const odd = f();
     odd.job['show_date'] = 5;
     expect(() => openFileText(JSON.stringify(odd), null)).toThrow(/Show date must be text/);
     const blank = f();
     blank.job['show_date'] = '';
-    expect(() => openFileText(JSON.stringify(blank), null)).not.toThrow();
+    expect(openFileText(JSON.stringify(blank), null).warning).toBeNull();
   });
 });
 

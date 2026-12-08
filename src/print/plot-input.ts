@@ -11,6 +11,8 @@ import { panelHeader } from './panel-header';
 import { riggingSubtitle } from './pdf-layout';
 import { visibleLayers } from '../engine/underlay';
 import type { PlotInput } from './plot-layout';
+import { cloudUrlOf } from '../files/cloud-url';
+import { qrMatrix } from './qr';
 import { extraPoints, type ExtraPoint } from '../engine/extra-points';
 
 type PlotContent = Omit<PlotInput, 'footer'>;
@@ -77,8 +79,14 @@ export function plotContent(doc: Doc, model: SheetModel): PlotContent | null {
     subtitle: riggingSubtitle(doc.job),
     details: plotDetails(doc),
     logo: doc.job.logo,
+    ...cloudOf(doc),
     status: panelHeader(doc).status,
   };
+}
+
+function cloudOf(doc: Doc): Pick<PlotInput, 'cloud'> {
+  const url = cloudUrlOf(doc.job);
+  return url ? { cloud: { url, qr: qrMatrix(url) } } : {};
 }
 
 /** Company, system engineer and revision as the plot prints them. */

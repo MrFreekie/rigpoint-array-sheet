@@ -1,3 +1,4 @@
+import { missingColumn, negativeLoad } from '../engine/messages';
 import { describe, expect, it } from 'vitest';
 import type { Problem } from '../engine/types';
 import { parseFixture } from '../testing/fixtures';
@@ -239,6 +240,32 @@ describe('visibleProblems', () => {
   it('hides a check that concerns only a deleted array', () => {
     const doc = withDeleted(withProblems([check(name(3)), check(name(4)), check(null)]), 3, true);
     expect(visibleProblems(doc).map((p) => p.source)).toEqual([name(4), null]);
+  });
+
+  it('leaves a negative load to the card when Soundvision warns about that array, and keeps it when nothing does', () => {
+    const negative: Problem = { level: 'check', source: name(3), message: negativeLoad('front', -5) };
+    const doc = withProblems([negative, check(name(3))]);
+    const warn = (warnings: { severity: string; title: string; message: string }[]): Doc => {
+      const sources = doc.result.report.sources.map((src, i) => (i === 3 ? { ...src, warnings, weights: { ...src.weights, frontMotorLoad: -5 } } : src));
+      return { ...doc, result: { ...doc.result, report: { ...doc.result.report, sources } } };
+    };
+    expect(visibleProblems(warn([{ severity: 'CAUTION', title: 'A title.', message: 'A message.' }]))).toEqual([check(name(3))]);
+    expect(visibleProblems(warn([]))).toEqual([negative, check(name(3))]);
+  });
+
+  it('drops a missing Angle column check kept from an earlier copy when the boxes all share one site', () => {
+    const angle: Problem = { level: 'check', source: name(3), message: missingColumn('Angle') };
+    const doc = withProblems([angle]);
+    const sites = (second: number): Doc => {
+      const sources = doc.result.report.sources.map((src, i) => {
+        if (i !== 3) return src;
+        const box = src.cabinets[0]!;
+        return { ...src, mounting: 'flown' as const, cabinets: [{ ...box, site: 0 }, { ...box, number: 2, site: second }] };
+      });
+      return { ...doc, result: { ...doc.result, report: { ...doc.result.report, sources } } };
+    };
+    expect(visibleProblems(sites(0))).toEqual([]);
+    expect(visibleProblems(sites(5))).toEqual([angle]);
   });
 
   it('never hides an error', () => {

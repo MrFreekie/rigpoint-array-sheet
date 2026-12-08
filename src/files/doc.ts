@@ -1,6 +1,8 @@
 // What the person is working on: a report read from a PDF, plus what they typed on top of it.
 // The report itself is never edited. Everything it states is shown as printed.
 
+import { isNegativeLoad, missingColumn } from '../engine/messages';
+import { needsAngleColumn } from '../engine/parse';
 import { autoBreaks, cartRows, defaultCartSizes, forcedBreaks, groupsOf, normaliseBreaks, sizeFor, toggleBreak, trackCarts, type CartSize } from '../engine/carts';
 import { matchByName } from '../engine/compare';
 import { GRID_DEFAULT_M } from '../engine/grid';
@@ -457,13 +459,19 @@ export function updatedDoc(doc: Doc, fresh: ParseResult, sourceName: string): Do
 /**
  * The problems found reading the PDF, without the checks that concern only deleted arrays. An error always stays, because it
  * means the report cannot be relied on. A check stays if any array of that name is still there, or it names no array.
+ * A negative load is left out when the array's card already carries a warning from Soundvision. A missing Angle column is left
+ * out when the app would no longer raise it, because a file saved by an earlier copy keeps the checks found then.
  */
 export function visibleProblems(doc: Doc): Problem[] {
-  const names = doc.result.report.sources.map((s, i) => ({ name: s.name, gone: isDeleted(doc, i) }));
+  const names = doc.result.report.sources.map((s, i) => ({ source: s, gone: isDeleted(doc, i) }));
   return doc.result.problems.filter((p) => {
     if (p.level !== 'check' || !p.source) return true;
-    const same = names.filter((n) => n.name === p.source);
-    return same.length === 0 || same.some((n) => !n.gone);
+    const same = names.filter((n) => n.source.name === p.source);
+    if (same.length === 0) return true;
+    const warned = (s: (typeof same)[number]['source']) => s.warnings.length > 0 || !((s.weights.frontMotorLoad ?? 0) < 0 || (s.weights.rearMotorLoad ?? 0) < 0);
+    if (isNegativeLoad(p.message) && same.every((n) => warned(n.source))) return false;
+    if (p.message === missingColumn('Angle') && !same.some((n) => needsAngleColumn(n.source))) return false;
+    return same.some((n) => !n.gone);
   });
 }
 

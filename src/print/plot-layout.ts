@@ -13,6 +13,8 @@ import { UNDERLAY_STEPS, type UnderlayLayer } from '../engine/underlay';
 import { NOT_STATED } from '../ui/format';
 import { clipMiddle, clipToWidth, wrap, type Measure } from './array-image';
 import { CREDIT_TEXT } from './footer';
+import { CLOUD_LINK_HEADING, CLOUD_LINK_LABEL } from '../files/cloud-url';
+import { QUIET } from './qr';
 import { PT_PER_MM } from './pdf-layout';
 import { plotSmallPrint } from './small-print';
 
@@ -69,6 +71,8 @@ const PAD = { left: 8, right: 26, top: 8, bottom: 9 };
 const FOOTER_Y = 192.5;
 /** The credit line sits under the page footer, still inside the 198 mm page. */
 const CREDIT_Y = 195.4;
+/** The QR code of the cloud link, with its quiet zone, at the foot of the side column. */
+const CLOUD_BOX_MM = 22;
 /** No label is wider than this, so one long name cannot run across the plan. */
 const LABEL_MAX_MM = 60;
 
@@ -101,6 +105,8 @@ export interface PlotInput {
   details?: string;
   /** The custom logo, drawn at the top of every page, or blank. */
   logo?: string;
+  /** The cloud link and the squares of its QR code, drawn at the foot of the side column. Left out when the show has none. */
+  cloud?: { url: string; qr: boolean[][] };
   /** e.g. "Draft Rev B". */
   status: string;
   /** The footer for page n of the plot pages, counting from 0. */
@@ -136,6 +142,8 @@ export interface PlotPlan {
 
 export interface PlotPage {
   ops: PlotOp[];
+  /** Areas that open a web address in the downloaded PDF, in paper millimetres. */
+  links?: { x: number; y: number; w: number; h: number; url: string }[];
   /** Set on the first page only. */
   plan?: PlotPlan;
   /** The scale as 1:n. Zero on a page that continues the table. */
@@ -440,6 +448,89 @@ function tableOps(rows: readonly TableLine[], x0: number, y0: number, measure: M
   return { ops, bottom: y };
 }
 
+const SMALL_LINE_MM = (5 / PT_PER_MM) * 1.2;
+
+function smallPrint(input: Pick<PlotInput, 'additionalWeight'>, measure: Measure): { lines: string[]; top: number } {
+  const lines = wrap(plotSmallPrint(input.additionalWeight === true), 5, false, COLUMN.w * PT_PER_MM, measure);
+  return { lines, top: PLOT_H_MM - 6 - lines.length * SMALL_LINE_MM - 1 };
+}
+
+const cloudTop = (smallTop: number) => smallTop - CLOUD_BOX_MM - 1.5;
+
+function tableLinesOf(input: PlotInput): TableLine[] {
+  return [
+    ...input.points.map((p) => ({ cells: tableRow(p, input.symbolValues), name: p.source })),
+    // Every placed point is in the table, like every pickup, even one outside a plot that cannot fit, so the page count agrees.
+    ...placedExtras(input).map((p) => {
+      const cells = extraTableRow(p, input.symbolValues);
+      return { cells, name: cells[1] as string };
+    }),
+  ];
+}
+
+/** How many rows of the table go on the first page. With a cloud link the table stops early enough to leave room for it under the key. */
+export function firstPageRows(input: Omit<PlotInput, 'footer'>, measure: Measure): number {
+  if (!input.cloud) return PLOT_TABLE_ROWS;
+  const all = tableLinesOf({ ...input, footer: () => '' });
+  const outlines = input.showOutlines !== false;
+  const keys =
+    1 +
+    (outlines ? 2 : 0) +
+    (input.showPosition !== false ? 1 : 0) +
+    (outlines && input.arrays.some((a) => a.kind === 'stacked') ? 1 : 0) +
+    (placedExtras(input).some((p) => p.guides.length > 0) ? 1 : 0);
+  // Under the table: a space, the Key heading, its entries and the two lines of pickup symbols.
+  const under = 4 + 4.2 + keys * 4 + 8;
+  const room = cloudTop(smallPrint(input, measure).top) - 1;
+  let rows = Math.min(PLOT_TABLE_ROWS, all.length);
+  while (rows > 1 && tableOps(all.slice(0, rows), 0, FRAME.y0, measure).bottom + under > room) rows--;
+  return rows < all.length ? rows : PLOT_TABLE_ROWS;
+}
+
+/** The cloud link: its QR code on the left, the invitation and the address on the right, both opening it in the PDF. */
+function cloudOps(cloud: NonNullable<PlotInput['cloud']>, top: number, measure: Measure): { ops: PlotOp[]; links: NonNullable<PlotPage['links']> } {
+  const unit = CLOUD_BOX_MM / (cloud.qr.length + 2 * QUIET);
+  const pts: number[] = [];
+  cloud.qr.forEach((row, r) => {
+    for (let c = 0; c < row.length; c++) {
+      if (!row[c]) continue;
+      let end = c;
+      while (row[end + 1]) end++;
+      const y = top + (r + QUIET + 0.5) * unit;
+      pts.push(COLUMN.x0 + (c + QUIET) * unit, y, COLUMN.x0 + (end + 1 + QUIET) * unit, y);
+      c = end;
+    }
+  });
+  const ops: PlotOp[] = [{ op: 'segs', pts, width: unit, color: 'ink' }];
+  const tx = COLUMN.x0 + CLOUD_BOX_MM + 1;
+  const width = (COLUMN.x0 + COLUMN.w - tx) * PT_PER_MM;
+  let y = top + 2.5;
+  ops.push(text(tx, y, CLOUD_LINK_HEADING, 6, { bold: true }));
+  y += 3.2;
+  for (const t of wrap(CLOUD_LINK_LABEL, 5, false, width, measure)) {
+    ops.push(text(tx, y, t, 5));
+    y += SMALL_LINE_MM;
+  }
+  y += 0.8;
+  // An address has no spaces, so it is broken wherever the line is full.
+  const lines: string[] = [''];
+  for (const ch of cloud.url) {
+    const last = lines[lines.length - 1] as string;
+    if (last !== '' && measure(last + ch, 5, false) > width) lines.push(ch);
+    else lines[lines.length - 1] = last + ch;
+  }
+  const urlTop = y;
+  for (const t of lines) {
+    ops.push(text(tx, y, t, 5), line(tx, y + 1.9, tx + measure(t, 5, false) / PT_PER_MM, y + 1.9, 0.1, 'ink'));
+    y += SMALL_LINE_MM;
+  }
+  const links = [
+    { x: COLUMN.x0, y: top, w: CLOUD_BOX_MM, h: CLOUD_BOX_MM, url: cloud.url },
+    { x: tx, y: urlTop, w: width / PT_PER_MM, h: y - urlTop, url: cloud.url },
+  ];
+  return { ops, links };
+}
+
 /** One bounding box of everything that has to be on the plan, in metres. */
 function extent(input: PlotInput): { x0: number; y0: number; x1: number; y1: number } {
   const xs: number[] = [0];
@@ -551,16 +642,10 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
   const points = fits ? input.points : input.points.filter((p) => kept.has(p.arrayIndex) && inside(p.at.x, p.at.y));
   const offPage = input.arrays.filter((a) => !kept.has(a.index)).map((a) => a.name);
   const extras = placedExtras(input).filter((p) => fits || inside(p.at.x, p.at.y));
-  const tableLines: TableLine[] = [
-    ...input.points.map((p) => ({ cells: tableRow(p, input.symbolValues), name: p.source })),
-    // Every placed point is in the table, like every pickup, even one outside a plot that cannot fit, so the page count agrees.
-    ...placedExtras(input).map((p) => {
-      const cells = extraTableRow(p, input.symbolValues);
-      return { cells, name: cells[1] as string };
-    }),
-  ];
-  const first = tableLines.slice(0, PLOT_TABLE_ROWS);
-  const more = tableLines.slice(PLOT_TABLE_ROWS);
+  const tableLines = tableLinesOf(input);
+  const firstRows = firstPageRows(input, measure);
+  const first = tableLines.slice(0, firstRows);
+  const more = tableLines.slice(firstRows);
 
   ops.push(...headerOps(input, 'Rigging plot', ratio, measure));
 
@@ -848,14 +933,14 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
     ops.push(text(COLUMN.x0 + k * cellW + 3.4, y + 0.2, clipToWidth(symbolValue(input.symbolValues, shape), 5, false, (cellW - 4) * PT_PER_MM, measure), 5));
   });
   y += 4;
-  const small = wrap(plotSmallPrint(input.additionalWeight === true), 5, false, COLUMN.w * PT_PER_MM, measure);
-  const smallLine = (5 / PT_PER_MM) * 1.2;
-  const smallTop = PLOT_H_MM - 6 - small.length * smallLine - 1;
-  small.forEach((t, i) => ops.push(text(COLUMN.x0, smallTop + i * smallLine, t, 5)));
-  const columnOverflow = y > smallTop;
+  const small = smallPrint(input, measure);
+  small.lines.forEach((t, i) => ops.push(text(COLUMN.x0, small.top + i * SMALL_LINE_MM, t, 5)));
+  const cloud = input.cloud ? cloudOps(input.cloud, cloudTop(small.top), measure) : null;
+  if (cloud) ops.push(...cloud.ops);
+  const columnOverflow = y > (input.cloud ? cloudTop(small.top) : small.top);
 
   ops.push(...footerOps(input, 0, measure));
-  pages.push({ ops, plan, ratio, overflow: !fits || columnOverflow });
+  pages.push({ ops, plan, ratio, overflow: !fits || columnOverflow, ...(cloud ? { links: cloud.links } : {}) });
 
   // ---- Pages that continue the table ----
   for (let i = 0; i < more.length; i += CONTINUED_ROWS) {
@@ -870,6 +955,6 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
 }
 
 /** How many pages the plot takes for this many rows in its table (plotRowCount). */
-export function plotPageCount(rows: number): number {
-  return 1 + Math.ceil(Math.max(0, rows - PLOT_TABLE_ROWS) / CONTINUED_ROWS);
+export function plotPageCount(rows: number, firstRows = PLOT_TABLE_ROWS): number {
+  return 1 + Math.ceil(Math.max(0, rows - firstRows) / CONTINUED_ROWS);
 }

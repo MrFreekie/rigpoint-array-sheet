@@ -33,8 +33,8 @@ import { PT_PER_MM, layoutPocketCard, layoutRiggingPage, ptToPx, riggingNotes, r
 import { extraPointsOf, plotForPrint, pointLabelOf } from './plot-input';
 import { pointTableRows } from '../engine/extra-points';
 import { NOT_STATED } from '../ui/format';
-import { drawPlotOps } from './plot-pdf';
-import { layoutPlotPages, plotPageCount, plotRowCount, PRINT_PALETTE } from './plot-layout';
+import { drawPlotOps, plotRect } from './plot-pdf';
+import { firstPageRows, layoutPlotPages, plotPageCount, plotRowCount, PRINT_PALETTE } from './plot-layout';
 import { qrMatrix } from './qr';
 import { wrap } from './array-image';
 
@@ -221,7 +221,7 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
     .map((c) => ({ item: c.item, heightPx: ptToPx(c.item.height) }));
   const plan = planPages(cards);
   const plotData = plotForPrint(doc, model);
-  const plotCount = plotData ? plotPageCount(plotRowCount(plotData)) : 0;
+  const plotCount = plotData ? plotPageCount(plotRowCount(plotData), firstPageRows(plotData, measure)) : 0;
   const total = plan.length + plotCount + 1;
   const draft = doc.status === 'draft';
   const footerFor = (n: number) => pageFooterText(footer, checks, n, total);
@@ -255,6 +255,8 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
       const page = pdf.addPage([A4.w, A4.h]);
       if (draft) drawWatermark(page, fonts.bold, margin, margin, pageW, mm(PAGE_H_MM), 90);
       drawPlotOps(page, fonts, safe, plotPage.ops, PRINT_PALETTE, logo?.image ?? null);
+      // The plot is turned onto the page, so each area is turned with it.
+      for (const l of plotPage.links ?? []) addLink(pdf, page, plotRect(l), l.url);
     }
   }
 
@@ -281,18 +283,17 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
   for (const l of rigging.links ?? []) {
     const x = margin + pad + l.x * fit.scale;
     const top = margin + pad + l.y * fit.scale;
-    const annot = pdf.context.obj({
-      Type: 'Annot',
-      Subtype: 'Link',
-      Rect: [x, A4.h - top - l.h * fit.scale, x + l.w * fit.scale, A4.h - top],
-      Border: [0, 0, 0],
-      A: { Type: 'Action', S: 'URI', URI: PDFString.of(l.url) },
-    });
-    last.node.addAnnot(pdf.context.register(annot));
+    addLink(pdf, last, [x, A4.h - top - l.h * fit.scale, x + l.w * fit.scale, A4.h - top], l.url);
   }
   drawPageFooter(last, fonts, safe, footerFor(total));
 
   return pdf.save();
+}
+
+/** An area of a page that opens a web address, as left, bottom, right, top in points. */
+function addLink(pdf: PDFDocument, page: PDFPage, rect: number[], url: string) {
+  const annot = pdf.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: rect, Border: [0, 0, 0], A: { Type: 'Action', S: 'URI', URI: PDFString.of(url) } });
+  page.node.addAnnot(pdf.context.register(annot));
 }
 
 /** The footer along the foot of the rigging page, centred, on one line. */

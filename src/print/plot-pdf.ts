@@ -12,6 +12,11 @@ function hex(color: string) {
   return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 }
 
+/** An area of the plot, in its millimetres, as left, bottom, right, top on the portrait PDF page in points. */
+export function plotRect(a: { x: number; y: number; w: number; h: number }): number[] {
+  return [a.y + MARGIN_MM, a.x + MARGIN_MM, a.y + a.h + MARGIN_MM, a.x + a.w + MARGIN_MM].map((v) => v * PT_PER_MM);
+}
+
 export function drawPlotOps(page: PDFPage, fonts: { regular: PDFFont; bold: PDFFont }, safe: (t: string) => string, ops: readonly PlotOp[], palette: PlotPalette, logo: PDFImage | null = null) {
   // Landscape (x across, y down) to the portrait page: the landscape top edge is the page's left edge and the landscape left edge is its bottom.
   const PX = (y: number) => (y + MARGIN_MM) * PT_PER_MM;

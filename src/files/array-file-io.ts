@@ -1,6 +1,7 @@
 // Turning a document into a saved file and back. Opening is strict: the text is untrusted until
 // it has passed the size limit, the format check, any upgrade steps and the schema.
 
+import { isShowDate } from './show-date';
 import { cloudUrlOf } from './cloud-url';
 import { canonicalDepth } from '../engine/depth';
 import { canonicalExtra, type ExtraText } from '../engine/extra-weight';
@@ -79,6 +80,20 @@ interface OpenedFile {
   doc: Doc;
   /** When the file was saved, as the file states. */
   savedAt: string;
+  /** Something the file held that could not be used, for the person to read. Null when there is nothing. */
+  warning: string | null;
+}
+
+/**
+ * Earlier copies of the app could save a show date that is not a date, such as one with a five digit year. Such a file
+ * opens with the date left blank rather than not at all. Returns the text that was taken out, or null.
+ */
+function dropBadShowDate(file: unknown): string | null {
+  const job = (file as { job?: { show_date?: unknown } } | null)?.job;
+  const date = job?.show_date;
+  if (!job || typeof date !== 'string' || date === '' || isShowDate(date)) return null;
+  job.show_date = '';
+  return date;
 }
 
 /** @param fileName the name to show as the file this was opened from, or null when there is none. */
@@ -93,6 +108,7 @@ export function openFileText(text: string, fileName: string | null): OpenedFile 
     throw new FileError('This file is not a RigPoint Array Sheet file. It could not be read as saved data.');
   }
   const upgraded = migrate(raw);
+  const badDate = dropBadShowDate(upgraded);
   const checked = ArrayFileSchema.safeParse(upgraded);
   if (!checked.success) {
     throw new FileError(`This file could not be opened. ${formatIssues(checked.error).join(' ')}`);
@@ -193,5 +209,9 @@ export function openFileText(text: string, fileName: string | null): OpenedFile 
     customPoints: f.custom_points.map((p) => ({ ...p })),
   };
   doc.savedKey = editKey(doc);
-  return { doc, savedAt: f.saved_at };
+  const warning =
+    badDate === null
+      ? null
+      : `The show date in this file, ${badDate.slice(0, 20)}, is not a real date, so it has been left blank. ${doc.locked ? 'Start a new revision to enter it.' : 'Enter it again and save.'}`;
+  return { doc, savedAt: f.saved_at, warning };
 }

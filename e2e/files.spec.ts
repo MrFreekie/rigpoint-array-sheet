@@ -164,6 +164,20 @@ test('the show date is picked in Show details, saved as YYYY-MM-DD, printed UK s
   await expect(page.getByLabel('Show date')).toBeDisabled();
 });
 
+test('a show date that is not a date is not saved, and a file that holds one opens with it blank', async ({ page }) => {
+  await start(page);
+  await openPdf(page, samplePdf('b'));
+  await page.getByLabel('Show date').fill('0202-01-28');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Show date is not a real date');
+  await page.getByLabel('Show date').fill('2027-01-28');
+  const { json } = await save(page);
+  (json['job'] as Record<string, unknown>)['show_date'] = '20207-01-28';
+  await openJson(page, 'odd.arraysheet.json', JSON.stringify(json));
+  await expect(page.getByText('so it has been left blank')).toBeVisible();
+  await expect(page.getByLabel('Show date')).toHaveValue('');
+});
+
 test('a file with a missing section is refused and says which', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('b'));
