@@ -1,4 +1,6 @@
+import jsQR from 'jsqr';
 import { describe, expect, it } from 'vitest';
+import { CLOUD_URL_MAX } from '../files/cloud-url';
 import { newDoc } from '../files/doc';
 import { parseFixture } from '../testing/fixtures';
 import { sheetModel } from '../ui/sheet-model';
@@ -28,6 +30,24 @@ describe('the cloud link on the rigging plot', () => {
       expect(l.y + l.h).toBeLessThan(178);
     }
     expect(page.overflow).toBe(false);
+  });
+
+  it('scans back from the strokes drawn on the page, at the longest address allowed', () => {
+    const url = 'https://example.com/'.padEnd(CLOUD_URL_MAX, 'a');
+    const page = layoutPlotPages(input(url), measure)[0]!;
+    const box = page.links![0]!;
+    const segs = page.ops.find((o) => o.op === 'segs' && o.pts[0]! >= box.x && o.pts[1]! >= box.y);
+    if (segs?.op !== 'segs') throw new Error('no QR strokes');
+    // Paint the box as a printer would: each stroke is a bar as thick as one square.
+    const scale = 12;
+    const size = Math.round(box.w * scale);
+    const data = new Uint8ClampedArray(size * size * 4).fill(255);
+    for (let i = 0; i < segs.pts.length; i += 4) {
+      const [x0, y, x1] = [segs.pts[i]! - box.x, segs.pts[i + 1]! - box.y, segs.pts[i + 2]! - box.x];
+      for (let py = Math.round((y - segs.width / 2) * scale); py < Math.round((y + segs.width / 2) * scale); py++)
+        for (let px = Math.round(x0 * scale); px < Math.round(x1 * scale); px++) data.fill(0, (py * size + px) * 4, (py * size + px) * 4 + 3);
+    }
+    expect(jsQR(data, size, size)?.data).toBe(url);
   });
 
   it('breaks a long address over lines without losing any of it', () => {

@@ -54,6 +54,16 @@ describe('autosave', () => {
     expect(store.record).toBeUndefined();
   });
 
+  it('says what it had to leave out of a kept copy', async () => {
+    const store = memoryStore();
+    const doc = newDoc(parseFixture('a'), 'a.pdf');
+    doc.job.showDate = '20266-01-01';
+    await writeAutosave(store, doc, '0.1.0');
+    const back = await readAutosave(store);
+    expect(back?.doc.job.showDate).toBe('');
+    expect(back?.warning).toContain('show date');
+  });
+
   it('can be cleared', async () => {
     const store = memoryStore();
     await writeAutosave(store, newDoc(parseFixture('a'), 'a.pdf'), '0.1.0');

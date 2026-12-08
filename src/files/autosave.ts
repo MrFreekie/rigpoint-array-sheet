@@ -60,6 +60,8 @@ export async function writeAutosave(store: AutosaveStore, doc: Doc, appVersion: 
 export interface Restorable {
   doc: Doc;
   savedAt: string;
+  /** What the copy held that could not be used, to show once it is restored. */
+  warning: string | null;
 }
 
 /** The kept copy, checked like any opened file. A copy that fails the check is discarded. */
@@ -67,11 +69,11 @@ export async function readAutosave(store: AutosaveStore): Promise<Restorable | n
   const record = await store.get();
   if (!record) return null;
   try {
-    const { doc, savedAt } = openFileText(record.text, record.fileName);
+    const { doc, savedAt, warning } = openFileText(record.text, record.fileName);
     // A restored copy has not been saved to a file, so it counts as unsaved.
     doc.savedKey = null;
     doc.locked = false;
-    return { doc, savedAt };
+    return { doc, savedAt, warning };
   } catch {
     await store.clear();
     return null;

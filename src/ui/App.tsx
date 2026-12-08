@@ -697,6 +697,7 @@ export function App() {
                   // The kept copy was never written to a file, so Save must ask where.
                   setHandle(null);
                   setCompare(null);
+                  setNotice(restore.warning);
                   setRestore(null);
                 }}
               >
