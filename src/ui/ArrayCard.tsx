@@ -28,6 +28,8 @@ interface Props {
   onOnPlot: (on: boolean) => void;
   /** Saves this array as a PNG image. Not offered when the heights cannot be shown. */
   onImage?: (() => void) | undefined;
+  /** Send the card's image to another app, where the browser can. */
+  onShare?: (() => void) | undefined;
   /** True for a read-only file: the offset cannot be changed. */
   locked?: boolean | undefined;
   /** Set when this card stands for a pair: the name of the mirror image that is not shown separately. */
@@ -69,7 +71,7 @@ interface Props {
   startEditing?: boolean | undefined;
 }
 
-export function ArrayCard({ column: c, offsetText, offsetBad, defaultBad, onOffset, usingDefault, coversMirror, mirrorOf, locked, onImage, printed, onPrinted, onPlot, onOnPlot, onDelete, titleText, reportName, onTitle, note, onNote, markers, onMarker, extras, onExtra, depth, onDepth, symbolValues, patch, onPatch, carts, onCartBreak, onCartReset, startEditing }: Props) {
+export function ArrayCard({ column: c, offsetText, offsetBad, defaultBad, onOffset, usingDefault, coversMirror, mirrorOf, locked, onImage, onShare, printed, onPrinted, onPlot, onOnPlot, onDelete, titleText, reportName, onTitle, note, onNote, markers, onMarker, extras, onExtra, depth, onDepth, symbolValues, patch, onPatch, carts, onCartBreak, onCartReset, startEditing }: Props) {
   const id = useId();
   const [editing, setEditing] = useState(startEditing === true);
   const hasColumns = c.rows.some((r) => r.column !== null);
@@ -84,16 +86,23 @@ export function ArrayCard({ column: c, offsetText, offsetBad, defaultBad, onOffs
       <header className="card-head">
         <div className="card-title-row">
           <h3 id={`${id}-name`}>{c.name}</h3>
-          <button type="button" className="button icon-button" onClick={() => setEditing(true)} aria-label={`Edit ${c.name}`} title="Edit this card">
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
-              <path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" fill="currentColor" />
-            </svg>
-          </button>
-          {onImage ? (
-            <button type="button" className="button" onClick={onImage} aria-label={`Save ${c.name} as an image`}>
-              Save image
+          <div className="card-tools">
+            <button type="button" className="button icon-button" onClick={() => setEditing(true)} aria-label={`Edit ${c.name}`} title="Edit this card">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+                <path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" fill="currentColor" />
+              </svg>
             </button>
-          ) : null}
+            {onImage ? (
+              <button type="button" className="button" onClick={onImage} aria-label={`Save ${c.name} as an image`}>
+                Save image
+              </button>
+            ) : null}
+            {onShare ? (
+              <button type="button" className="button" onClick={onShare} aria-label={`Share ${c.name} as an image`}>
+                Share
+              </button>
+            ) : null}
+          </div>
         </div>
         <p className="card-sub">
           {c.group ? <span className="chip">{c.group}</span> : null} {c.configuration ?? 'configuration not stated'}

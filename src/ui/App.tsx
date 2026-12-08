@@ -12,6 +12,7 @@ import { isShowDate } from '../files/show-date';
 import { browserStore, readAutosave, writeAutosave, type Restorable } from '../files/autosave';
 import { deletedList, editKey, isDirty, isLocked, keepsHandle, markSaved, sameDocument, statusLocks } from '../files/doc';
 import { downloadBlob } from '../files/download';
+import { canShareFiles, shareFile } from '../files/share';
 import { localDateText, suggestedFileName, suggestedImageName, suggestedPdfName, suggestedPlotPdfName, suggestedTuningName } from '../files/file-name';
 import { ensurePermission, fsAccessSupported, pickFileToOpen } from '../files/fs-access';
 import { idbStore } from '../files/kv';
@@ -80,6 +81,9 @@ export function App() {
   const undoDepth = useRef(0);
   const fsAccess = useMemo(fsAccessSupported, []);
   const openInput = useRef<HTMLInputElement>(null);
+  const canShare = useMemo(canShareFiles, []);
+  // A file made for sharing that the browser would not send without another tap, and the sheet it was made from.
+  const [waiting, setWaiting] = useState<{ file: File; from: Doc | null } | null>(null);
   const docRef = useRef<Doc | null>(null);
   const openRef = useRef<(file: File, handle: FileSystemFileHandle | null) => void>(() => undefined);
   const updateInput = useRef<HTMLInputElement>(null);
@@ -99,6 +103,8 @@ export function App() {
     document.addEventListener('keydown', close);
     return () => document.removeEventListener('keydown', close);
   }, [menuOpen]);
+  // Out of date as soon as the sheet changes.
+  const toShare = waiting && waiting.from === doc ? waiting.file : null;
   const model = useMemo(() => (doc ? sheetModel(doc, showMirrors, cardsOff) : null), [doc, showMirrors, cardsOff]);
   const printCount = model ? model.entries.filter((e) => e.print).length : 0;
   const printable = doc !== null && doc.result.ok && model !== null && !model.badOffsets && printCount > 0;
@@ -154,7 +160,19 @@ export function App() {
     return () => window.removeEventListener('beforeprint', stamp);
   }, []);
 
-  async function saveImages(entries: readonly SheetEntry[]) {
+  /** Open the share sheet for a file, and say what happened if it did not go. */
+  async function share(file: File) {
+    setWaiting(null);
+    setNotice(null);
+    const outcome = await shareFile(file);
+    if (outcome === 'blocked') setWaiting({ file, from: doc });
+    if (outcome === 'failed') {
+      downloadBlob(file.name, file);
+      setNotice(`${file.name} could not be shared, so it was saved instead.`);
+    }
+  }
+
+  async function saveImages(entries: readonly SheetEntry[], send = false) {
     if (!doc || entries.length === 0) return;
     setBusy(true);
     setError(null);
@@ -171,7 +189,10 @@ export function App() {
       });
       for (const entry of entries) {
         const blob = await cardImageBlob(cardContent(entry, ctx), { footer, draft: doc.status === 'draft', logo: doc.job.logo });
-        downloadBlob(suggestedImageName(showTitle(doc), entry.column.name), blob);
+        const name = suggestedImageName(showTitle(doc), entry.column.name);
+        // Share sends one card at a time.
+        if (send) return await share(new File([blob], name, { type: 'image/png' }));
+        downloadBlob(name, blob);
         if (entries.length > 1) await new Promise((r) => setTimeout(r, 250));
       }
       setNotice(
@@ -187,7 +208,7 @@ export function App() {
   }
 
   /** The PDF in one click: made on this device and downloaded, with no print window. */
-  async function onDownloadPdf(plotOnly = false) {
+  async function onDownloadPdf(plotOnly = false, send = false) {
     if (!doc || !model) return;
     if (plotOnly ? !doc.result.ok || model.badOffsets : !printable) return;
     // The plot and the summary alone: the cards are left out of the model, as in the print window.
@@ -211,8 +232,12 @@ export function App() {
         }),
       });
       const name = (plotOnly ? suggestedPlotPdfName : suggestedPdfName)(fileTitle(doc), doc.revision, localDateText());
-      downloadBlob(name, new Blob([bytes as BlobPart], { type: 'application/pdf' }));
-      setNotice(`Saved ${name}.`);
+      if (send) {
+        await share(new File([bytes as BlobPart], name, { type: 'application/pdf' }));
+      } else {
+        downloadBlob(name, new Blob([bytes as BlobPart], { type: 'application/pdf' }));
+        setNotice(`Saved ${name}.`);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The PDF could not be made.');
     } finally {
@@ -628,6 +653,17 @@ export function App() {
           >
             Download PDF
           </button>
+          {canShare ? (
+            <button
+              type="button"
+              className="button"
+              disabled={!printable || busy}
+              onClick={() => void onDownloadPdf(false, true)}
+              title={doc && !printable ? 'Fix the problems with the report or the ground offsets, and choose at least one array' : 'Send the PDF to another app'}
+            >
+              Share PDF
+            </button>
+          ) : null}
           <button
             type="button"
             className="button"
@@ -726,6 +762,19 @@ export function App() {
             <span className="tag tag-error">ERROR</span> {error}
           </p>
         ) : null}
+        {toShare ? (
+          <section className="banner" role="status">
+            <p>{toShare.name} is ready to share.</p>
+            <p className="banner-actions">
+              <button type="button" className="button primary" onClick={() => void share(toShare)}>
+                Share
+              </button>
+              <button type="button" className="button" onClick={() => setWaiting(null)}>
+                Cancel
+              </button>
+            </p>
+          </section>
+        ) : null}
         {notice ? (
           <p className="banner toast" role="status">
             {notice}
@@ -795,6 +844,7 @@ export function App() {
             onCablePicks={setCablePicks}
             onCustomPoints={setCustomPoints}
             onImage={(entry) => void saveImages([entry])}
+            onShare={canShare ? (entry) => void saveImages([entry], true) : undefined}
           />
         )}
       </main>
@@ -890,9 +940,10 @@ interface ReportProps {
   onCablePicks: (picks: CablePick[]) => void;
   onCustomPoints: (points: CustomPoint[]) => void;
   onImage: (entry: SheetEntry) => void;
+  onShare?: ((entry: SheetEntry) => void) | undefined;
 }
 
-function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo, onRestore, showMirrors, onShowMirrors, locked, onJob, onStatus, onRevision, onOffset, onTitle, onNote, onMarker, onExtra, onDepth, onPatch, onCartBreak, onCartReset, onPrinted, onOnPlot, onPlotPrinted, onPrintPlot, onDownloadPlotPdf, onPlotShow, onUnderlay, onLayer, onCablePicks, onCustomPoints, onImage }: ReportProps) {
+function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo, onRestore, showMirrors, onShowMirrors, locked, onJob, onStatus, onRevision, onOffset, onTitle, onNote, onMarker, onExtra, onDepth, onPatch, onCartBreak, onCartReset, onPrinted, onOnPlot, onPlotPrinted, onPrintPlot, onDownloadPlotPdf, onPlotShow, onUnderlay, onLayer, onCablePicks, onCustomPoints, onImage, onShare }: ReportProps) {
   const { report, ok } = doc.result;
   const printCount = model ? model.entries.filter((e) => e.print).length : 0;
   return (
@@ -985,6 +1036,7 @@ function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo,
                   onPlot={entry.plot}
                   onOnPlot={(p) => onOnPlot(entry.index, p)}
                   onImage={entry.offset.value === null ? undefined : () => onImage(entry)}
+                  onShare={entry.offset.value === null || !onShare ? undefined : () => onShare(entry)}
                   onDelete={locked ? undefined : () => onDelete(entry.index)}
                 />
               ))}

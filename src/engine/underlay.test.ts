@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layerOf, packEdges, parseVenue, underlayEdgeCount, unpackEdges, UNDERLAY_MAX_EDGES, UNDERLAY_MAX_LAYERS, visibleLayers } from './underlay';
+import { layerOf, packEdges, parseVenue, underlayEdgeCount, unpackEdges, UNDERLAY_MAX_EDGES, UNDERLAY_MAX_LAYERS, placedLayers, visibleLayers } from './underlay';
 
 /** SU4SV-style text built here, to the layout of the real exports but with invented content. */
 function su4sv(blocks: [string, [number, number, number][]][], header: string[] = ['"; Exported by SU4SV v7.0"', '"; Invented Hall"', '";"', '"; LengthUnit","m"', '";"']): string {
@@ -97,7 +97,7 @@ describe('reading an SU4SV text file', () => {
   it('groups labels into layers in the order they first appear', () => {
     const r = ok(su4sv([['Wall 01', SQUARE], ['Stage 01', SQUARE.map(([x, y, z]) => [x + 10, y, z] as [number, number, number])], ['Wall 02', SQUARE.map(([x, y, z]) => [x, y + 10, z] as [number, number, number])]]));
     expect(r.underlay.layers.map((l) => l.name)).toEqual(['Wall', 'Stage']);
-    expect(underlayEdgeCount({ layers: [r.underlay.layers[0] as (typeof r.underlay.layers)[number]] })).toBe(8);
+    expect(underlayEdgeCount({ layers: [r.underlay.layers[0] as (typeof r.underlay.layers)[number]], offsetY: '' })).toBe(8);
   });
 
   it('refuses a venue with too many layers', () => {
@@ -136,7 +136,7 @@ describe('turning a 3D venue into a plan', () => {
 
   it('keeps a line that two layers share in each layer, so either layer can be switched off', () => {
     const r = ok(su4sv([['A 01', [[0, 0, 0], [5, 0, 0]]], ['B 01', [[0, 0, 0], [5, 0, 0]]]]));
-    expect(r.underlay.layers.map((l) => underlayEdgeCount({ layers: [l] }))).toEqual([1, 1]);
+    expect(r.underlay.layers.map((l) => underlayEdgeCount({ layers: [l], offsetY: '' }))).toEqual([1, 1]);
   });
 
   it('drops a line shorter than a centimetre', () => {
@@ -207,9 +207,26 @@ describe('packing lines for the saved file', () => {
 describe('visible layers', () => {
   it('leaves out layers that are switched off, and nothing at all for no venue', () => {
     const r = ok(su4sv([['A 01', SQUARE], ['B 01', SQUARE]]));
-    const u = { layers: r.underlay.layers.map((l) => (l.name === 'B' ? { ...l, hidden: true } : l)) };
+    const u = { layers: r.underlay.layers.map((l) => (l.name === 'B' ? { ...l, hidden: true } : l)), offsetY: '' };
     expect(visibleLayers(u).map((l) => l.name)).toEqual(['A']);
     expect(visibleLayers(null)).toEqual([]);
     expect(visibleLayers(undefined)).toEqual([]);
+  });
+});
+
+describe('moving the venue along Y', () => {
+  const edgesOf = (offsetY: string) => {
+    const r = parseVenue(su4sv([['A 01', [[1, 2, 0], [5, 3, 0]]]]));
+    if (!r.ok) throw new Error(r.message);
+    return placedLayers({ ...r.underlay, offsetY })[0]?.shades[0]?.edges;
+  };
+
+  it('moves only the Y of every line, either way', () => {
+    expect(edgesOf('2.5')).toEqual([100, 450, 500, 550]);
+    expect(edgesOf('-3')).toEqual([100, -100, 500, 0]);
+  });
+
+  it('leaves the venue where it is when blank or not yet a figure', () => {
+    for (const text of ['', '0', '-']) expect(edgesOf(text)).toEqual([100, 200, 500, 300]);
   });
 });

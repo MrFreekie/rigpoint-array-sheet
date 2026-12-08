@@ -26,7 +26,7 @@ test('a cable pick from two single pickups lands on the plot and in the rigging 
   await expect(table).toContainText('PA1 azimuth with PA3 azimuth');
   await expect(table).toContainText('Mirror of CP1');
   const saved = await save(page);
-  expect(saved.json['format']).toBe('arraysheet/23');
+  expect(saved.json['format']).toBe('arraysheet/24');
   expect(saved.json['cable_picks']).toEqual([expect.objectContaining({ weight: '150', mirror: true, shape: 'half' })]);
 });
 

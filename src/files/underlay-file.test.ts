@@ -45,9 +45,26 @@ describe('the venue underlay in a saved file', () => {
     const doc = withVenue();
     const text = serialiseDoc(doc, '0.1.0', NOW);
     const saved = JSON.parse(text);
-    expect(saved.format).toBe('arraysheet/23');
+    expect(saved.format).toBe('arraysheet/24');
     expect(typeof saved.underlay.layers[0].shades[0].edges).toBe('string');
     expect(roundTrip(doc).doc.underlay).toEqual(doc.underlay);
+  });
+
+  it('keeps the Y offset, and gives an older file none', () => {
+    const doc = withUnderlay(withVenue(), { ...venue(), offsetY: '-4.5' });
+    expect(roundTrip(doc).doc.underlay?.offsetY).toBe('-4.5');
+    expect(isDirty(doc)).toBe(true);
+    const older = edited(doc, (f) => {
+      f.format = 'arraysheet/23';
+      delete f.underlay.offset_y;
+    });
+    expect(openFileText(older, 'v.arraysheet.json').doc.underlay?.offsetY).toBe('');
+  });
+
+  it('saves a half typed offset as none, and refuses one that is not a figure', () => {
+    const doc = withUnderlay(withVenue(), { ...venue(), offsetY: '-' });
+    expect(roundTrip(doc).doc.underlay?.offsetY).toBe('');
+    expect(() => openFileText(edited(doc, (f) => (f.underlay.offset_y = 'ten')), 'v.arraysheet.json')).toThrow(FileError);
   });
 
   it('is null when there is no venue, and opens as none', () => {

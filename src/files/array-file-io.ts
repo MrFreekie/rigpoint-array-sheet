@@ -63,7 +63,7 @@ export function docToFile(doc: Doc, appVersion: string, now: Date): ArrayFile {
       return c.manual ? { manual: true, breaks: c.breaks } : { manual: false, breaks: [] };
     }),
     underlay: doc.underlay
-      ? { layers: doc.underlay.layers.map((l) => ({ name: l.name, hidden: l.hidden, shades: l.shades.map((sh) => ({ step: sh.step, edges: packEdges(sh.edges) })) })) }
+      ? { layers: doc.underlay.layers.map((l) => ({ name: l.name, hidden: l.hidden, shades: l.shades.map((sh) => ({ step: sh.step, edges: packEdges(sh.edges) })) })), offset_y: canonicalCoord(doc.underlay.offsetY) }
       : null,
     cable_picks: doc.cablePicks.map((p) => ({ a: p.a ? { ...p.a } : null, b: p.b ? { ...p.b } : null, shape: p.shape, weight: canonicalExtra(p.weight), mirror: p.mirror, notes: p.notes })),
     custom_points: doc.customPoints.map((p) => ({ name: p.name, x: canonicalCoord(p.x), y: canonicalCoord(p.y), shape: p.shape, weight: canonicalExtra(p.weight), notes: p.notes })),
@@ -159,7 +159,7 @@ export function openFileText(text: string, fileName: string | null): OpenedFile 
     if (c.manual) carts[i] = c.breaks;
   });
   const underlay: Underlay | null = f.underlay
-    ? { layers: f.underlay.layers.map((l) => ({ name: l.name, hidden: l.hidden, shades: l.shades.map((sh) => ({ step: sh.step, edges: unpackEdges(sh.edges) ?? [] })) })) }
+    ? { layers: f.underlay.layers.map((l) => ({ name: l.name, hidden: l.hidden, shades: l.shades.map((sh) => ({ step: sh.step, edges: unpackEdges(sh.edges) ?? [] })) })), offsetY: f.underlay.offset_y }
     : null;
   const doc: Doc = {
     result: { report: f.report, problems: f.problems, ok: !f.problems.some((p) => p.level === 'error') },

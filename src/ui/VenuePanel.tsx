@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { isTypingCoord, isValidCoord } from '../engine/extra-points';
 import { parseVenue, underlayEdgeCount, VENUE_MAX_BYTES, type Underlay } from '../engine/underlay';
 
 interface Props {
@@ -66,6 +67,25 @@ export function VenuePanel({ underlay, locked, onUnderlay, onLayer }: Props) {
         <p role={message.problem ? 'alert' : 'status'} className={message.problem ? 'field-error' : 'field-hint'}>
           {message.text}
         </p>
+      ) : null}
+      {underlay ? (
+        <label className="field">
+          <span>Move venue along Y (m)</span>
+          <input
+            type="text"
+            inputMode="text"
+            value={underlay.offsetY}
+            disabled={locked}
+            aria-invalid={!isValidCoord(underlay.offsetY)}
+            aria-describedby="venue-offset-hint"
+            onChange={(e) => {
+              if (isTypingCoord(e.target.value)) onUnderlay({ ...underlay, offsetY: e.target.value });
+            }}
+          />
+          <span id="venue-offset-hint" className="field-hint">
+            A positive figure moves the venue up the plot, towards the audience, and a negative one towards the stage. Nothing else moves.
+          </span>
+        </label>
       ) : null}
       {underlay ? (
         <fieldset className="venue-layers">

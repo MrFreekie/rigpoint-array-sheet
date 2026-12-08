@@ -912,9 +912,24 @@ select {
 
 .card-title-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 0.5rem;
+}
+
+/* The name takes the spare room, and the buttons drop together to a line of their own when a narrow card has none. */
+.card-title-row h3 {
+  flex: 1 1 7rem;
+}
+
+.card-tools {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.card-title-row .button {
+  white-space: nowrap;
 }
 
 .sheet-tools {

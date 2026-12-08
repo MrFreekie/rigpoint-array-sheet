@@ -381,7 +381,7 @@ export function withUnderlay(doc: Doc, underlay: Underlay | null): Doc {
 /** Show or hide one layer of the venue. A read-only file cannot change. */
 export function withLayerHidden(doc: Doc, name: string, hidden: boolean): Doc {
   if (doc.locked || !doc.underlay) return doc;
-  return { ...doc, underlay: { layers: doc.underlay.layers.map((l) => (l.name === name ? { ...l, hidden } : l)) } };
+  return { ...doc, underlay: { ...doc.underlay, layers: doc.underlay.layers.map((l) => (l.name === name ? { ...l, hidden } : l)) } };
 }
 
 /** Positions in the report of the deleted arrays, in order. */

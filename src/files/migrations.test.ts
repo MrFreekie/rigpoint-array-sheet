@@ -19,12 +19,12 @@ const pts = { cable_picks: [], custom_points: [] };
 const auto = (n: number) => ({ cart_sizes: sizes, carts: Array.from({ length: n }, () => ({ manual: false, breaks: [] })), ...plotOn(n) });
 
 describe('migrate', () => {
-  it('has a step for each earlier version: 1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 7, 7 to 8, 8 to 9, 9 to 10, 10 to 11, 11 to 12, 12 to 13, 13 to 14, 14 to 15, 15 to 16, 16 to 17, 17 to 18, 18 to 19, 19 to 20, 20 to 21, 21 to 22, and 22 to 23', () => {
-    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22']);
+  it('has a step for each earlier version: 1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 7, 7 to 8, 8 to 9, 9 to 10, 10 to 11, 11 to 12, 12 to 13, 13 to 14, 14 to 15, 15 to 16, 16 to 17, 17 to 18, 18 to 19, 19 to 20, 20 to 21, 21 to 22, 22 to 23, and 23 to 24', () => {
+    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23']);
   });
 
   it('passes a current file through untouched', () => {
-    const file = { format: 'arraysheet/23', x: 1 };
+    const file = { format: 'arraysheet/24', x: 1 };
     expect(migrate(file)).toEqual(file);
   });
 
@@ -34,22 +34,22 @@ describe('migrate', () => {
   });
 
   it('upgrades a damaged version 1 file without crashing, leaving the schema to say what is wrong', () => {
-    expect(migrate({ format: 'arraysheet/1' })).toEqual({ format: 'arraysheet/23', ...pts, print: [], titles: [], notes: [], deleted: [], markers: [], patch: [], underlay: null, ...auto(0) });
+    expect(migrate({ format: 'arraysheet/1' })).toEqual({ format: 'arraysheet/24', ...pts, print: [], titles: [], notes: [], deleted: [], markers: [], patch: [], underlay: null, ...auto(0) });
     expect(migrate({ format: 'arraysheet/1', report: null })).toMatchObject({ print: [] });
     expect(migrate({ format: 'arraysheet/1', report: { sources: 'many' } })).toMatchObject({ print: [] });
   });
 
   it('upgrades a version 2 file by adding a blank venue, and keeps what is there', () => {
     const none = { titles: [], notes: [], deleted: [], markers: [], patch: [], underlay: null, ...auto(0) };
-    expect(migrate({ format: 'arraysheet/2', job: { show: 'A' } })).toEqual({ format: 'arraysheet/23', ...pts, job: { show: 'A', venue: '', origin: '', side_labels: true, notes: '', show_date: '', grid_m: 10, cloud_url: '', logo: '' }, ...none });
-    expect(migrate({ format: 'arraysheet/2' })).toEqual({ format: 'arraysheet/23', ...pts, ...none });
-    expect(migrate({ format: 'arraysheet/2', job: null })).toEqual({ format: 'arraysheet/23', ...pts, job: null, ...none });
+    expect(migrate({ format: 'arraysheet/2', job: { show: 'A' } })).toEqual({ format: 'arraysheet/24', ...pts, job: { show: 'A', venue: '', origin: '', side_labels: true, notes: '', show_date: '', grid_m: 10, cloud_url: '', logo: '' }, ...none });
+    expect(migrate({ format: 'arraysheet/2' })).toEqual({ format: 'arraysheet/24', ...pts, ...none });
+    expect(migrate({ format: 'arraysheet/2', job: null })).toEqual({ format: 'arraysheet/24', ...pts, job: null, ...none });
   });
 
   it('upgrades a version 3 file by changing nothing but the format', () => {
     const rows = [{ number: 1, type: 'SB28' }];
     expect(migrate({ format: 'arraysheet/3', report: { sources: [{ cabinets: rows }] } })).toEqual({
-      format: 'arraysheet/23',
+      format: 'arraysheet/24',
       ...pts,
       report: { sources: [{ cabinets: rows }] },
       titles: [''],
@@ -65,7 +65,7 @@ describe('migrate', () => {
   it('upgrades a version 4 file by changing nothing but the format', () => {
     const fixations = [{ name: 'Fr', at: { x: -2.84, y: 4.6, z: 1 } }];
     expect(migrate({ format: 'arraysheet/4', report: { sources: [{ fixations }] } })).toEqual({
-      format: 'arraysheet/23',
+      format: 'arraysheet/24',
       ...pts,
       report: { sources: [{ fixations }] },
       titles: [''],
@@ -80,14 +80,14 @@ describe('migrate', () => {
 
   it('upgrades a version 5 file by adding a blank origin and the side labels, and keeps what is there', () => {
     const none = { titles: [], notes: [], deleted: [], markers: [], patch: [], underlay: null, ...auto(0) };
-    expect(migrate({ format: 'arraysheet/5', job: { show: 'A' } })).toEqual({ format: 'arraysheet/23', ...pts, job: { show: 'A', origin: '', side_labels: true, notes: '', show_date: '', grid_m: 10, cloud_url: '', logo: '' }, ...none });
-    expect(migrate({ format: 'arraysheet/5', job: null })).toEqual({ format: 'arraysheet/23', ...pts, job: null, ...none });
+    expect(migrate({ format: 'arraysheet/5', job: { show: 'A' } })).toEqual({ format: 'arraysheet/24', ...pts, job: { show: 'A', origin: '', side_labels: true, notes: '', show_date: '', grid_m: 10, cloud_url: '', logo: '' }, ...none });
+    expect(migrate({ format: 'arraysheet/5', job: null })).toEqual({ format: 'arraysheet/24', ...pts, job: null, ...none });
   });
 
   it('upgrades a version 6 file by giving every array a blank title and note and keeping it', () => {
     const report = { sources: [{ name: 'A' }, { name: 'B' }] };
     expect(migrate({ format: 'arraysheet/6', report, keep: 'me' })).toEqual({
-      format: 'arraysheet/23',
+      format: 'arraysheet/24',
       ...pts,
       report,
       keep: 'me',
@@ -99,7 +99,7 @@ describe('migrate', () => {
       underlay: null,
       ...auto(2),
     });
-    expect(migrate({ format: 'arraysheet/6' })).toEqual({ format: 'arraysheet/23', ...pts, titles: [], notes: [], deleted: [], markers: [], patch: [], underlay: null, ...auto(0) });
+    expect(migrate({ format: 'arraysheet/6' })).toEqual({ format: 'arraysheet/24', ...pts, titles: [], notes: [], deleted: [], markers: [], patch: [], underlay: null, ...auto(0) });
     expect(migrate({ format: 'arraysheet/6', report: { sources: 'many' } })).toMatchObject({ titles: [], notes: [], deleted: [], markers: [] });
     expect(migrate({ format: 'arraysheet/6', job: { show: 'A' } })).toMatchObject({ job: { show: 'A', notes: '', show_date: '' } });
     expect(migrate({ format: 'arraysheet/6', job: null })).toMatchObject({ job: null });
@@ -107,8 +107,8 @@ describe('migrate', () => {
 
   it('upgrades a version 7 file by giving every pickup of every array the 1 ton symbol', () => {
     const report = { sources: [{ name: 'A' }, { name: 'B' }] };
-    expect(migrate({ format: 'arraysheet/7', report, keep: 'me' })).toEqual({ format: 'arraysheet/23', ...pts, report, keep: 'me', markers: [plain, plain], patch: [[], []], underlay: null, ...auto(2) });
-    expect(migrate({ format: 'arraysheet/7' })).toEqual({ format: 'arraysheet/23', ...pts, markers: [], patch: [], underlay: null, ...auto(0) });
+    expect(migrate({ format: 'arraysheet/7', report, keep: 'me' })).toEqual({ format: 'arraysheet/24', ...pts, report, keep: 'me', markers: [plain, plain], patch: [[], []], underlay: null, ...auto(2) });
+    expect(migrate({ format: 'arraysheet/7' })).toEqual({ format: 'arraysheet/24', ...pts, markers: [], patch: [], underlay: null, ...auto(0) });
     expect(migrate({ format: 'arraysheet/7', report: { sources: 'many' } })).toMatchObject({ markers: [] });
   });
 
@@ -119,65 +119,65 @@ describe('migrate', () => {
   it('upgrades a version 9 file by giving every enclosure row of every array a blank feeder and way, and keeps what is there', () => {
     const blank = { feeder: '', way: '' };
     const report = { sources: [{ name: 'A', cabinets: [{}, {}, {}] }, { name: 'B', cabinets: [] }, { name: 'C' }] };
-    expect(migrate({ format: 'arraysheet/9', report, keep: 'me' })).toEqual({ format: 'arraysheet/23', ...pts, report, keep: 'me', patch: [[blank, blank, blank], [], []], ...auto(3) });
-    expect(migrate({ format: 'arraysheet/9' })).toEqual({ format: 'arraysheet/23', ...pts, patch: [], ...auto(0) });
+    expect(migrate({ format: 'arraysheet/9', report, keep: 'me' })).toEqual({ format: 'arraysheet/24', ...pts, report, keep: 'me', patch: [[blank, blank, blank], [], []], ...auto(3) });
+    expect(migrate({ format: 'arraysheet/9' })).toEqual({ format: 'arraysheet/24', ...pts, patch: [], ...auto(0) });
     expect(migrate({ format: 'arraysheet/9', report: { sources: 'many' } })).toMatchObject({ patch: [] });
     expect(migrate({ format: 'arraysheet/9', report: { sources: [null, { cabinets: 'many' }] } })).toMatchObject({ patch: [[], []] });
   });
 
   it('upgrades a version 10 file by giving it the usual cart sizes and every array automatic, and keeps what is there', () => {
     const report = { sources: [{ name: 'A' }, { name: 'B' }] };
-    expect(migrate({ format: 'arraysheet/10', report, keep: 'me' })).toEqual({ format: 'arraysheet/23', ...pts, report, keep: 'me', ...auto(2) });
-    expect(migrate({ format: 'arraysheet/10' })).toEqual({ format: 'arraysheet/23', ...pts, ...auto(0) });
+    expect(migrate({ format: 'arraysheet/10', report, keep: 'me' })).toEqual({ format: 'arraysheet/24', ...pts, report, keep: 'me', ...auto(2) });
+    expect(migrate({ format: 'arraysheet/10' })).toEqual({ format: 'arraysheet/24', ...pts, ...auto(0) });
     expect(migrate({ format: 'arraysheet/10', report: { sources: 'many' } })).toMatchObject({ carts: [] });
   });
 
   it('upgrades a version 11 file by changing nothing but the format, so an older copy of the app refuses a file that may hold stack rows', () => {
     const report = { sources: [{ name: 'A', cabinets: [{ number: 1, row: 2 }] }] };
-    expect(migrate({ format: 'arraysheet/11', report, keep: 'me' })).toEqual({ format: 'arraysheet/23', ...pts, report, keep: 'me', ...plotOn(1) });
+    expect(migrate({ format: 'arraysheet/11', report, keep: 'me' })).toEqual({ format: 'arraysheet/24', ...pts, report, keep: 'me', ...plotOn(1) });
   });
 
   it('upgrades a version 12 file by putting every array on the rigging plot and printing the plot, and keeps what is there', () => {
-    expect(migrate({ format: 'arraysheet/12', report: { sources: [{}, {}, {}] }, keep: 'me' })).toEqual({ format: 'arraysheet/23', ...pts, report: { sources: [{}, {}, {}] }, keep: 'me', ...plotOn(3) });
-    expect(migrate({ format: 'arraysheet/12' })).toEqual({ format: 'arraysheet/23', ...pts, ...plotOn(0) });
+    expect(migrate({ format: 'arraysheet/12', report: { sources: [{}, {}, {}] }, keep: 'me' })).toEqual({ format: 'arraysheet/24', ...pts, report: { sources: [{}, {}, {}] }, keep: 'me', ...plotOn(3) });
+    expect(migrate({ format: 'arraysheet/12' })).toEqual({ format: 'arraysheet/24', ...pts, ...plotOn(0) });
     expect(migrate({ format: 'arraysheet/12', report: { sources: 'many' } })).toMatchObject({ plot: [], print_plot: true });
   });
 
   it('upgrades a version 13 file by giving it the usual symbol values and dropping the text typed on a pickup, and keeps what is there', () => {
     const typed = { front: { shape: 'half', text: '1.5 t' }, rear: { shape: 'two', text: '' } };
     expect(migrate({ format: 'arraysheet/13', markers: [typed, plain], keep: 'me' })).toEqual({
-      format: 'arraysheet/23',
+      format: 'arraysheet/24',
       ...pts,
       markers: [{ front: { shape: 'half' }, rear: { shape: 'two' } }, plain],
       keep: 'me',
       ...values,
       ...blankExtra(0),
     });
-    expect(migrate({ format: 'arraysheet/13' })).toEqual({ format: 'arraysheet/23', ...pts, ...values, ...blankExtra(0) });
+    expect(migrate({ format: 'arraysheet/13' })).toEqual({ format: 'arraysheet/24', ...pts, ...values, ...blankExtra(0) });
     expect(migrate({ format: 'arraysheet/13', markers: 'many' })).toMatchObject({ markers: 'many' });
   });
 
   it('upgrades a version 14 file by showing the Position dots and the outlines on the plot, and keeps what is there', () => {
-    expect(migrate({ format: 'arraysheet/14', keep: 'me' })).toEqual({ format: 'arraysheet/23', ...pts, keep: 'me', show_position: true, show_outlines: true, ...blankExtra(0) });
-    expect(migrate({ format: 'arraysheet/14' })).toEqual({ format: 'arraysheet/23', ...pts, show_position: true, show_outlines: true, ...blankExtra(0) });
+    expect(migrate({ format: 'arraysheet/14', keep: 'me' })).toEqual({ format: 'arraysheet/24', ...pts, keep: 'me', show_position: true, show_outlines: true, ...blankExtra(0) });
+    expect(migrate({ format: 'arraysheet/14' })).toEqual({ format: 'arraysheet/24', ...pts, show_position: true, show_outlines: true, ...blankExtra(0) });
   });
 
   it('upgrades a version 15 file by giving every pickup of every array no additional weight, and keeps what is there', () => {
     const report = { sources: [{}, {}] };
-    expect(migrate({ format: 'arraysheet/15', report, keep: 'me' })).toEqual({ format: 'arraysheet/23', ...pts, report, keep: 'me', ...blankExtra(2) });
-    expect(migrate({ format: 'arraysheet/15' })).toEqual({ format: 'arraysheet/23', ...pts, extra_weight: [], max_depth_m: [] });
-    expect(migrate({ format: 'arraysheet/15', report: 'odd' })).toEqual({ format: 'arraysheet/23', ...pts, report: 'odd', extra_weight: [], max_depth_m: [] });
+    expect(migrate({ format: 'arraysheet/15', report, keep: 'me' })).toEqual({ format: 'arraysheet/24', ...pts, report, keep: 'me', ...blankExtra(2) });
+    expect(migrate({ format: 'arraysheet/15' })).toEqual({ format: 'arraysheet/24', ...pts, extra_weight: [], max_depth_m: [] });
+    expect(migrate({ format: 'arraysheet/15', report: 'odd' })).toEqual({ format: 'arraysheet/24', ...pts, report: 'odd', extra_weight: [], max_depth_m: [] });
   });
 
   it('upgrades a version 16 file by changing nothing but the format: it has no tuning, and the app says so', () => {
     const report = { sources: [{ name: 'A' }] };
-    expect(migrate({ format: 'arraysheet/16', report, keep: 'me' })).toEqual({ format: 'arraysheet/23', ...pts, report, keep: 'me', max_depth_m: [''] });
+    expect(migrate({ format: 'arraysheet/16', report, keep: 'me' })).toEqual({ format: 'arraysheet/24', ...pts, report, keep: 'me', max_depth_m: [''] });
   });
 
   it('upgrades a version 1 file all the way to the current version', () => {
     const out = migrate({ format: 'arraysheet/1', report: { sources: [{}] }, job: { show: 'A' } });
     expect(out).toEqual({
-      format: 'arraysheet/23',
+      format: 'arraysheet/24',
       ...pts,
       report: { sources: [{}] },
       job: { show: 'A', venue: '', origin: '', side_labels: true, notes: '', show_date: '', grid_m: 10, cloud_url: '', logo: '' },
@@ -199,18 +199,18 @@ describe('migrate', () => {
   });
 
   it('refuses a file from a newer version and says what to do', () => {
-    expect(() => migrate({ format: 'arraysheet/24' })).toThrow(/newer version of RigPoint Array Sheet/);
+    expect(() => migrate({ format: 'arraysheet/25' })).toThrow(/newer version of RigPoint Array Sheet/);
   });
 
   it('upgrades a version 17 file by giving the job the usual 10 m grid', () => {
-    expect(migrate({ format: 'arraysheet/17', job: { show: 'A' }, keep: 'me' })).toEqual({ format: 'arraysheet/23', ...pts, job: { show: 'A', grid_m: 10, cloud_url: '', logo: '' }, keep: 'me', max_depth_m: [] });
-    expect(migrate({ format: 'arraysheet/17', job: null })).toEqual({ format: 'arraysheet/23', ...pts, job: null, max_depth_m: [] });
+    expect(migrate({ format: 'arraysheet/17', job: { show: 'A' }, keep: 'me' })).toEqual({ format: 'arraysheet/24', ...pts, job: { show: 'A', grid_m: 10, cloud_url: '', logo: '' }, keep: 'me', max_depth_m: [] });
+    expect(migrate({ format: 'arraysheet/17', job: null })).toEqual({ format: 'arraysheet/24', ...pts, job: null, max_depth_m: [] });
   });
 
   it('upgrades a version 18 file by giving every array a blank pickup to max depth, and keeps what is there', () => {
     const report = { sources: [{}, {}] };
-    expect(migrate({ format: 'arraysheet/18', report, keep: 'me' })).toEqual({ format: 'arraysheet/23', ...pts, report, keep: 'me', max_depth_m: ['', ''] });
-    expect(migrate({ format: 'arraysheet/18' })).toEqual({ format: 'arraysheet/23', ...pts, max_depth_m: [] });
+    expect(migrate({ format: 'arraysheet/18', report, keep: 'me' })).toEqual({ format: 'arraysheet/24', ...pts, report, keep: 'me', max_depth_m: ['', ''] });
+    expect(migrate({ format: 'arraysheet/18' })).toEqual({ format: 'arraysheet/24', ...pts, max_depth_m: [] });
   });
 
   it('refuses a version 19 file when the reader knows only version 18, because it would drop the depths', () => {
@@ -242,7 +242,7 @@ describe('migrate', () => {
 describe('version 22: cable picks and custom points', () => {
   it('gives a version 21 file no cable picks and no custom points, and keeps what is there', () => {
     const file = { format: 'arraysheet/21', report: { sources: [{}] }, job: { show: 'A' }, keep: 'me' };
-    expect(migrate(file)).toEqual({ ...file, format: 'arraysheet/23', job: { show: 'A', logo: '' }, cable_picks: [], custom_points: [] });
+    expect(migrate(file)).toEqual({ ...file, format: 'arraysheet/24', job: { show: 'A', logo: '' }, cable_picks: [], custom_points: [] });
   });
 
   it('refuses a version 22 file when the reader knows only version 21, because it would drop the points', () => {
@@ -253,7 +253,7 @@ describe('version 22: cable picks and custom points', () => {
 describe('version 21: the side of a pickup', () => {
   it('changes nothing in a version 20 file but the format, and keeps what is there', () => {
     const file = { format: 'arraysheet/20', report: { sources: [{ pickups: [{ which: 'front', position: 5 }] }] }, job: { show: 'A' }, keep: 'me' };
-    expect(migrate(file)).toEqual({ ...file, format: 'arraysheet/23', job: { show: 'A', logo: '' }, ...pts });
+    expect(migrate(file)).toEqual({ ...file, format: 'arraysheet/24', job: { show: 'A', logo: '' }, ...pts });
   });
 
   it('refuses a version 21 file when the reader knows only version 20, because it would drop the sides', () => {
@@ -263,8 +263,8 @@ describe('version 21: the side of a pickup', () => {
 
 describe('version 20: the cloud link', () => {
   it('gives an older file a blank cloud link and leaves the rest alone', () => {
-    expect(migrate({ format: 'arraysheet/19', job: { show: 'A' }, keep: 'me' })).toEqual({ format: 'arraysheet/23', ...pts, job: { show: 'A', cloud_url: '', logo: '' }, keep: 'me' });
-    expect(migrate({ format: 'arraysheet/19', job: null })).toEqual({ format: 'arraysheet/23', ...pts, job: null });
+    expect(migrate({ format: 'arraysheet/19', job: { show: 'A' }, keep: 'me' })).toEqual({ format: 'arraysheet/24', ...pts, job: { show: 'A', cloud_url: '', logo: '' }, keep: 'me' });
+    expect(migrate({ format: 'arraysheet/19', job: null })).toEqual({ format: 'arraysheet/24', ...pts, job: null });
   });
 
   it('refuses a version 20 file when the reader knows only version 19, because it would drop the link', () => {
@@ -275,10 +275,21 @@ describe('version 20: the cloud link', () => {
 describe('version 23: the custom logo', () => {
   it('gives a version 22 file a blank logo and leaves the rest alone', () => {
     const file = { format: 'arraysheet/22', job: { show: 'A' }, keep: 'me' };
-    expect(migrate(file)).toEqual({ format: 'arraysheet/23', job: { show: 'A', logo: '' }, keep: 'me' });
+    expect(migrate(file)).toEqual({ format: 'arraysheet/24', job: { show: 'A', logo: '' }, keep: 'me' });
   });
 
   it('refuses a version 23 file when the reader knows only version 22, because it would drop the logo', () => {
-    expect(() => migrate({ format: 'arraysheet/23' }, 22)).toThrow(/newer version of RigPoint Array Sheet/);
+    expect(() => migrate({ format: 'arraysheet/24' }, 22)).toThrow(/newer version of RigPoint Array Sheet/);
+  });
+});
+
+describe('version 24: the venue Y offset', () => {
+  it('gives the venue of a version 23 file no offset, and leaves a file with no venue alone', () => {
+    expect(migrate({ format: 'arraysheet/23', underlay: { layers: [] } })).toEqual({ format: 'arraysheet/24', underlay: { layers: [], offset_y: '' } });
+    expect(migrate({ format: 'arraysheet/23', underlay: null })).toEqual({ format: 'arraysheet/24', underlay: null });
+  });
+
+  it('refuses a version 24 file when the reader knows only version 23, because it would drop the offset', () => {
+    expect(() => migrate({ format: 'arraysheet/24' }, 23)).toThrow(/newer version/);
   });
 });

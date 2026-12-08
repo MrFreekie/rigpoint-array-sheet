@@ -3,6 +3,8 @@
 // names the SketchUp layer. Only the plan is kept: the height is dropped, and used only to pick a shade of grey.
 // The 3D text is never stored. What is kept is lines in whole centimetres, grouped by layer and shade.
 
+import { parseCoord } from './extra-points';
+
 export const UNDERLAY_STEPS = 4;
 /** More lines than this, once duplicates are removed, is too much detail for a plot: the model should be simplified. */
 export const UNDERLAY_MAX_EDGES = 60000;
@@ -29,6 +31,8 @@ export interface UnderlayLayer {
 
 export interface Underlay {
   layers: UnderlayLayer[];
+  /** How far the person moved the venue along Y, in metres as typed. Blank is not moved. */
+  offsetY: string;
 }
 
 type VenueResult =
@@ -52,6 +56,17 @@ export function underlayEdgeCount(u: Underlay): number {
 /** The layers that are on, or null when none is, so a plot that has nothing to draw skips the work. */
 export function visibleLayers(u: Underlay | null | undefined): UnderlayLayer[] {
   return u ? u.layers.filter((l) => !l.hidden && l.shades.length > 0) : [];
+}
+
+/**
+ * The layers that are on, moved along Y by what the person typed. Plus is towards the audience, up the plot. Only the
+ * venue moves: every output draws these, and the stored lines stay as the file gave them.
+ */
+export function placedLayers(u: Underlay | null | undefined): UnderlayLayer[] {
+  const layers = visibleLayers(u);
+  const cm = Math.round((parseCoord(u?.offsetY ?? '') ?? 0) * 100);
+  if (cm === 0) return layers;
+  return layers.map((l) => ({ ...l, shades: l.shades.map((s) => ({ step: s.step, edges: s.edges.map((v, i) => (i % 2 === 1 ? v + cm : v)) })) }));
 }
 
 const sorted = (values: number[]) => [...values].sort((a, b) => a - b);
@@ -168,7 +183,7 @@ export function parseVenue(input: string): VenueResult {
     }
     return { name, hidden: false, shades: byStep.flatMap((edges, step) => (edges.length > 0 ? [{ step, edges }] : [])) };
   });
-  return { ok: true, underlay: { layers }, edges: total, badLines, blocks };
+  return { ok: true, underlay: { layers, offsetY: '' }, edges: total, badLines, blocks };
 }
 
 // ---- Packing, for the saved file ----

@@ -27,7 +27,7 @@ import { isValidLogo } from '../files/logo';
 import { ProblemSchema, ReportSchema } from './report';
 
 export const FORMAT_NAME = 'arraysheet';
-export const FORMAT_VERSION = 23;
+export const FORMAT_VERSION = 24;
 export const FORMAT = `${FORMAT_NAME}/${FORMAT_VERSION}`;
 
 /** The longest Origin (P0) note the file accepts. */
@@ -96,6 +96,7 @@ const UnderlaySchema = z
       }),
       { error: 'Venue layers must be a list' },
     ).max(UNDERLAY_MAX_LAYERS, { error: 'The venue has too many layers' }),
+    offset_y: z.string({ error: 'The venue Y offset must be text' }).max(8, { error: 'The venue Y offset is too long' }).refine(isValidCoord, { error: 'The venue Y offset must be a figure in metres, or blank' }),
   })
   .nullable();
 

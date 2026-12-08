@@ -9,7 +9,7 @@ import { addKg, sumKg } from '../engine/extra-weight';
 import type { PointLabel } from '../engine/sheet';
 import { panelHeader } from './panel-header';
 import { riggingSubtitle } from './pdf-layout';
-import { visibleLayers } from '../engine/underlay';
+import { placedLayers } from '../engine/underlay';
 import type { PlotInput } from './plot-layout';
 import { cloudUrlOf } from '../files/cloud-url';
 import { qrMatrix } from './qr';
@@ -75,7 +75,7 @@ export function plotContent(doc: Doc, model: SheetModel): PlotContent | null {
     showPosition: plotShown(doc).position,
     showOutlines: plotShown(doc).outlines,
     symbolValues: Object.fromEntries(SHAPES.map((shape) => [shape, symbolValue(doc.symbolValues, shape)])) as SymbolValues,
-    venue: visibleLayers(doc.underlay),
+    venue: placedLayers(doc.underlay),
     subtitle: riggingSubtitle(doc.job),
     details: plotDetails(doc),
     logo: doc.job.logo,

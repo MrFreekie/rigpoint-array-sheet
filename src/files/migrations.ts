@@ -156,6 +156,12 @@ export const MIGRATIONS: Record<number, Migration> = {
     const job = file['job'];
     return typeof job === 'object' && job !== null && !Array.isArray(job) ? { ...file, job: { ...job, logo: '' } } : file;
   },
+  // Version 24 added the Y offset of the venue. Earlier files drew the venue where its own file put it. An older copy of the
+  // app would drop the offset when it saved, so it refuses version 24 files.
+  23: (file) => {
+    const underlay = file['underlay'];
+    return typeof underlay === 'object' && underlay !== null && !Array.isArray(underlay) ? { ...file, underlay: { ...underlay, offset_y: '' } } : file;
+  },
 };
 
 export function migrate(
