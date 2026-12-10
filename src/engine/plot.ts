@@ -31,6 +31,8 @@ export interface PlotArray {
   frontMotorLoad: number | null;
   rearMotorLoad: number | null;
   totalWeight: number | null;
+  /** True when an additional weight typed in the app is part of totalWeight. */
+  typedTotal?: boolean;
 }
 
 export interface PlotPoint {
@@ -49,6 +51,8 @@ export interface PlotPoint {
   pickupPosition: number | string;
   at: Point3;
   load: number | null;
+  /** True when an additional weight typed in the app is part of load. */
+  typed?: boolean;
   /** On a front pickup whose array also has a rear one: the plan distance between the two, in metres to 2 decimals. */
   spacing: number | null;
   /** The symbol chosen for this pickup. */

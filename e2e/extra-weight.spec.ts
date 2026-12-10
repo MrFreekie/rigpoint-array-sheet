@@ -28,9 +28,9 @@ test('a weight typed on a card is added on the plot and listed on its own on the
   await type(page, MAIN, '10');
   await type(page, OUT, '0.35');
   await expect(page.getByText('● Unsaved changes')).toBeVisible();
-  await expect(preview(page)).toContainText('Total 424.2 kg');
-  await expect(preview(page)).toContainText('184.65 kg');
-  await expect(preview(page)).toContainText(/Loads include any additional\s*weight typed in the app\./);
+  await expect(preview(page)).toContainText('Total 424.2* kg');
+  await expect(preview(page)).toContainText('184.65* kg');
+  await expect(preview(page)).toContainText(/which is a value typed or changed in the app\./);
   const extra = page.getByTestId('rigging-extra-weights');
   await expect(extra).toContainText('Rigging Point Static Loads');
   await expect(extra.locator('tbody tr', { hasText: MAIN })).toContainText('424.2');
@@ -84,7 +84,7 @@ test.describe('printing', () => {
     await expect(sheet.getByTestId('print-array-weights')).toContainText('Soundvision Array Weight (kg)');
     await expect(sheet.getByTestId('print-pickups')).toContainText('414.2');
     const plotPage = page.getByTestId('print-page').filter({ hasText: 'Rigging plot' });
-    await expect(plotPage).toContainText(/Loads include any additional\s*weight typed in the app\./);
+    await expect(plotPage).toContainText(/which is a value typed or changed in the app\./);
   });
 
   test('with no weight typed the summary has only the array weights table, and the plot has no sentence', async ({ page }) => {
@@ -93,7 +93,7 @@ test.describe('printing', () => {
     const text = await downloadedText(page);
     expect(text.some((x) => x.includes('Soundvision Array Weight (kg)'))).toBe(true);
     expect(text.some((x) => x.includes('Rigging Point Static Loads'))).toBe(false);
-    expect(text.some((x) => x.includes('Loads include any additional weight'))).toBe(false);
+    expect(text.some((x) => x.includes('marked *'))).toBe(false);
   });
 });
 

@@ -5,7 +5,7 @@ import { sheetModel } from '../ui/sheet-model';
 import { canvasMeasurePt, estimateWidth, type DrawOp } from './array-image';
 import { cardContent } from './card-content';
 import { CELL_H_MM, FULL_H_MM, LONG_H_MM, MIN_FULL_SCALE, PX_PER_MM, fitScale, planPages } from './layout';
-import { PT_PER_MM, RIGGING_CELL_PAD_PT, RIGGING_FIXATION_WIDTHS_MM, RIGGING_PICKUP_ARRAY_COLUMN, RIGGING_PICKUP_WIDTHS_MM, clipRiggingCell, layoutPocketCard, layoutRiggingPage, ptToPx, riggingNotes, riggingSubtitle } from './pdf-layout';
+import { PT_PER_MM, RIGGING_CELL_PAD_PT, RIGGING_FIXATION_WIDTHS_MM, RIGGING_PICKUP_ARRAY_COLUMN, RIGGING_PICKUP_WIDTHS_MM, clipRiggingCell, layoutPocketCard, layoutRiggingPage, ptToPx, riggingFootnotes, riggingNotes, riggingSubtitle } from './pdf-layout';
 import { qrMatrix } from './qr';
 import { riggingFixations, riggingRows } from '../engine/sheet';
 import { SMALL_PRINT } from './small-print';
@@ -190,11 +190,11 @@ describe('layoutRiggingPage', () => {
       expect(t).not.toContain('Fixation');
     });
 
-    it('fits one A4 page with all 12 pickups and 32 fixations, shrunk only to 0.956 (the QR code stands under the small print, the Rigging Points heading costs a line; fixation rows at a pocket card\'s 10.5 pt; 13 pt rows needed 0.88)', () => {
+    it('fits one A4 page with all 12 pickups and 32 fixations, shrunk only to 0.939 (the two footnotes cost a little; the QR code stands under the small print, the Rigging Points heading costs a line; fixation rows at a pocket card\'s 10.5 pt; 13 pt rows needed 0.88)', () => {
       const laid = layoutRiggingPage(withFixations(), estimateWidth);
       const fit = fitScale(pxHeight(laid.height), FULL_H_MM, MIN_FULL_SCALE);
       expect(fit.overflow).toBe(false);
-      expect(fit.scale).toBe(0.956);
+      expect(fit.scale).toBe(0.939);
     });
 
     it('sets every rigging table in 7 pt text', () => {
@@ -276,7 +276,8 @@ describe('layoutRiggingPage', () => {
       expect(texts(all)).not.toContain('Notes:');
       expect(y(all, 'Call Sam first.')).toBeGreaterThan(y(all, 'Load in at 08:00.'));
       expect(y(all, 'Notes')).toBeGreaterThan(y(all, 'Array'));
-      const smallPrintTop = Math.min(...all.filter((o) => o.op === 'text' && o.size === 6.5).map((o) => (o as { y: number }).y));
+      const footnotes = riggingFootnotes(false);
+      const smallPrintTop = Math.min(...all.filter((o) => o.op === 'text' && o.size === 6.5 && !footnotes.some((f) => f.includes(o.text))).map((o) => (o as { y: number }).y));
       expect(y(all, 'Call Sam first.')).toBeLessThan(smallPrintTop);
     });
 

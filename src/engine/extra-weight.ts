@@ -56,6 +56,9 @@ export function addKg(a: number | null, b: number | null): number | null {
 }
 
 /** A weight as the pages print it: plainly, to at most two decimals. */
+/** The star that ends a value typed or changed in the app, so the page can say every other value is the report's. */
+export const TYPED_MARK = '*';
+
 export const kgText = (kg: number): string => String(Math.round(kg * 100) / 100);
 
 /** What follows from Update from PDF: the weights that carry over, by position in the new report, and the ones that cannot. */

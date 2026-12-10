@@ -10,6 +10,7 @@ import type { PointLabel } from '../engine/sheet';
 import { panelHeader } from './panel-header';
 import { riggingSubtitle } from './pdf-layout';
 import { placedLayers } from '../engine/underlay';
+import { parseCoord } from '../engine/extra-points';
 import type { PlotInput } from './plot-layout';
 import { cloudUrlOf } from '../files/cloud-url';
 import { qrMatrix } from './qr';
@@ -56,18 +57,20 @@ export function plotContent(doc: Doc, model: SheetModel): PlotContent | null {
   const extraOf = extraKgFor(doc, model);
   const points = numberPickups(drawn, undefined, symbolOf).map((p) => {
     const extra = extraOf(p.arrayIndex, p.which);
-    return extra === null ? p : { ...p, load: addKg(p.load, extra) };
+    return extra === null ? p : { ...p, load: addKg(p.load, extra), typed: true };
   });
   const arrays = drawn.map((a) => {
     const extras = a.pickups.map((p) => extraOf(a.index, p.which)).filter((v): v is number => v !== null);
-    return extras.length === 0 || a.totalWeight === null ? a : { ...a, totalWeight: sumKg(a.totalWeight, ...extras) };
+    return extras.length === 0 || a.totalWeight === null ? a : { ...a, totalWeight: sumKg(a.totalWeight, ...extras), typedTotal: true };
   });
-  const additionalWeight = drawn.some((a) => a.pickups.some((p) => extraOf(a.index, p.which) !== null));
+  const extras = extraPoints(doc.cablePicks, doc.customPoints, points, model.sources);
+  // Anything typed in the app, or worked out from what was typed, ends in a star on the page, so the page says so.
+  const typedValues = drawn.some((a) => a.pickups.some((p) => extraOf(a.index, p.which) !== null)) || extras.some((e) => e.at !== null);
   return {
     arrays,
     points,
-    extras: extraPoints(doc.cablePicks, doc.customPoints, points, model.sources),
-    additionalWeight,
+    extras,
+    typedValues,
     notDrawn,
     origin: doc.job.origin,
     sideLabels: doc.job.sideLabels,
@@ -76,6 +79,7 @@ export function plotContent(doc: Doc, model: SheetModel): PlotContent | null {
     showOutlines: plotShown(doc).outlines,
     symbolValues: Object.fromEntries(SHAPES.map((shape) => [shape, symbolValue(doc.symbolValues, shape)])) as SymbolValues,
     venue: placedLayers(doc.underlay),
+    venueMoveY: parseCoord(doc.underlay?.offsetY ?? '') ?? 0,
     subtitle: riggingSubtitle(doc.job),
     details: plotDetails(doc),
     logo: doc.job.logo,

@@ -9,7 +9,7 @@
 // its point and never added to anything.
 
 import { matchByName, type Change } from './compare';
-import { isValidExtra, kgText, parseExtra } from './extra-weight';
+import { isValidExtra, kgText, parseExtra, TYPED_MARK } from './extra-weight';
 import { symbolValue, type Shape } from './markers';
 import type { PlotPoint, Pt2 } from './plot';
 import type { ArraySource, Report } from './types';
@@ -270,9 +270,9 @@ export function pointTableRows(points: readonly ExtraPoint[], values: Readonly<R
     p.label,
     p.kind === 'cable' ? p.madeFrom || dash : 'Custom point',
     symbolValue(values, p.shape),
-    p.weight === null ? dash : kgText(p.weight),
-    p.at ? p.at.x.toFixed(2) : dash,
-    p.at ? p.at.y.toFixed(2) : dash,
+    p.weight === null ? dash : `${kgText(p.weight)}${TYPED_MARK}`,
+    p.at ? `${p.at.x.toFixed(2)}${TYPED_MARK}` : dash,
+    p.at ? `${p.at.y.toFixed(2)}${TYPED_MARK}` : dash,
     [notPlacedText(p), p.notes.trim()].filter(Boolean).join('. '),
   ]);
 }

@@ -20,8 +20,8 @@ test('a cable pick from two single pickups lands on the plot and in the rigging 
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId('cable-picks-button')).toHaveText('Cable picks: 1');
-  await expect(preview(page)).toContainText('CP1  150 kg');
-  await expect(preview(page)).toContainText('CP2  150 kg');
+  await expect(preview(page)).toContainText('CP1  150* kg');
+  await expect(preview(page)).toContainText('CP2  150* kg');
   const table = page.getByTestId('rigging-extra-points');
   await expect(table).toContainText('PA1 azimuth with PA3 azimuth');
   await expect(table).toContainText('Mirror of CP1');

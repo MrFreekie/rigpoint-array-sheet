@@ -3,7 +3,7 @@
 // fly sheet subtracts a ground offset (the floor level the heights are measured from) from the
 // report's heights. That subtraction, rounded to the 0.01 m the report prints, is the only sum here.
 
-import { addKg, kgText, sumKg } from './extra-weight';
+import { addKg, kgText, sumKg, TYPED_MARK } from './extra-weight';
 import { panflexLabel, type PanflexLabel } from './panflex';
 import { pickupName, type ArraySource, type Fixation, type Pickup, type PickupWord, type SoundvisionWarning } from './types';
 
@@ -192,7 +192,7 @@ export const EXTRA_TABLE_WIDTHS_MM = [14, 60, 20, 30, 30, 38];
 export function extraTableRows(rows: readonly RiggingRow[], dash: string): string[][] {
   return rows
     .filter((r) => r.arrayHasExtra)
-    .map((r) => [r.point, r.source, r.location, r.load === null ? dash : kgText(r.load), kgText(r.extra ?? 0), r.load === null ? dash : kgText(sumKg(r.load, r.extra ?? 0))]);
+    .map((r) => [r.point, r.source, r.location, r.load === null ? dash : kgText(r.load), `${kgText(r.extra ?? 0)}${TYPED_MARK}`, r.load === null ? dash : `${kgText(sumKg(r.load, r.extra ?? 0))}${TYPED_MARK}`]);
 }
 
 /** The columns of the array weights table. The typed and summed columns appear only when an additional weight is in use. */
@@ -205,7 +205,8 @@ export function weightTableRows(weights: readonly RiggingWeight[], used: boolean
   return weights.map((w) => {
     const total = w.total === null ? dash : kgText(w.total);
     if (!used) return [w.source, total];
-    return [w.source, total, w.extra === null ? '0' : kgText(w.extra), w.extra === null ? '' : w.pickupSum === null ? dash : kgText(w.pickupSum)];
+    if (w.extra === null) return [w.source, total, 'none', total];
+    return [w.source, total, `${kgText(w.extra)}${TYPED_MARK}`, w.pickupSum === null ? dash : `${kgText(w.pickupSum)}${TYPED_MARK}`];
   });
 }
 

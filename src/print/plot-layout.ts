@@ -16,7 +16,7 @@ import { CREDIT_TEXT } from './footer';
 import { CLOUD_LINK_HEADING, CLOUD_LINK_LABEL } from '../files/cloud-url';
 import { QUIET } from './qr';
 import { PT_PER_MM } from './pdf-layout';
-import { plotSmallPrint } from './small-print';
+import { plotSmallPrint, TYPED_MARK } from './small-print';
 
 export const PLOT_W_MM = 284;
 export const PLOT_H_MM = 198;
@@ -58,7 +58,7 @@ const DOWNLOAD_NOTE = 'For the right scale, print the file from Download PDF at 
 // The page, in millimetres.
 const FRAME = { x0: 0, y0: 15, x1: 210, y1: 176 };
 const COLUMN = { x0: 214, w: 70 };
-const COLUMN_WIDTHS = [6.5, 14, 7.6, 8.7, 9.2, 7.6, 7.6, 8.8];
+const COLUMN_WIDTHS = [6.5, 13.6, 7.6, 8.7, 8, 8.4, 8.4, 8.8];
 const COLUMN_HEADS: readonly (readonly string[])[] = [['Point'], ['Array'], ['Pickup'], ['Load kg'], ['Symbol'], ['X (m)'], ['Y (m)'], ['Spacing', '(m)']];
 const ROW_MM = 4;
 /** The dashes of the lines a cable pick is found from. */
@@ -95,8 +95,10 @@ export interface PlotInput {
   showPosition?: boolean;
   /** Draw the outline of every array. On when left out. Hiding it moves nothing else. */
   showOutlines?: boolean;
-  /** True when any pickup or array on the plot carries an additional weight typed in the app. Adds one sentence to the small print. */
-  additionalWeight?: boolean;
+  /** True when any figure on the plot was typed or changed in the app and ends in a star. Adds one sentence to the small print. */
+  typedValues?: boolean;
+  /** How far the person moved the venue along Y, in metres, or 0. Said in the key when a venue is drawn. */
+  venueMoveY?: number;
   /** The value written for each of the four symbols, such as "1 t". */
   symbolValues: Readonly<SymbolValues>;
   /** The line under the heading: show, venue and Z-axis zero. */
@@ -393,7 +395,7 @@ function footerOps(input: PlotInput, page: number, measure: Measure): PlotOp[] {
 
 /** The table rows as strings. */
 export function tableRow(p: PlotPoint, values: Readonly<SymbolValues>): string[] {
-  return [p.label, p.source, p.single ? 'Single' : pickupName(p), p.load === null ? NOT_STATED : String(p.load), symbolValue(values, p.marker.shape), p.at.x.toFixed(2), p.at.y.toFixed(2), p.spacing === null ? '' : p.spacing.toFixed(2)];
+  return [p.label, p.source, p.single ? 'Single' : pickupName(p), p.load === null ? NOT_STATED : `${p.load}${p.typed ? TYPED_MARK : ''}`, symbolValue(values, p.marker.shape), p.at.x.toFixed(2), p.at.y.toFixed(2), p.spacing === null ? '' : p.spacing.toFixed(2)];
 }
 
 type Placed = ExtraPoint & { at: Pt2 };
@@ -403,7 +405,7 @@ export const placedExtras = (input: Pick<PlotInput, 'extras'>): Placed[] => (inp
 
 /** A cable pick or custom point as a row of the plot's table: the Array column says which it is and Load is its typed weight. */
 function extraTableRow(p: Placed, values: Readonly<SymbolValues>): string[] {
-  return [p.label, p.kind === 'cable' ? 'Cable pick' : 'Custom point', '', p.weight === null ? '' : kgText(p.weight), symbolValue(values, p.shape), p.at.x.toFixed(2), p.at.y.toFixed(2), ''];
+  return [p.label, p.kind === 'cable' ? 'Cable pick' : 'Custom point', '', p.weight === null ? '' : `${kgText(p.weight)}${TYPED_MARK}`, symbolValue(values, p.shape), `${p.at.x.toFixed(2)}${TYPED_MARK}`, `${p.at.y.toFixed(2)}${TYPED_MARK}`, ''];
 }
 
 /** How many rows the plot's table has: the pickups, then the cable picks and custom points that are drawn. */
@@ -450,8 +452,20 @@ function tableOps(rows: readonly TableLine[], x0: number, y0: number, measure: M
 
 const SMALL_LINE_MM = (5 / PT_PER_MM) * 1.2;
 
-function smallPrint(input: Pick<PlotInput, 'additionalWeight'>, measure: Measure): { lines: string[]; top: number } {
-  const lines = wrap(plotSmallPrint(input.additionalWeight === true), 5, false, COLUMN.w * PT_PER_MM, measure);
+const KEY_NOTE_PITCH_MM = 2.4;
+
+/** The lines under the key's symbols: which way is which, and the venue when one is drawn. */
+function keyNoteLines(input: Pick<PlotInput, 'venue' | 'venueMoveY'>, measure: Measure): string[] {
+  const notes = ['+X is towards house left and +Y towards the audience.', ...(input.venue && input.venue.length > 0 ? [venueNote(input.venueMoveY ?? 0)] : [])];
+  return notes.flatMap((t) => wrap(t, 5, false, COLUMN.w * PT_PER_MM, measure));
+}
+
+/** What the key says about the venue drawn under the plot. Not a clearance drawing, and moved when the person moved it. */
+export const venueNote = (moveY: number): string =>
+  `Venue: pale plan lines from an imported file, shade follows height, not a clearance drawing${moveY === 0 ? '' : `. Moved ${moveY > 0 ? '+' : ''}${moveY} m along Y`}.`;
+
+function smallPrint(input: Pick<PlotInput, 'typedValues'>, measure: Measure): { lines: string[]; top: number } {
+  const lines = wrap(plotSmallPrint(input.typedValues === true), 5, false, COLUMN.w * PT_PER_MM, measure);
   return { lines, top: PLOT_H_MM - 6 - lines.length * SMALL_LINE_MM - 1 };
 }
 
@@ -480,7 +494,7 @@ export function firstPageRows(input: Omit<PlotInput, 'footer'>, measure: Measure
     (outlines && input.arrays.some((a) => a.kind === 'stacked') ? 1 : 0) +
     (placedExtras(input).some((p) => p.guides.length > 0) ? 1 : 0);
   // Under the table: a space, the Key heading, its entries and the two lines of pickup symbols.
-  const under = 4 + 4.2 + keys * 4 + 8;
+  const under = 4 + 4.2 + keys * 4 + 8 + keyNoteLines(input, measure).length * KEY_NOTE_PITCH_MM;
   const room = cloudTop(smallPrint(input, measure).top) - 1;
   let rows = Math.min(PLOT_TABLE_ROWS, all.length);
   while (rows > 1 && tableOps(all.slice(0, rows), 0, FRAME.y0, measure).bottom + under > room) rows--;
@@ -698,7 +712,9 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
   arrow(ops, ox0, oy0, ox0, oy0 - 14, 'axisY');
   ops.push(text(ox0 + 15, oy0 - 3.4, '+X', 6, { bold: true, color: 'axisX' }), text(ox0 + 1.2, oy0 - 18.6, '+Y', 6, { bold: true, color: 'axisY' }));
   plan.texts.push({ kind: 'axis', text: '+X', bold: true, x: ox0 + 15, y: oy0 - 3.4, size: 6 }, { kind: 'axis', text: '+Y', bold: true, x: ox0 + 1.2, y: oy0 - 18.6, size: 6 });
-  const originFull = input.origin.trim() ? `Soundvision origin: ${input.origin.trim()}` : 'Soundvision origin';
+  // A venue moved along Y is named in the label, as in Soundvision origin Y+5m, then the reference text.
+  const move = input.venue && input.venue.length > 0 && input.venueMoveY ? ` Y${input.venueMoveY > 0 ? '+' : ''}${input.venueMoveY}m` : '';
+  const originFull = `Soundvision origin${move}${input.origin.trim() ? `: ${input.origin.trim()}` : ''}`;
   occupied.push({ x0: ox0, y0: oy0 - 14, x1: ox0 + 18, y1: oy0 + 0.5 }, { x0: ox0 - 0.5, y0: oy0 - 20, x1: ox0 + 4, y1: oy0 });
 
   // Which way is which.
@@ -801,9 +817,9 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
   const requests: LabelRequest[] = points.map((p, i) => ({
     anchor: markerRects[i] as Rect,
     ignore: [boxRects.get(p.arrayIndex)].filter((r): r is Rect => !!r),
-    lines: [{ text: `${p.label}  ${p.load === null ? 'load not stated' : `${p.load} kg`}`, bold: true }],
+    lines: [{ text: `${p.label}  ${p.load === null ? 'load not stated' : `${p.load}${p.typed ? TYPED_MARK : ''} kg`}`, bold: true }],
   }));
-  extras.forEach((p, i) => requests.push({ anchor: extraRects[i] as Rect, lines: [{ text: p.weight === null ? p.label : `${p.label}  ${kgText(p.weight)} kg`, bold: true }] }));
+  extras.forEach((p, i) => requests.push({ anchor: extraRects[i] as Rect, lines: [{ text: p.weight === null ? p.label : `${p.label}  ${kgText(p.weight)}${TYPED_MARK} kg`, bold: true }] }));
   const pointLabels = placeLabels(requests, occupied, softRects, segments, bounds, measure);
   const spacings = new Map<number, number>();
   for (const p of points) if (p.which === 'front' && p.spacing !== null) spacings.set(p.arrayIndex, p.spacing);
@@ -812,7 +828,7 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
     // The name, then the stated total weight and the spacing between the pickups when there is one. An array with no pickups,
     // a stack or one whose support is not stated, is labelled with its name alone.
     const lines = [{ text: a.name, bold: true }];
-    if (a.totalWeight !== null && a.pickups.length > 0) lines.push({ text: `Total ${a.totalWeight} kg`, bold: false });
+    if (a.totalWeight !== null && a.pickups.length > 0) lines.push({ text: `Total ${a.totalWeight}${a.typedTotal ? TYPED_MARK : ''} kg`, bold: false });
     const spacing = spacings.get(a.index);
     if (spacing !== undefined) lines.push({ text: `Spacing ${spacing.toFixed(2)} m`, bold: false });
     const own = (boxRects.get(a.index) ?? dotRects.get(a.index)) as Rect;
@@ -933,6 +949,11 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
     ops.push(text(COLUMN.x0 + k * cellW + 3.4, y + 0.2, clipToWidth(symbolValue(input.symbolValues, shape), 5, false, (cellW - 4) * PT_PER_MM, measure), 5));
   });
   y += 4;
+  // Which way is which stays on the page when the side names are off, and a venue says what it is and whether it was moved.
+  for (const l of keyNoteLines(input, measure)) {
+    ops.push(text(COLUMN.x0, y + 0.2, l, 5));
+    y += KEY_NOTE_PITCH_MM;
+  }
   const small = smallPrint(input, measure);
   small.lines.forEach((t, i) => ops.push(text(COLUMN.x0, small.top + i * SMALL_LINE_MM, t, 5)));
   const cloud = input.cloud ? cloudOps(input.cloud, cloudTop(small.top), measure) : null;

@@ -11,7 +11,7 @@ import { printFooter } from './footer';
 import { renderPdf } from './pdf-export';
 import { plotDxf } from './plot-dxf';
 import { plotContent } from './plot-input';
-import { layoutPlotPages, PLOT_H_MM, PLOT_W_MM, PRINT_PALETTE, SCREEN_PALETTE, type PlotOp } from './plot-layout';
+import { layoutPlotPages, PLOT_H_MM, venueNote, PLOT_W_MM, PRINT_PALETTE, SCREEN_PALETTE, type PlotOp } from './plot-layout';
 import { PlotSvg } from './PlotSvg';
 
 function venueText(blocks: [string, [number, number, number][]][]): string {
@@ -74,7 +74,8 @@ describe('the venue on the plot page', () => {
     expect(huge.ratio).toBe(plain.ratio);
     expect(huge.plan).toEqual(plain.plan);
     expect(huge.overflow).toBe(plain.overflow);
-    expect(huge.ops.filter((o) => o.op !== 'segs')).toEqual(plain.ops);
+    // The key says what the venue is, in a line or two of its own.
+    expect(huge.ops.filter((o) => o.op !== 'segs' && !(o.op === 'text' && o.text.length > 12 && venueNote(0).includes(o.text)))).toEqual(plain.ops);
   });
 
   it('cuts every line to the plot frame, and leaves out lines that are wholly outside it', () => {
@@ -209,5 +210,14 @@ describe('the venue in the DXF', () => {
     const names = [...new Set(text.split('\r\n').filter((l) => l.startsWith('VENUE_')))];
     expect(names.length).toBe(2);
     for (const n of names) expect(n).toMatch(/^[A-Za-z0-9_$-]{1,31}$/);
+  });
+});
+
+describe('the origin label with a moved venue', () => {
+  const texts = (d: Doc) => layout(d).pages[0]!.ops.flatMap((o) => (o.op === 'text' ? [o.text] : []));
+  it('names the move before the reference text, and says nothing when the venue is not moved', () => {
+    expect(texts(docWith(venue(HALL)))).toContain('Soundvision origin: DSE');
+    expect(texts(docWith({ ...venue(HALL), offsetY: '5' }))).toContain('Soundvision origin Y+5m: DSE');
+    expect(texts(docWith({ ...venue(HALL), offsetY: '-2.5' }))).toContain('Soundvision origin Y-2.5m: DSE');
   });
 });

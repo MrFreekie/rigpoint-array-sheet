@@ -12,7 +12,7 @@ import { CART_SHADE } from '../engine/carts';
 import { isPatchColumn } from '../engine/patch';
 import { CARD_TABLE_WIDTHS_MM, FIXATION_COLUMNS, FIXATION_NUMBER_MM, isLeftColumn, PATCH_CHIP, patchChip, warningText, type CardContent } from './card-content';
 import { CARD_W_MM, PX_PER_MM } from './layout';
-import { SMALL_PRINT } from './small-print';
+import { SMALL_PRINT, TYPED_MARK, TYPED_VALUES_SENTENCE } from './small-print';
 
 export const PT_PER_MM = 72 / 25.4;
 const mm = (n: number) => n * PT_PER_MM;
@@ -207,8 +207,17 @@ export function clipRiggingCell(text: string, columnMm: number, bold: boolean, m
 }
 
 /** The line under the rigging heading: show, venue, show date and Z-axis zero. The print preview and the PDF both use it. */
-export function riggingSubtitle(job: { show: string; venue: string; zAxisZero: string; showDate?: string }): string {
-  return [job.show.trim(), job.venue.trim(), showDateText(job.showDate ?? ''), job.zAxisZero.trim() ? `Z-axis zero: ${job.zAxisZero.trim()}` : ''].filter(Boolean).join(' · ');
+export function riggingSubtitle(job: { show: string; venue: string; zAxisZero: string; showDate?: string }, status = ''): string {
+  return [status, job.show.trim(), job.venue.trim(), showDateText(job.showDate ?? ''), job.zAxisZero.trim() ? `Z-axis zero: ${job.zAxisZero.trim()}` : ''].filter(Boolean).join(' · ');
+}
+
+/** True when a value typed or changed in the app, which ends in a star, is on the rigging summary. */
+export const typedValuesOnSummary = (rows: readonly Pick<RiggingRow, 'extra'>[], points: readonly (readonly string[])[]): boolean =>
+  extrasUsed(rows) || points.some((r) => r.some((c) => c.endsWith(TYPED_MARK)));
+
+/** The footnotes under the tables of the rigging summary. The print preview and the PDF both use them. */
+export function riggingFootnotes(typedValues: boolean): string[] {
+  return ['X, Y and Z are as the report prints them, with no ground offset taken off.', ...(typedValues ? [TYPED_VALUES_SENTENCE] : [])];
 }
 
 /** The notes for the whole show as printed on the rigging summary: line breaks kept, nothing when there are none. The print preview and the PDF both use it. */
@@ -232,6 +241,8 @@ interface RiggingInput {
   subtitle: string;
   /** Notes for the whole show, or blank. Printed at the end of the page content, above the small print. */
   notes: string;
+  /** True when a value ending in a star is on the page, so the footnotes say what the star means. */
+  typedValues?: boolean;
   /** Dark squares of the QR code, and the address it holds. */
   qr: boolean[][];
   qrUrl: string;
@@ -338,6 +349,14 @@ export function layoutRiggingPage(input: RiggingInput, measure: Measure, widthMm
       input.fixations.map((f) => [f.source, f.name, String(f.x), String(f.y), String(f.z)]),
       true,
     );
+  }
+  // The footnotes under the tables.
+  y += mm(2);
+  for (const note of riggingFootnotes(input.typedValues === true)) {
+    for (const line of wrap(note, 6.5, false, W, measure)) {
+      ops.push(textOp(0, y, line, 6.5));
+      y += 6.5 * 1.3;
+    }
   }
   // The show notes, last of the content: a small heading, then the text with the person's line breaks kept.
   if (input.notes) {

@@ -163,7 +163,7 @@ describe('the rigging summary table of cable picks and custom points', () => {
       sources,
     );
     expect(pointTableRows(list, defaultSymbolValues(), '-')).toEqual([
-      ['CP1', 'PA1 azimuth with PA3 azimuth', '0.5 t', '150', '10.00', '-4.14', 'Feeder'],
+      ['CP1', 'PA1 azimuth with PA3 azimuth', '0.5 t', '150*', '10.00*', '-4.14*', 'Feeder'],
       ['FOH', 'Custom point', '1 t', '-', '-', '-', 'Not placed: type X and Y. Delay'],
     ]);
   });

@@ -44,14 +44,14 @@ describe('the rigging plot with cable picks and custom points', () => {
   it('labels each placed point with its weight, leaves the one not placed off, and adds them to the table after the pickups', () => {
     const { content, pages } = plotOf(typedDoc());
     const t = plotTexts(pages[0]!.ops);
-    expect(t).toContain('CP1  150 kg');
-    expect(t).toContain('CP2  150 kg');
-    expect(t).toContain('FOH  80 kg');
+    expect(t).toContain('CP1  150* kg');
+    expect(t).toContain('CP2  150* kg');
+    expect(t).toContain('FOH  80* kg');
     expect(t).toContain('C1');
     expect(t.some((x) => x.startsWith('CP3'))).toBe(false);
     expect(t).toContain('Cable pick');
     expect(t).toContain('Custom point');
-    expect(t).toContain('-14.00');
+    expect(t).toContain('-14.00*');
     expect(plotRowCount(content)).toBe(content.points.length + 4);
     // The pickup loads and array totals are untouched: the weight is shown only.
     const plain = plotOf(newDoc(parseFixture('e'), 'e.pdf')).content;
@@ -122,7 +122,7 @@ describe('the DXF with cable picks and custom points', () => {
     for (const layer of ['CABLE_PICKS', 'CUSTOM_POINTS', 'CABLE_PICK_LINES']) expect(text).toContain(`\r\n8\r\n${layer}\r\n`);
     // A line from a pickup of the right hang to CP1 at 0, 4990 mm.
     expect(text).toMatch(/8\r\nCABLE_PICK_LINES\r\n10\r\n7840\r\n20\r\n7090\r\n30\r\n0\r\n11\r\n0\r\n21\r\n4990\r\n/);
-    expect(text).toContain('CP1  150 kg');
+    expect(text).toContain('CP1  150* kg');
   });
 });
 
@@ -132,7 +132,7 @@ describe('the rigging summary with cable picks and custom points', () => {
 
   it('lists every point, the one not placed with the reason', () => {
     expect(rows.map((r) => r[0])).toEqual(['CP1', 'CP2', 'CP3', 'FOH', 'C1']);
-    expect(rows[0]).toEqual(['CP1', 'PA3/PA4 with PA1/PA2', '0.5 t', '150', '0.00', '4.99', 'Multicore']);
+    expect(rows[0]).toEqual(['CP1', 'PA3/PA4 with PA1/PA2', '0.5 t', '150*', '0.00*', '4.99*', 'Multicore']);
     expect(rows[1]?.[1]).toBe('Mirror of CP1');
     expect(rows[2]).toEqual(['CP3', NOT_STATED, '0.5 t', NOT_STATED, NOT_STATED, NOT_STATED, 'Not placed: choose both lines']);
   });

@@ -31,6 +31,8 @@ import {
   clipRiggingCell,
   riggingNotes,
   riggingSubtitle,
+  riggingFootnotes,
+  typedValuesOnSummary,
   layoutPocketCard,
   ptToPx,
 } from './pdf-layout';
@@ -263,7 +265,7 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
         <div>
           <h2>Rigging summary</h2>
           <p className="as-rigging-sub">
-            {riggingSubtitle(doc.job)}
+            {riggingSubtitle(doc.job, panelHeader(doc).status)}
           </p>
         </div>
       </div>
@@ -423,6 +425,11 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
           </tbody>
         </table>
       ) : null}
+      <div className="as-rigging-foot" data-testid="print-footnotes">
+        {riggingFootnotes(typedValuesOnSummary(rigging, pointRows)).map((t) => (
+          <p key={t}>{t}</p>
+        ))}
+      </div>
       {showNotes ? (
         <>
           <p className="as-rigging-heading">Notes</p>

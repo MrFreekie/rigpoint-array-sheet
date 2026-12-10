@@ -12,7 +12,7 @@ import { plotDxf } from './plot-dxf';
 import { plotContent } from './plot-input';
 import { layoutPlotPages, tableRow, type PlotOp } from './plot-layout';
 import { qrMatrix } from './qr';
-import { PLOT_EXTRA_WEIGHT_SENTENCE, PLOT_SMALL_PRINT, plotSmallPrint } from './small-print';
+import { TYPED_VALUES_SENTENCE, PLOT_SMALL_PRINT, plotSmallPrint } from './small-print';
 
 const plotTexts = (ops: PlotOp[]) => ops.flatMap((o) => (o.op === 'text' ? [o.text] : []));
 const drawTexts = (ops: DrawOp[]) => ops.flatMap((o) => (o.op === 'text' ? [o.text] : []));
@@ -37,14 +37,14 @@ describe('the rigging plot with an additional weight', () => {
     const { doc } = typedDoc();
     const { content, pages } = plotOf(doc);
     const t = plotTexts(pages[0]!.ops);
-    expect(t.some((x) => x.endsWith('424.2 kg'))).toBe(true);
-    expect(t).toContain('Total 424.2 kg');
-    expect(t.some((x) => x.endsWith('184.65 kg'))).toBe(true);
-    expect(t).toContain('Total 184.65 kg');
+    expect(t.some((x) => x.endsWith('424.2* kg'))).toBe(true);
+    expect(t).toContain('Total 424.2* kg');
+    expect(t.some((x) => x.endsWith('184.65* kg'))).toBe(true);
+    expect(t).toContain('Total 184.65* kg');
     expect(t.join(' ')).not.toMatch(/\d\.\d{3,}/);
     const left = content.points.find((p) => p.source === 'KARA II L Main')!;
     expect(left.load).toBe(424.2);
-    expect(tableRow(left, content.symbolValues)).toContain('424.2');
+    expect(tableRow(left, content.symbolValues)).toContain('424.2*');
   });
 
   it('leaves an array with no additional weight exactly as the report states it', () => {
@@ -64,27 +64,27 @@ describe('the rigging plot with an additional weight', () => {
   it('does not change anything when no weight is typed, and does not add the sentence', () => {
     const doc = newDoc(parseFixture('a'), 'a.pdf');
     const { content, pages } = plotOf(doc);
-    expect(content.additionalWeight).toBe(false);
-    expect(plotTexts(pages[0]!.ops).join(' ')).not.toContain(PLOT_EXTRA_WEIGHT_SENTENCE);
+    expect(content.typedValues).toBe(false);
+    expect(plotTexts(pages[0]!.ops).join(' ')).not.toContain(TYPED_VALUES_SENTENCE);
   });
 
   it('adds one sentence to the approved small print when a weight is in use, and leaves the approved words as they were', () => {
     expect(plotSmallPrint(false)).toBe(PLOT_SMALL_PRINT);
-    expect(plotSmallPrint(true)).toBe(`${PLOT_SMALL_PRINT} ${PLOT_EXTRA_WEIGHT_SENTENCE}`);
-    expect(PLOT_EXTRA_WEIGHT_SENTENCE).toBe('Loads include any additional weight typed in the app.');
+    expect(plotSmallPrint(true)).toBe(`${PLOT_SMALL_PRINT} ${TYPED_VALUES_SENTENCE}`);
+    expect(TYPED_VALUES_SENTENCE).toBe('All values are from Soundvision unless marked *, which is a value typed or changed in the app.');
     const { doc } = typedDoc();
     const { content, pages } = plotOf(doc);
-    expect(content.additionalWeight).toBe(true);
-    expect(plotTexts(pages[0]!.ops).join(' ')).toContain('Loads include any additional weight');
+    expect(content.typedValues).toBe(true);
+    expect(plotTexts(pages[0]!.ops).join(' ')).toContain('marked *');
   });
 
   it('shows the same loads and the sentence in the DXF', () => {
     const { doc } = typedDoc();
     const { content } = plotOf(doc);
     const text = plotDxf({ ...content, footer: () => '' }, estimateWidth)!;
-    expect(text).toContain('424.2 kg');
-    expect(text).toContain('Total 424.2 kg');
-    expect(text).toContain('Loads include any additional weight');
+    expect(text).toContain('424.2* kg');
+    expect(text).toContain('Total 424.2* kg');
+    expect(text).toContain('marked *');
     const none = plotDxf({ ...plotOf(newDoc(parseFixture('a'), 'a.pdf')).content, footer: () => '' }, estimateWidth)!;
     expect(none).not.toContain('additional weight');
   });
@@ -119,10 +119,10 @@ describe('the rigging summary with an additional weight', () => {
     expect(extrasUsed(rows)).toBe(true);
     const lines = extraTableRows(rows, NOT_STATED).map((l) => l.slice(1));
     expect(EXTRA_TABLE_COLUMNS).toEqual(['Point', 'Array', 'Pickup', 'Report load (kg)', 'Additional (kg)', 'Pickup total (kg)']);
-    expect(lines).toContainEqual(['KARA II L Main', 'Single', '414.2', '10', '424.2']);
+    expect(lines).toContainEqual(['KARA II L Main', 'Single', '414.2', '10*', '424.2*']);
     // The mirror image that the card stands for takes the same weight.
-    expect(lines).toContainEqual(['KARA II R Main', 'Single', '414.2', '10', '424.2']);
-    expect(lines).toContainEqual(['KARA II L Out', 'Single', '184.3', '0.35', '184.65']);
+    expect(lines).toContainEqual(['KARA II R Main', 'Single', '414.2', '10*', '424.2*']);
+    expect(lines).toContainEqual(['KARA II L Out', 'Single', '184.3', '0.35*', '184.65*']);
     // The pickup table still holds the report's own load.
     expect(rows.find((r) => r.source === 'KARA II L Main')?.load).toBe(414.2);
   });
@@ -133,9 +133,9 @@ describe('the rigging summary with an additional weight', () => {
     const weights = riggingWeights(model.sources, model.live, extraKgFor(doc, model));
     const lines = weightTableRows(weights, true, NOT_STATED);
     expect(weightTableColumns(true)).toEqual(['Array', 'Soundvision Array Weight (kg)', 'Additional weight (kg)', 'Total (kg)']);
-    expect(lines).toContainEqual(['KARA II L Main', '414.2', '10', '424.2']);
-    expect(lines).toContainEqual(['KARA II L Out', '184.3', '0.35', '184.65']);
-    // An array with nothing typed shows its total and a blank sum: a weight never changes the total the report states.
+    expect(lines).toContainEqual(['KARA II L Main', '414.2', '10*', '424.2*']);
+    expect(lines).toContainEqual(['KARA II L Out', '184.3', '0.35*', '184.65*']);
+    // An array with nothing typed shows its total, none, and the same total again: a weight never changes the total the report states.
     const base = newDoc(parseFixture('c'), 'c.pdf');
     const k1 = base.result.report.sources.findIndex((s) => s.name === 'K1 1 Left');
     const typed = withExtra(base, k1, base.result.report.sources[k1]!.pickups[0]!.which, '25');
@@ -143,7 +143,7 @@ describe('the rigging summary with an additional weight', () => {
     const w = riggingWeights(m.sources, m.live, extraKgFor(typed, m));
     const plain = w.find((x) => x.source === 'K2 Left')!;
     expect(plain.extra).toBeNull();
-    expect(weightTableRows(w, true, NOT_STATED).find((r) => r[0] === 'K2 Left')).toEqual(['K2 Left', String(plain.total), '0', '']);
+    expect(weightTableRows(w, true, NOT_STATED).find((r) => r[0] === 'K2 Left')).toEqual(['K2 Left', String(plain.total), 'none', String(plain.total)]);
   });
 
   it('puts both tables, their headings and the note on the page, and nothing about weights typed when none is', () => {
@@ -160,7 +160,7 @@ describe('the rigging summary with an additional weight', () => {
       qrUrl: 'https://example.com/',
     });
     const typed = drawTexts(layoutRiggingPage(input(riggingRows(model.sources, model.live, extraOf), riggingWeights(model.sources, model.live, extraOf)), estimateWidth).ops);
-    for (const t of ['Rigging Point Static Loads', 'Array weights', 'Report load (kg)', 'Additional (kg)', 'Pickup total (kg)', 'Soundvision Array Weight (kg)', 'Additional weight (kg)', '424.2', '184.65']) expect(typed).toContain(t);
+    for (const t of ['Rigging Point Static Loads', 'Array weights', 'Report load (kg)', 'Additional (kg)', 'Pickup total (kg)', 'Soundvision Array Weight (kg)', 'Additional weight (kg)', '424.2*', '184.65*']) expect(typed).toContain(t);
     const plain = drawTexts(layoutRiggingPage(input(riggingRows(sources()), riggingWeights(sources())), estimateWidth).ops);
     expect(plain).toContain('Array weights');
     expect(plain).toContain('Soundvision Array Weight (kg)');
