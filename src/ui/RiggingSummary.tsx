@@ -1,9 +1,9 @@
 import { EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, extraTableRows, extrasUsed, weightTableColumns, weightTableRows, type FixationRow, type RiggingRow, type RiggingWeight } from '../engine/sheet';
 import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE } from '../engine/extra-points';
-import { BRIDGE_TABLE_TITLE, type BridgeTable } from '../engine/cable-bridges';
+import { BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_NOTE, BRIDGE_WEIGHTS_TITLE, type BridgeTable } from '../engine/cable-bridges';
 import { NOT_STATED, num } from './format';
 
-export function RiggingSummary({ rows, weights = [], fixations = [], points = [], bridges }: { rows: readonly RiggingRow[]; weights?: readonly RiggingWeight[]; fixations?: readonly FixationRow[]; points?: readonly string[][]; bridges?: BridgeTable }) {
+export function RiggingSummary({ rows, weights = [], fixations = [], points = [], bridges, bridgeWeights }: { rows: readonly RiggingRow[]; weights?: readonly RiggingWeight[]; fixations?: readonly FixationRow[]; points?: readonly string[][]; bridges?: BridgeTable; bridgeWeights?: BridgeTable }) {
   const used = extrasUsed(rows);
   return (
     <section className="panel" aria-labelledby="rigging-heading">
@@ -155,6 +155,35 @@ export function RiggingSummary({ rows, weights = [], fixations = [], points = []
               ))}
             </tbody>
           </table>
+        </div>
+      ) : null}
+      {bridgeWeights && bridgeWeights.rows.length > 0 ? (
+        <div className="table-wrap" data-testid="rigging-bridge-weights">
+          <table>
+            <caption>{BRIDGE_WEIGHTS_TITLE}</caption>
+            <thead>
+              <tr>
+                {bridgeWeights.columns.map((h, i) => (
+                  <th key={h} scope="col" className={bridgeWeights.leftColumns.includes(i) ? undefined : 'n'}>
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {bridgeWeights.rows.map((r, i) => (
+                <tr key={i}>
+                  <th scope="row">{r[0]}</th>
+                  {r.slice(1).map((v, k) => (
+                    <td key={k} className="n">
+                      {v}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="muted">{BRIDGE_WEIGHTS_NOTE}</p>
         </div>
       ) : null}
       {fixations.length > 0 ? (

@@ -6,6 +6,7 @@ import { needsAngleColumn } from '../engine/parse';
 import { autoBreaks, cartRows, defaultCartSizes, forcedBreaks, groupsOf, normaliseBreaks, sizeFor, toggleBreak, trackCarts, type CartSize } from '../engine/carts';
 import { matchByName } from '../engine/compare';
 import { GRID_DEFAULT_M } from '../engine/grid';
+import { PREFIXES_DEFAULT } from '../engine/prefixes';
 import { EMPTY_EXTRA, trackExtras, type ExtraText } from '../engine/extra-weight';
 import type { CableBridge } from '../engine/cable-bridges';
 import { trackCablePicks, type CablePick, type CustomPoint } from '../engine/extra-points';
@@ -46,6 +47,11 @@ export interface Job {
   showDate: string;
   /** The address of the hosted copy of the PDF, or blank. Printed under the notes as a link and a QR code. */
   cloudUrl: string;
+  /** What the labels of each kind of point start with: PA1, CP1, CB1, and C1 for a custom point with no name. Never blank. */
+  prefixPa: string;
+  prefixCp: string;
+  prefixCb: string;
+  prefixCustom: string;
   /** The custom logo as a PNG data address, or blank. */
   logo: string;
 }
@@ -138,7 +144,7 @@ export interface PlotShow {
 /** What a new document's rigging plot shows: the array outlines, without the Position dots. */
 const SHOW_NEW: PlotShow = { position: false, outlines: true };
 
-export const EMPTY_JOB: Job = { show: '', venue: '', engineer: '', company: '', zAxisZero: '', defaultOffset: '', origin: '', sideLabels: true, gridM: GRID_DEFAULT_M, notes: '', showDate: '', cloudUrl: '', logo: '' };
+export const EMPTY_JOB: Job = { show: '', venue: '', engineer: '', company: '', zAxisZero: '', defaultOffset: '', origin: '', sideLabels: true, gridM: GRID_DEFAULT_M, notes: '', showDate: '', cloudUrl: '', prefixPa: PREFIXES_DEFAULT.pa, prefixCp: PREFIXES_DEFAULT.cp, prefixCb: PREFIXES_DEFAULT.cb, prefixCustom: PREFIXES_DEFAULT.custom, logo: '' };
 
 export function newDoc(result: ParseResult, sourceName: string): Doc {
   return {
@@ -461,7 +467,7 @@ export function updatedDoc(doc: Doc, fresh: ParseResult, sourceName: string): Do
     depths: carry(doc.depths, (t) => t.trim() !== ''),
     patches: trackPatches(doc.result.report, fresh.report, doc.patches).kept,
     carts: trackCarts(doc.result.report, fresh.report, doc.carts).kept,
-    cablePicks: trackCablePicks(doc.result.report, fresh.report, doc.cablePicks).kept,
+    cablePicks: trackCablePicks(doc.result.report, fresh.report, doc.cablePicks, doc.job.prefixCp).kept,
   };
 }
 

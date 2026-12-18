@@ -1,11 +1,10 @@
 // Cable bridges: a pop-out opened from the plot controls under the plot preview, on the same Dialog as Venue and Cable picks.
 // A change shows on the plot at once. In a read-only file it opens to be looked at and changes nothing.
 
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import {
   BRIDGE_FIELD,
   bridgeLoadText,
-  BRIDGE_NAME_MAX,
   BRIDGE_PICKUPS_MIN,
   BRIDGE_WIDTH_DEFAULT,
   BRIDGE_AZIMUTH_DEFAULT,
@@ -20,30 +19,36 @@ import {
   isValidLength,
   isValidWidth,
   maxPickups,
+  parseLength,
   newCableBridge,
   repeatedLabels,
   shareText,
   withPickupAdded,
   withPickupRemoved,
+  withPickupsFitted,
   type BridgePlot,
   type CableBridge,
 } from '../engine/cable-bridges';
-import { cleanPointText, isValidCoord } from '../engine/extra-points';
-import { isTypingExtra, isValidExtra, TYPED_MARK } from '../engine/extra-weight';
+import { isValidCoord } from '../engine/extra-points';
+import { isTypingExtra, isValidExtra, parseExtra, TYPED_MARK } from '../engine/extra-weight';
 import type { SymbolValues } from '../engine/markers';
 import { Dialog } from './Dialog';
 import { SymbolSelect } from './PointsDialogs';
 
-/** The words under the list: the loads are a guide from simple maths, and the person checks them. */
+/** The words under each bridge's pickups: the loads are a guide, not a rating, and the person checks them. */
 export const BRIDGE_HINT =
-  "Pickup loads are a guide: simple maths shares the bridge and cable weight as a continuous beam over equal spans on rigid supports, then adds any additional weight, including cable drop. This is a design aid. Check every figure before use. A bridge load is never added to an array's load or total.";
+  "Pickup loads are a guide, not a rating or a working load limit. Simple maths shares the bridge and cable run weight as an even weight, as a continuous beam over equal spans on rigid supports, and tilt never changes a share. A * marks a figure worked out from what you typed. This is a design aid. Check every figure before use. A bridge load is never added to an array's load or total.";
+
+/** Said once at the top of the box, and again in the user guide: the order of the letters and the datum of the heights. */
+const BRIDGE_INTRO =
+  'A cable bridge carries cable runs between array pickups. Type where its first end is, its length and azimuth, and the weight of the bridge with its cable run. The pickups are spread evenly along it, no closer than a metre on the plan. Bridges are lettered A, B, C in the order of this list, and a mirror takes the next letter. Heights are the Z heights you typed, with no ground offset taken off. Point 2 is point 1 plus the rise, so Z only sets heights and a tilt.';
 
 interface Props {
   bridges: readonly CableBridge[];
   /** The bridges as the plot shows them, each followed by its mirror when ticked. */
   placed: readonly BridgePlot[];
   symbolValues: Readonly<SymbolValues>;
-  /** The other labels on the plot (the array pickups, cable picks and custom points), to warn when a typed name repeats one. */
+  /** The other labels on the plot (the array pickups, cable picks and custom points), to warn when a prefix gives a label that one of them has. */
   otherLabels?: readonly string[];
   locked: boolean;
   onChange: (bridges: CableBridge[]) => void;
@@ -53,26 +58,53 @@ interface Props {
 /** The line under a bridge's figures: what its length and tilt come to, or why it is not on the plot. */
 function whereText(own: BridgePlot | undefined, twin: BridgePlot | undefined): string {
   if (!own) return '';
-  const size = bridgeSizeText(own);
+  const size = bridgeSizeText(own, '', true);
   const spacing = own.spacing === null ? '' : `, spacing ${own.spacing.toFixed(2)} m`;
-  const first = size ? `Length ${size}${spacing}` : '';
+  const first = size ? `Length: ${size}${spacing}` : '';
+  const heights = size && own.heightTyped ? `Point 1 height ${own.heights[0].toFixed(2)} m, point 2 height ${own.heights[1].toFixed(2)} m` : size ? 'Heights not typed' : '';
   const why = bridgeNotPlacedText(own.notPlaced);
-  return [[first, why].filter(Boolean).join('. '), twin ? `${twin.label} is its mirror` : ''].filter(Boolean).join('. ');
+  return [first, heights, why, twin ? `${twin.label} is its mirror` : ''].filter(Boolean).join('. ');
 }
 
 export function CableBridgesDialog({ bridges, placed, symbolValues, otherLabels = [], locked, onChange, onClose }: Props) {
   const id = useId();
   const repeated = repeatedLabels(placed, otherLabels);
-  const set = (i: number, patch: Partial<CableBridge>) => onChange(bridges.map((b, k) => (k === i ? { ...b, ...patch } : b)));
+  // What the last shortening of a length took off a bridge, said until the bridge is changed again.
+  const [trimmed, setTrimmed] = useState<Record<number, string>>({});
+  const set = (i: number, patch: Partial<CableBridge>) => {
+    setTrimmed((t) => (i in t ? Object.fromEntries(Object.entries(t).filter(([k]) => Number(k) !== i)) : t));
+    onChange(bridges.map((b, k) => (k === i ? { ...b, ...patch } : b)));
+  };
+  // Pickups too close for a shortened length go when the box is left, never while the length is half typed. A pickup with a weight
+  // typed is never taken without asking: if the answer is no, the bridge stays as typed and says it is not placed.
+  const fit = (i: number) => {
+    const { bridge, removed, extras } = withPickupsFitted(bridges[i] as CableBridge);
+    if (removed === 0) return;
+    if (extras > 0 && !window.confirm(`The shorter length leaves room for fewer pickups. Remove ${removed} pickup${removed === 1 ? '' : 's'} from the end of ${own(i)}? The additional weight typed for ${extras === 1 ? 'one of them' : `${extras} of them`} will go with ${extras === 1 ? 'it' : 'them'}.`)) return;
+    setTrimmed((t) => ({
+      ...t,
+      [i]: `Removed ${removed} pickup${removed === 1 ? '' : 's'} so that none is under 1 m from the next${extras > 0 ? `; the additional weight typed for ${extras === 1 ? 'one of them' : `${extras} of them`} went with ${extras === 1 ? 'it' : 'them'}` : ''}.`,
+    }));
+    onChange(bridges.map((b, k) => (k === i ? bridge : b)));
+  };
+  const own = (i: number) => placed.find((p) => p.source === i && !p.twin)?.label ?? 'the bridge';
+  // Close and Escape leave the box without a blur, so the bridges with nothing typed to lose are fitted here. One with a weight
+  // typed on a pickup that would go is left as it is, and says in the box, on the plot and in the summary that it is not placed.
+  const close = () => {
+    if (!locked) {
+      const fitted = bridges.map((b) => {
+        const f = withPickupsFitted(b);
+        return f.extras === 0 ? f.bridge : b;
+      });
+      if (fitted.some((b, k) => b !== bridges[k])) onChange(fitted);
+    }
+    onClose();
+  };
   const setPickup = (i: number, k: number, patch: Partial<CableBridge['pickups'][number]>) =>
     set(i, { pickups: (bridges[i] as CableBridge).pickups.map((p, n) => (n === k ? { ...p, ...patch } : p)) });
   return (
-    <Dialog title="Cable bridges" onClose={onClose} className="points-dialog">
-      <p className="muted">
-        A cable bridge carries cable runs between array pickups. Type where its first end is, its length and azimuth, and the weight of
-        the bridge and its cable. The pickups are spread evenly along it, no closer than a metre on the plan. Z only sets heights and a
-        tilt.
-      </p>
+    <Dialog title="Cable bridges" onClose={close} className="points-dialog">
+      <p className="muted">{BRIDGE_INTRO}</p>
       {bridges.length === 0 ? <p className="muted">No cable bridges yet.</p> : null}
       <div className="points-list">
         {bridges.map((b, i) => {
@@ -98,37 +130,46 @@ export function CableBridgesDialog({ bridges, placed, symbolValues, otherLabels 
               />
             </label>
           );
-          const figure = (key: 'length' | 'azimuth' | 'width', name: string, typing: (t: string) => boolean, valid: (t: string) => boolean, placeholder: string) => (
+          const figure = (key: 'length' | 'azimuth' | 'width', name: string, typing: (t: string) => boolean, valid: (t: string) => boolean, blank: string) => (
             <label className="field" htmlFor={`${id}-${key}${i}`}>
-              <span>{name}</span>
+              <span>
+                {name} <span className="muted">{blank}</span>
+              </span>
               <input
                 id={`${id}-${key}${i}`}
                 type="text"
                 inputMode="decimal"
                 value={b[key]}
-                placeholder={placeholder}
                 disabled={locked}
                 aria-invalid={!valid(b[key])}
                 onChange={(e) => {
                   if (typing(e.target.value)) set(i, { [key]: e.target.value });
                 }}
+                onBlur={key === 'length' ? () => fit(i) : undefined}
               />
             </label>
           );
           return (
-            <fieldset key={i} className="points-item" data-testid="cable-bridge">
+            <fieldset key={i} className="points-item" data-testid="cable-bridge" aria-describedby={`${id}-where${i}`}>
               <legend>{label}</legend>
-              <p className="muted" data-testid="cable-bridge-where">
+              <p className="muted" id={`${id}-where${i}`} role="status" data-testid="cable-bridge-where">
                 {whereText(own, twin)}
               </p>
+              {trimmed[i] ? (
+                <p className="field-error" role="status" data-testid="bridge-trim-note">
+                  {trimmed[i]}
+                </p>
+              ) : null}
               <div className="points-grid">
                 {coord('x', BRIDGE_FIELD.x)}
                 {coord('y', BRIDGE_FIELD.y)}
-                {coord('z1', BRIDGE_FIELD.z1)}
-                {figure('length', BRIDGE_FIELD.length, isTypingLength, isValidLength, '3')}
-                {figure('azimuth', BRIDGE_FIELD.azimuth, isTypingAzimuth, isValidAzimuth, BRIDGE_AZIMUTH_DEFAULT)}
-                {figure('width', BRIDGE_FIELD.width, isTypingWidth, isValidWidth, BRIDGE_WIDTH_DEFAULT)}
-                {coord('z2', BRIDGE_FIELD.z2)}
+                <div className="points-pair">
+                  {coord('z1', BRIDGE_FIELD.z1)}
+                  {coord('z2', BRIDGE_FIELD.z2)}
+                </div>
+                {figure('length', BRIDGE_FIELD.length, isTypingLength, isValidLength, '')}
+                {figure('azimuth', BRIDGE_FIELD.azimuth, isTypingAzimuth, isValidAzimuth, `(blank means ${BRIDGE_AZIMUTH_DEFAULT})`)}
+                {figure('width', BRIDGE_FIELD.width, isTypingWidth, isValidWidth, `(blank means ${BRIDGE_WIDTH_DEFAULT})`)}
                 <label className="field" htmlFor={`${id}-w${i}`}>
                   <span>{BRIDGE_FIELD.weight}</span>
                   <input
@@ -152,10 +193,10 @@ export function CableBridgesDialog({ bridges, placed, symbolValues, otherLabels 
                 <table className="points-table" data-testid="cable-bridge-pickups">
                   <thead>
                     <tr>
-                      <th scope="col">{BRIDGE_FIELD.name}</th>
-                      <th scope="col">{BRIDGE_FIELD.extra}</th>
+                      <th scope="col">Label</th>
+                      <th scope="col">Additional (kg)</th>
                       <th scope="col">Share</th>
-                      <th scope="col">Load (kg)</th>
+                      <th scope="col">Guide load (kg*)</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -163,17 +204,7 @@ export function CableBridgesDialog({ bridges, placed, symbolValues, otherLabels 
                       const shown = own?.pickups[k];
                       return (
                         <tr key={k}>
-                          <td>
-                            <input
-                              type="text"
-                              aria-label={`Name, pickup ${k + 1}`}
-                              value={p.name}
-                              placeholder={shown ? `TP${shown.slot}` : 'TP#'}
-                              disabled={locked}
-                              maxLength={BRIDGE_NAME_MAX}
-                              onChange={(e) => setPickup(i, k, { name: cleanPointText(e.target.value, BRIDGE_NAME_MAX) })}
-                            />
-                          </td>
+                          <td data-testid="bridge-label">{shown?.label ?? ''}</td>
                           <td>
                             <input
                               type="text"
@@ -195,9 +226,20 @@ export function CableBridgesDialog({ bridges, placed, symbolValues, otherLabels 
                   </tbody>
                 </table>
               </div>
+              <p className="muted" data-testid="cable-bridge-extra-help">
+                The bridge and cable run weight is the bridge with the cable run along it. Additional weight is only what hangs at that pickup, such as cable drops and hung items, so no cable is counted twice.
+              </p>
+              {own?.weight == null ? (
+                <p className="muted" data-testid="cable-bridge-check">
+                  Type a bridge weight to see loads. The weights of every bridge are added up in the Bridge weights table of the rigging summary.
+                </p>
+              ) : null}
+              <p className="muted" data-testid="cable-bridge-hint">
+                {BRIDGE_HINT}
+              </p>
               {clashes.length > 0 ? (
                 <p className="field-error" role="status" data-testid="bridge-label-warning">
-                  {clashes.length === 1 ? `The label ${clashes[0]} is used for more than one point on the plot.` : `The labels ${clashes.join(', ')} are each used for more than one point on the plot.`} Change a name so they can be told apart.
+                  {clashes.length === 1 ? `The label ${clashes[0]} is used for more than one point on the plot.` : `The labels ${clashes.join(', ')} are each used for more than one point on the plot.`} Change the prefixes in Settings so they can be told apart.
                 </p>
               ) : null}
               <div className="points-row-actions">
@@ -205,15 +247,41 @@ export function CableBridgesDialog({ bridges, placed, symbolValues, otherLabels 
                   <button type="button" className="button" data-testid="add-bridge-pickup" disabled={locked || n >= maxPickups(b.length)} onClick={() => set(i, withPickupAdded(b))}>
                     Add pickup
                   </button>
-                  <button type="button" className="button" data-testid="remove-bridge-pickup" disabled={locked || n <= BRIDGE_PICKUPS_MIN} onClick={() => set(i, withPickupRemoved(b))}>
-                    Remove pickup
+                  <span className="muted" data-testid="bridge-most">
+                    {parseLength(b.length) === null ? 'Type a length to add pickups.' : `Most for this length: ${Math.max(BRIDGE_PICKUPS_MIN, maxPickups(b.length))}`}
+                  </span>
+                  <button
+                    type="button"
+                    className="button"
+                    data-testid="remove-bridge-pickup"
+                    disabled={locked || n <= BRIDGE_PICKUPS_MIN}
+                    onClick={() => {
+                      // The pickup that goes is the last one that is not an end one, and its additional weight goes with it.
+                      const gone = own?.pickups[n - 2]?.label ?? 'the pickup';
+                      const typed = parseExtra(b.pickups[n - 2]?.extra ?? '') !== null;
+                      if (typed && !window.confirm(`Remove ${gone}? The additional weight typed for it will go with it.`)) return;
+                      set(i, withPickupRemoved(b));
+                    }}
+                  >
+                    {n > BRIDGE_PICKUPS_MIN ? `Remove pickup ${own?.pickups[n - 2]?.label ?? ''}`.trim() : 'Remove pickup'}
                   </button>
                 </span>
                 <label className="check-field">
                   <input type="checkbox" data-testid="bridge-mirror" checked={b.mirror} disabled={locked} onChange={(e) => set(i, { mirror: e.target.checked })} />
                   <span>Mirror, also place it at minus X</span>
                 </label>
-                <button type="button" className="button" data-testid="remove-cable-bridge" disabled={locked} onClick={() => onChange(bridges.filter((_, k) => k !== i))}>
+                <button
+                  type="button"
+                  className="button"
+                  data-testid="remove-cable-bridge"
+                  disabled={locked}
+                  onClick={() => {
+                    const typedWeights = b.weight.trim() !== '' || b.pickups.some((p) => parseExtra(p.extra) !== null);
+                    if (!window.confirm(`Remove ${label}${twin ? ` and its mirror ${twin.label}` : ''}${typedWeights ? ', with the weights typed for it' : ''}? This cannot be undone here.`)) return;
+                    setTrimmed({});
+                    onChange(bridges.filter((_, k) => k !== i));
+                  }}
+                >
                   Remove {label}
                 </button>
               </div>
@@ -221,14 +289,11 @@ export function CableBridgesDialog({ bridges, placed, symbolValues, otherLabels 
           );
         })}
       </div>
-      <p className="muted" data-testid="cable-bridge-hint">
-        {BRIDGE_HINT}
-      </p>
       <div className="dialog-actions">
         <button type="button" className="button" data-testid="add-cable-bridge" disabled={locked || bridges.length >= CABLE_BRIDGES_MAX} onClick={() => onChange([...bridges, newCableBridge()])}>
           Add cable bridge
         </button>
-        <button type="button" className="button primary" onClick={onClose}>
+        <button type="button" className="button primary" onClick={close}>
           Close
         </button>
       </div>

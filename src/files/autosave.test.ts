@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseFixture } from '../testing/fixtures';
-import { readAutosave, writeAutosave, type AutosaveRecord, type AutosaveStore } from './autosave';
+import { readAutosave as read, writeAutosave, type AutosaveRecord, type AutosaveStore, type Restorable } from './autosave';
 import { newDoc } from './doc';
 
 function memoryStore(): AutosaveStore & { record: AutosaveRecord | undefined } {
@@ -16,6 +16,13 @@ function memoryStore(): AutosaveStore & { record: AutosaveRecord | undefined } {
   };
   return store;
 }
+
+/** The kept copy as something to offer back, or null for none. A copy that could not be read fails the test. */
+const readAutosave = async (store: AutosaveStore): Promise<Restorable | null> => {
+  const r = await read(store);
+  if (r && 'unreadable' in r) throw new Error(`unreadable: ${r.unreadable}`);
+  return r;
+};
 
 describe('autosave', () => {
   it('gives nothing back when nothing was kept', async () => {
@@ -47,11 +54,30 @@ describe('autosave', () => {
     expect((await readAutosave(store))?.doc.job.company).toBe('Acme');
   });
 
-  it('checks a kept copy like any opened file, and throws away one that fails', async () => {
+  it('checks a kept copy like any opened file, and says so, keeping it, when one fails', async () => {
     const store = memoryStore();
-    store.record = { text: '{"format":"arraysheet/3","status":"nope"}', fileName: null };
-    expect(await readAutosave(store)).toBeNull();
-    expect(store.record).toBeUndefined();
+    const bad = { text: '{"format":"arraysheet/3","status":"nope"}', fileName: null };
+    store.record = bad;
+    const back = await read(store);
+    expect(back).toEqual({ unreadable: expect.stringContaining('could not be opened') });
+    expect(store.record).toBe(bad);
+  });
+
+  it('does not write a copy that would not open again, and says why, leaving the earlier copy alone', async () => {
+    const store = memoryStore();
+    const doc = newDoc(parseFixture('a'), 'a.pdf');
+    expect(await writeAutosave(store, doc, '0.1.0')).toBeNull();
+    const kept = store.record;
+    doc.job = { ...doc.job, prefixPa: '' };
+    const why = await writeAutosave(store, doc, '0.1.0');
+    expect(why).toContain('would not open again');
+    expect(why).toContain('Array pickups prefix');
+    expect(store.record).toBe(kept);
+  });
+
+  it('says when the browser would not keep the copy', async () => {
+    const store = { ...memoryStore(), set: async () => false };
+    expect(await writeAutosave(store, newDoc(parseFixture('a'), 'a.pdf'), '0.1.0')).toContain('could not keep a safety copy');
   });
 
   it('says what it had to leave out of a kept copy', async () => {

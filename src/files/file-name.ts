@@ -6,7 +6,8 @@ const FILE_SUFFIX = '.arraysheet.json';
 
 /** Removes characters that Windows, macOS or Linux would not accept in a file name. */
 export function safeName(text: string, max = 80): string {
-  const cleaned = Array.from(text)
+  // Cut first, with room for what is stripped: the patterns below slow down badly on a very long run of dots or spaces.
+  const cleaned = Array.from(text.slice(0, max * 4))
     .map((ch) => (ch.charCodeAt(0) < 32 || '<>:"/\\|?*'.includes(ch) ? ' ' : ch))
     .join('')
     .replace(/\s+/g, ' ')

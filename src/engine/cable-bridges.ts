@@ -8,10 +8,12 @@
 // array's load or total, and the person checks it. Z is geometry only: a height at the first end and a rise to the second
 // end, so a tilt can be shown. It never changes a load.
 
-import { canonicalCoord, isTypingCoord, parseCoord, POINT_NAME_MAX } from './extra-points';
+import type { Change } from './compare';
+import { canonicalCoord, isTypingCoord, parseCoord } from './extra-points';
 import { kgText, parseExtra, sumKg, TYPED_MARK } from './extra-weight';
 import type { Shape } from './markers';
 import type { Pt2 } from './plot';
+import { PREFIXES_DEFAULT } from './prefixes';
 
 /** The most bridges a file may hold, and the most pickups on one. */
 export const CABLE_BRIDGES_MAX = 20;
@@ -19,8 +21,6 @@ export const BRIDGE_PICKUPS_MAX = 50;
 export const BRIDGE_PICKUPS_MIN = 2;
 /** Pickups are never closer than this along the plan, in metres. */
 export const BRIDGE_SPACING_MIN_M = 1;
-/** What a pickup name may be as long as: the same as a custom point's. */
-export const BRIDGE_NAME_MAX = POINT_NAME_MAX;
 
 /** What a new bridge starts with, and what a blank azimuth or width means: a bridge 3 m long, running towards +X, 0.3 m wide. */
 export const BRIDGE_LENGTH_DEFAULT = '3';
@@ -43,20 +43,17 @@ export const BRIDGE_FIELD = {
   length: 'Length (m)',
   azimuth: 'Azimuth (degrees)',
   width: 'Width (m)',
-  z2: 'Point 2 Z offset (m)',
-  weight: 'Bridge and cable weight (kg)',
+  z2: 'Point 2 rise above point 1 (m)',
+  weight: 'Bridge and cable run weight (kg)',
   shape: 'Symbol',
   mirror: 'Mirror',
   pickups: 'Pickups',
-  name: 'Pickup name',
-  extra: 'Additional weight, including cable drop (kg)',
+  extra: 'Additional weight (kg)',
 } as const;
 
 const CABLE_BRIDGE_SHAPE: Shape = 'half';
 
 export interface BridgePickup {
-  /** The label on the plot. Blank ones are numbered TP1, TP2 ... across the whole show. */
-  name: string;
   /** Additional weight in kilograms as typed, including cable drop. Blank for none. */
   extra: string;
 }
@@ -83,7 +80,7 @@ export interface CableBridge {
   pickups: BridgePickup[];
 }
 
-export const newBridgePickup = (): BridgePickup => ({ name: '', extra: '' });
+export const newBridgePickup = (): BridgePickup => ({ extra: '' });
 export const newCableBridge = (): CableBridge => ({
   x: '',
   y: '',
@@ -186,6 +183,24 @@ export function withPickupAdded(b: CableBridge): CableBridge {
   return { ...b, pickups: [...b.pickups.slice(0, -1), newBridgePickup(), ...b.pickups.slice(-1)] };
 }
 
+/**
+ * The bridge with its last interior pickups taken off until the plan spacing is a metre or more, the ends and the other interior
+ * pickups kept in order. Unchanged when the length is blank or not a number, so a half-typed length takes nothing away. `removed` is how
+ * many went and `extras` how many of them had an additional weight typed.
+ */
+export function withPickupsFitted(b: CableBridge): { bridge: CableBridge; removed: number; extras: number } {
+  if (parseLength(b.length) === null) return { bridge: b, removed: 0, extras: 0 };
+  const keep = Math.max(BRIDGE_PICKUPS_MIN, maxPickups(b.length));
+  const n = b.pickups.length;
+  if (n <= keep) return { bridge: b, removed: 0, extras: 0 };
+  const gone = b.pickups.slice(keep - 1, n - 1);
+  return {
+    bridge: { ...b, pickups: [...b.pickups.slice(0, keep - 1), ...b.pickups.slice(-1)] },
+    removed: gone.length,
+    extras: gone.filter((p) => parseExtra(p.extra) !== null).length,
+  };
+}
+
 /** The bridge without its last interior pickup. Unchanged at two. */
 export function withPickupRemoved(b: CableBridge): CableBridge {
   if (b.pickups.length <= BRIDGE_PICKUPS_MIN) return b;
@@ -205,9 +220,9 @@ export type BridgeNotPlaced =
   | 'too close';
 
 export interface BridgePickupPlot {
-  /** TP1, TP2 ... by place in the show, or the typed name. */
+  /** The cable bridge prefix and the pickup's number in the series, CB1, CB2 ... */
   label: string;
-  /** The place in the series of TP numbers, which a typed name does not give up. */
+  /** The place in the series of numbers across the whole show. */
   slot: number;
   /** Null when the bridge is not placed. */
   at: Pt2 | null;
@@ -228,6 +243,10 @@ export interface BridgePlot {
   twin: boolean;
   /** A, B, C ... by order, the twin taking the next one. */
   letter: string;
+  /** The label of the bridge this one is the mirror of, null for a bridge that was typed. */
+  mirrorOf: string | null;
+  /** True when a Z height or a rise was typed, so the heights are the person's and not the starting 0. */
+  heightTyped: boolean;
   /** Bridge A. */
   label: string;
   shape: Shape;
@@ -267,14 +286,15 @@ export function bridgeLetter(index: number): string {
 }
 
 /**
- * The bridges in the order they were added, each followed by its twin when ticked. The pickups are numbered TP1, TP2 ... in one
- * series across the show, bridge by bridge. A typed name takes the place of its number without renumbering any other pickup.
+ * The bridges in the order they were added, each followed by its twin when ticked. The pickups are labelled with the cable bridge
+ * prefix of Settings and a number, CB1, CB2 ... , the numbers in one series across the show, bridge by bridge. The twin has the same prefix.
  * A bridge that cannot be placed keeps its numbers and its loads, and has no position.
  */
-export function cableBridges(list: readonly CableBridge[]): BridgePlot[] {
+export function cableBridges(list: readonly CableBridge[], prefix: string = PREFIXES_DEFAULT.cb): BridgePlot[] {
   const out: BridgePlot[] = [];
   let slot = 0;
   let letterNo = 0;
+  let ownLabel = '';
   list.forEach((b, source) => {
     const build = (twin: boolean): BridgePlot => {
       const letter = bridgeLetter(letterNo++);
@@ -321,7 +341,7 @@ export function cableBridges(list: readonly CableBridge[]): BridgePlot[] {
         const extra = parseExtra(p.extra);
         const share = shares[k] as number;
         return {
-          label: twin ? `TP${slot}` : p.name.trim() || `TP${slot}`,
+          label: `${prefix}${slot}`,
           slot,
           at: at(t),
           z: from ? centi(z1 + t * rise) : null,
@@ -334,6 +354,8 @@ export function cableBridges(list: readonly CableBridge[]): BridgePlot[] {
         source,
         twin,
         letter,
+        mirrorOf: twin ? ownLabel : null,
+        heightTyped: b.z1.trim() !== '' || b.z2.trim() !== '',
         label: `Bridge ${letter}`,
         shape: b.shape,
         weight,
@@ -350,10 +372,28 @@ export function cableBridges(list: readonly CableBridge[]): BridgePlot[] {
         ...(reason ? { notPlaced: reason } : {}),
       };
     };
-    out.push(build(false));
+    const own = build(false);
+    ownLabel = own.label;
+    out.push(own);
     if (b.mirror) out.push(build(true));
   });
   return out;
+}
+
+/** The entry for the Update from PDF list when there are cable bridges: they do not follow the report, so the person is told to check them. */
+export function cableBridgeChanges(bridges: readonly CableBridge[]): Change[] {
+  if (bridges.length === 0) return [];
+  // A mirror twin counts as a bridge, as it does on the button and in the tables.
+  const n = bridges.reduce((sum, b) => sum + (b.mirror ? 2 : 1), 0);
+  return [{ kind: 'changed', array: null, what: 'Cable bridges', saved: `${n}`, now: `${n} cable bridge${n === 1 ? '' : 's'} kept as typed, check ${n === 1 ? 'it' : 'them'} against the new report` }];
+}
+
+/**
+ * The Update from PDF list with the cable bridges note added, but only when the new report differs: bridges kept as typed are not,
+ * by themselves, a difference, so an unchanged report still matches the file and opens nothing.
+ */
+export function withBridgeChanges(changes: readonly Change[], bridges: readonly CableBridge[]): Change[] {
+  return changes.length === 0 ? [] : [...changes, ...cableBridgeChanges(bridges)];
 }
 
 /** The bridges that have a position, which the plot draws. */
@@ -385,16 +425,20 @@ export function bridgeNotPlacedText(reason: BridgeNotPlaced | undefined): string
   }
 }
 
+/** The reason as the rigging summary prints it, under a marker that cannot be missed. */
+export const bridgeOffPlotText = (reason: BridgeNotPlaced | undefined): string => `NOT ON PLOT: ${bridgeNotPlacedText(reason).replace(/^Not placed: /, '')}`;
+
 /**
- * The labels that stand for more than one point on the plot: a typed name that is the same as another pickup label of a bridge, or as
- * any label in `others` (the array pickups and the other extra points). Two points with one label cannot be told apart on the page.
+ * The labels that stand for more than one point on the plot: a bridge label that is the same, ignoring case, as another (a prefix
+ * ending in a digit can) or as any label in `others` (the array pickups, the cable picks and the custom points). Two points with one
+ * label cannot be told apart on the page.
  */
 export function repeatedLabels(bridges: readonly BridgePlot[], others: readonly string[] = []): Set<string> {
-  const seen = new Set<string>(others);
+  const seen = new Set<string>(others.map((l) => l.toLowerCase()));
   const repeated = new Set<string>();
   for (const label of bridges.flatMap((b) => b.pickups.map((p) => p.label))) {
-    if (seen.has(label)) repeated.add(label);
-    seen.add(label);
+    if (seen.has(label.toLowerCase())) repeated.add(label);
+    seen.add(label.toLowerCase());
   }
   return repeated;
 }
@@ -403,17 +447,26 @@ export function repeatedLabels(bridges: readonly BridgePlot[], others: readonly 
 export const bridgeLoadText = (load: number): string => String(Math.round(load));
 
 /**
- * The bridge's length and tilt as one line of words, e.g. "6.02 m, tilt 5.7 degrees". Blank when it has no length. On a page each
- * figure ends in a star, as it is worked out from what was typed.
+ * The bridge's length and tilt as one line of words, blank when it has no length. The short form is for a table cell, for example
+ * "plan 6.00 m, along 6.02 m, tilt 5.7°", and the full form for the box: "plan 6.00 m, along bridge 6.02 m, tilt 5.7 degrees from
+ * horizontal, up towards point 2". On a page each figure ends in a star, as it is worked out from what was typed.
  */
-export function bridgeSizeText(b: Pick<BridgePlot, 'length' | 'length3d' | 'rise' | 'tilt'>, star = ''): string {
+export function bridgeSizeText(b: Pick<BridgePlot, 'length' | 'length3d' | 'rise' | 'tilt'>, star = '', full = false): string {
   if (b.length === null) return '';
-  const len = (b.length3d ?? Math.round(Math.hypot(b.length, b.rise) * 100) / 100).toFixed(2);
-  return b.rise === 0 ? `${len}${star} m` : `${len}${star} m, tilt ${b.tilt.toFixed(1)}${star} degrees`;
+  const plan = `plan ${b.length.toFixed(2)}${star} m`;
+  if (b.rise === 0) return plan;
+  const along = (b.length3d ?? Math.round(Math.hypot(b.length, b.rise) * 100) / 100).toFixed(2);
+  const tilt = Math.abs(b.tilt).toFixed(1);
+  if (!full) return `${plan}, along ${along}${star} m, tilt ${tilt}${star}°`;
+  return `${plan}, along bridge ${along}${star} m, tilt ${tilt}${star} degrees from horizontal, ${b.rise > 0 ? 'up' : 'down'} towards point 2`;
 }
 
 /** The share as a percentage to one decimal, with a star: it is worked out from the typed weight. */
 export const shareText = (share: number): string => `${(share * 100).toFixed(1)}%${TYPED_MARK}`;
+
+/** What a cell says when the bridge weight, or its height, is not typed, so the cell is never just a dash. */
+export const NO_WEIGHT_TEXT = 'not typed';
+export const NOT_TYPED_TEXT = 'not typed';
 
 /** The heading of the rigging summary's table of cable bridges. */
 export const BRIDGE_TABLE_TITLE = 'Cable bridges and pickups';
@@ -434,21 +487,45 @@ export interface BridgeTable {
  */
 export function bridgeTable(bridges: readonly BridgePlot[], dash: string): BridgeTable {
   const extras = bridges.some((b) => b.pickups.some((p) => p.extra !== null));
-  const columns = ['Point', 'Bridge', 'Share', ...(extras ? ['Additional (kg)'] : []), 'Load (kg)', 'X (m)', 'Y (m)', 'Z (m)'];
-  const widthsMm = extras ? [14, 68, 16, 26, 17, 17, 17, 17] : [16, 72, 20, 24, 20, 20, 20];
+  const columns = ['Point', 'Bridge', 'Share', ...(extras ? ['Additional (kg)'] : []), 'Guide load (kg*)', 'X (m)', 'Y (m)', 'Z (m)'];
+  const widthsMm = extras ? [13, 72.5, 12, 25.5, 27, 13, 13, 16] : [13, 93, 12, 27, 15, 15, 17];
   const rows = bridges.flatMap((b) => {
-    const what = b.notPlaced ? bridgeNotPlacedText(b.notPlaced).replace(/^Not/, 'not') : bridgeSizeText(b, TYPED_MARK);
+    // A mirror says what it is the mirror of and leaves the size to the bridge it copies. One that is not on the plot says so in capitals.
+    const what = b.notPlaced ? bridgeOffPlotText(b.notPlaced) : b.mirrorOf ? `mirror of ${b.mirrorOf}` : bridgeSizeText(b, TYPED_MARK);
     const cell = [b.label, what].filter(Boolean).join(', ');
     return b.pickups.map((p) => [
       p.label,
       cell,
       shareText(p.share),
       ...(extras ? [p.extra === null ? dash : `${kgText(p.extra)}${TYPED_MARK}`] : []),
-      p.load === null ? dash : `${bridgeLoadText(p.load)}${TYPED_MARK}`,
+      p.load === null ? NO_WEIGHT_TEXT : `${bridgeLoadText(p.load)}${TYPED_MARK}`,
       p.at ? `${p.at.x.toFixed(2)}${TYPED_MARK}` : dash,
       p.at ? `${p.at.y.toFixed(2)}${TYPED_MARK}` : dash,
-      p.z === null ? dash : `${p.z.toFixed(2)}${TYPED_MARK}`,
+      p.z === null ? dash : b.heightTyped ? `${p.z.toFixed(2)}${TYPED_MARK}` : NOT_TYPED_TEXT,
     ]);
   });
   return { columns, widthsMm, leftColumns: [1], rows };
+}
+
+/** The heading of the table of what each bridge weighs, which sits under the Array weights table. */
+export const BRIDGE_WEIGHTS_TITLE = 'Bridge weights';
+
+/** Said under the Bridge weights table: a bridge weight is its own, and no array carries it. */
+export const BRIDGE_WEIGHTS_NOTE = 'A bridge weight is never added to an array weight or total.';
+
+/**
+ * The weights of each cable bridge, a mirror twin as its own bridge: the bridge and cable run weight typed, the sum of the additional
+ * weights of its pickups, and the two added. Every figure is typed or worked out from what was typed, so it ends in a star. A bridge
+ * with no weight typed says so, and its additional weights are still added. Never added to an array's weight or total.
+ */
+export function bridgeWeightTable(bridges: readonly BridgePlot[], dash: string): BridgeTable {
+  const rows = bridges.map((b) => {
+    const typed = b.pickups.map((p) => p.extra).filter((e): e is number => e !== null);
+    const extra = typed.length === 0 ? null : sumKg(...typed);
+    const total = b.weight === null && extra === null ? null : sumKg(b.weight ?? 0, extra ?? 0);
+    const name = [b.label, b.mirrorOf ? `mirror of ${b.mirrorOf}` : '', b.notPlaced ? 'NOT ON PLOT' : ''].filter(Boolean).join(', ');
+    const star = (n: number | null, none: string): string => (n === null ? none : `${kgText(n)}${TYPED_MARK}`);
+    return [name, String(b.pickups.length), star(b.weight, NO_WEIGHT_TEXT), star(extra, dash), star(total, NO_WEIGHT_TEXT)];
+  });
+  return { columns: ['Bridge', 'Pickups', 'Bridge and cable run (kg)', 'Additional (kg)', 'Total (kg)'], widthsMm: [62, 18, 44, 34, 34], leftColumns: [0], rows };
 }

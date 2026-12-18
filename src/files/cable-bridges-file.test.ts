@@ -29,7 +29,7 @@ function typed(): Doc {
     weight: '450.50',
     shape: 'two',
     mirror: true,
-    pickups: [{ name: 'Stage L', extra: '25' }, newBridgePickup(), { name: '', extra: '12.5' }],
+    pickups: [{ extra: '25' }, newBridgePickup(), { extra: '12.5' }],
   };
   return withCableBridges(e(), [bridge, newCableBridge()]);
 }
@@ -61,21 +61,34 @@ describe('cable bridges in a saved file', () => {
     expect(migrate(f)['cable_bridges']).toEqual([]);
   });
 
+  it('open from a version 25 file without the names typed for the pickups, with the usual prefixes', () => {
+    const f = JSON.parse(serialiseDoc(typed(), '0.1.0', NOW)) as Record<string, unknown>;
+    f['format'] = 'arraysheet/25';
+    const savedJob = f['job'] as Record<string, unknown>;
+    for (const key of ['prefix_pa', 'prefix_cp', 'prefix_cb', 'prefix_custom']) savedJob[key] = undefined;
+    const old = (f['cable_bridges'] as { pickups: Record<string, string>[] }[])[0]!;
+    old.pickups = [{ name: 'Stage L', extra: '25' }, { name: '', extra: '' }, { name: '', extra: '12.5' }];
+    const opened = openFileText(JSON.stringify(f), 'old.arraysheet.json').doc;
+    expect(opened.cableBridges[0]?.pickups).toEqual([{ extra: '25' }, { extra: '' }, { extra: '12.5' }]);
+    expect([opened.job.prefixPa, opened.job.prefixCp, opened.job.prefixCb, opened.job.prefixCustom]).toEqual(['PA', 'CP', 'CB', 'C']);
+    expect(cableBridges(opened.cableBridges, opened.job.prefixCb)[0]?.pickups.map((p) => p.label)).toEqual(['CB1', 'CB2', 'CB3']);
+  });
+
   it('are saved with plain numbers and open again as they were', () => {
     const doc = typed();
     const saved = JSON.parse(serialiseDoc(doc, '0.1.0', NOW));
-    expect(saved.format).toBe('arraysheet/25');
+    expect(saved.format).toBe('arraysheet/26');
     expect(saved.cable_bridges[0]).toMatchObject({ x: '1.5', y: '-4', z1: '9', length: '3', azimuth: '90', width: '0.3', z2: '0.6', weight: '450.5', shape: 'two', mirror: true });
-    expect(saved.cable_bridges[0].pickups).toEqual([{ name: 'Stage L', extra: '25' }, { name: '', extra: '' }, { name: '', extra: '12.5' }]);
+    expect(saved.cable_bridges[0].pickups).toEqual([{ extra: '25' }, { extra: '' }, { extra: '12.5' }]);
     const back = roundTrip(doc);
     expect(back.cableBridges[0]).toEqual({ ...doc.cableBridges[0], x: '1.5', length: '3', width: '0.3', weight: '450.5' });
     expect(back.cableBridges[1]).toEqual(doc.cableBridges[1]);
     expect(editKey(back)).toBe(back.savedKey);
   });
 
-  it('is refused by an older copy of the app, which knows only version 24', () => {
+  it('is refused by an older copy of the app, which knows only version 25', () => {
     const f = JSON.parse(serialiseDoc(typed(), '0.1.0', NOW)) as Record<string, unknown>;
-    expect(() => migrate(f, 24)).toThrow(/newer version/);
+    expect(() => migrate(f, 25)).toThrow(/newer version/);
   });
 
   it('refuses a bad figure, symbol, name or count', () => {
@@ -90,8 +103,6 @@ describe('cable bridges in a saved file', () => {
       (f) => (bridge(f)['shape'] = 'hexagon'),
       (f) => (bridge(f)['mirror'] = 'yes'),
       (f) => (pickup(f)['extra'] = '1e3'),
-      (f) => (pickup(f)['name'] = 'x'.repeat(17)),
-      (f) => (pickup(f)['name'] = 'line\nbreak'),
       (f) => (bridge(f)['pickups'] = [pickup(f)]),
       (f) => (bridge(f)['pickups'] = Array.from({ length: BRIDGE_PICKUPS_MAX + 1 }, newBridgePickup)),
       (f) => delete f['cable_bridges'],

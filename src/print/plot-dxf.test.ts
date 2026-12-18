@@ -245,6 +245,10 @@ describe('plot DXF', () => {
 
   it('writes plain ASCII with other characters escaped', () => {
     expect(dxfText('Kara ° café')).toBe('Kara \\U+00B0 caf\\U+00E9');
+    // A % starts a code in DXF text, so a real one is doubled up to three; a character with no four digit form is a question mark.
+    expect(dxfText('100% %%d %c')).toBe('100%%% %%%%%%d %%%c');
+    expect(dxfText('Stage \u{1F600} \u{10348}!')).toBe('Stage ? ?!');
+    expect(dxfText('\uffff \u0100')).toBe('\\U+FFFF \\U+0100');
     for (const name of ['a', 'c', 'e'] as const) expect(Array.from(build(name).text).every((ch) => (ch.codePointAt(0) as number) < 128)).toBe(true);
   });
 

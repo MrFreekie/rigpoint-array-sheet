@@ -7,7 +7,7 @@ import { trackPatches, type PatchField, type PatchValue } from '../engine/patch'
 import { symbolValue, trackMarkers, type Marker, type PickupSide } from '../engine/markers';
 import { riggingFixations, riggingRows, riggingWeights } from '../engine/sheet';
 import type { ParseResult, Problem } from '../engine/types';
-import { openFileText, serialiseDoc } from '../files/array-file-io';
+import { openFileText, saveProblem, serialiseDoc } from '../files/array-file-io';
 import { isShowDate } from '../files/show-date';
 import { browserStore, readAutosave, writeAutosave, type Restorable } from '../files/autosave';
 import { deletedList, editKey, isDirty, isLocked, keepsHandle, markSaved, sameDocument, statusLocks } from '../files/doc';
@@ -36,9 +36,9 @@ import { JobForm } from './JobForm';
 import { NotesPanel } from './NotesPanel';
 import { reportFromFile } from './load-report';
 import { ProblemsPanel, ReadOkChip } from './ProblemsPanel';
-import { extraPointsOf, pointLabelOf } from '../print/plot-input';
-import { bridgeTable, cableBridges, type CableBridge } from '../engine/cable-bridges';
-import { cablePickChanges, pointTableRows, type CablePick, type CustomPoint } from '../engine/extra-points';
+import { pointLabelOf, pointRowsOf } from '../print/plot-input';
+import { bridgeTable, bridgeWeightTable, cableBridges, withBridgeChanges, type CableBridge } from '../engine/cable-bridges';
+import { cablePickChanges, type CablePick, type CustomPoint } from '../engine/extra-points';
 import { NOT_STATED } from './format';
 import { RecentFilesDialog } from './RecentFilesDialog';
 import { RiggingPlotPreview } from './RiggingPlotPreview';
@@ -66,7 +66,7 @@ export function App() {
   const [dragging, setDragging] = useState(false);
   const [restore, setRestore] = useState<Restorable | null>(null);
   // The browser would not keep the safety copy, so the person is told to save to a file.
-  const [autosaveFailed, setAutosaveFailed] = useState(false);
+  const [autosaveFailed, setAutosaveFailed] = useState<string | null>(null);
   const [compare, setCompare] = useState<PendingCompare | null>(null);
   const [showMirrors, setShowMirrors] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -86,7 +86,7 @@ export function App() {
   // A file made for sharing that the browser would not send without another tap, and the sheet it was made from.
   const [waiting, setWaiting] = useState<{ file: File; from: Doc | null } | null>(null);
   const docRef = useRef<Doc | null>(null);
-  const openRef = useRef<(file: File, handle: FileSystemFileHandle | null) => void>(() => undefined);
+  const openRef = useRef<(file: File, handle: FileSystemFileHandle | null, arrived?: 'shared' | 'launched') => void>(() => undefined);
   const updateInput = useRef<HTMLInputElement>(null);
 
   const dirty = doc !== null && isDirty(doc);
@@ -121,7 +121,9 @@ export function App() {
   // Offer back a copy kept from an earlier visit that ended with unsaved changes.
   useEffect(() => {
     void readAutosave(browserStore).then((r) => {
-      if (r) setRestore(r);
+      if (!r) return;
+      if ('unreadable' in r) setNotice(`A copy of unsaved changes kept in this browser could not be opened, so it was not offered. ${r.unreadable} It stays there until you make a change or save.`);
+      else setRestore(r);
     });
   }, []);
 
@@ -132,18 +134,18 @@ export function App() {
 
   // A file double-clicked in the installed app (Chrome and Edge), or shared from Android.
   useEffect(() => {
-    onLaunchFile((h) => void h.getFile().then((f) => openRef.current(f, h)));
+    onLaunchFile((h) => void h.getFile().then((f) => openRef.current(f, h, 'launched')));
     void takeSharedFile().then((shared) => {
       if (!shared) return;
       if ('error' in shared) setError(shared.error);
-      else openRef.current(shared.file, null);
+      else openRef.current(shared.file, null, 'shared');
     });
   }, []);
 
   // Keep a copy in this browser while there are unsaved changes (a safety net, not a save).
   useEffect(() => {
     if (!doc || restore || !isDirty(doc)) return;
-    const timer = setTimeout(() => void writeAutosave(browserStore, doc, __APP_VERSION__).then((ok) => setAutosaveFailed(!ok)), 800);
+    const timer = setTimeout(() => void writeAutosave(browserStore, doc, __APP_VERSION__).then(setAutosaveFailed), 800);
     return () => clearTimeout(timer);
   }, [doc, restore]);
 
@@ -298,13 +300,27 @@ export function App() {
     return !dirty || window.confirm(`The report you have open has unsaved changes. ${what}`);
   }
 
-  async function openFile(file: File | undefined, fileHandle: FileSystemFileHandle | null = null) {
+  async function openFile(file: File | undefined, fileHandle: FileSystemFileHandle | null = null, arrived: 'shared' | 'launched' | null = null) {
     if (!file) return;
     if (!isPdf(file) && !isJson(file)) {
       setError('That is not a PDF or a RigPoint Array Sheet file. Choose a Soundvision report, or a file you saved from this app.');
       return;
     }
-    if (!confirmDiscard('Open the other file anyway?')) return;
+    if (arrived) {
+      // A file that arrives by itself, from a share or a double-click, never replaces unsaved work or the kept copy unasked.
+      const found = restore ?? (await readAutosave(browserStore));
+      const kept = found && !('unreadable' in found) ? found : null;
+      if (kept || dirty) {
+        // eslint-disable-next-line no-control-regex
+        const name = file.name.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 80);
+        const lead = arrived === 'shared' ? 'A file was shared' : 'A file was sent to this app';
+        const what = kept && !dirty ? ' The unsaved changes kept in this browser are offered back first if you say no.' : ' Your unsaved changes will be replaced.';
+        if (!window.confirm(`${lead}: ${name}. Open it?${what}`)) {
+          if (kept) setRestore(kept);
+          return;
+        }
+      }
+    } else if (!confirmDiscard('Open the other file anyway?')) return;
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -317,7 +333,11 @@ export function App() {
         setHandle(fileHandle);
         if (fileHandle) void remember(fileHandle);
       } else {
-        setDoc(newDoc(await reportFromFile(file), file.name));
+        const next = newDoc(await reportFromFile(file), file.name);
+        // A report the file could not hold, a long list of problems for one, is refused here, not when the person comes to save.
+        const problem = saveProblem(next, __APP_VERSION__);
+        if (problem) throw new Error(`This report was read, but it is too large or odd to be saved as a RigPoint Array Sheet file, so it was not opened. ${problem}`);
+        setDoc(next);
         setHandle(null);
       }
       setCompare(null);
@@ -337,7 +357,7 @@ export function App() {
   }
 
   docRef.current = doc;
-  openRef.current = (file, h) => void openFile(file, h);
+  openRef.current = (file, h, arrived) => void openFile(file, h, arrived ?? null);
 
   /** Open: the browser's own picker where it has one (so Save can write back), a file input elsewhere. */
   async function chooseFile() {
@@ -449,7 +469,14 @@ export function App() {
         setError(`The new PDF cannot be relied on, so nothing was changed. ${first?.message ?? ''}`.trim());
         return;
       }
-      const changes = compareReports(doc.result.report, fresh.report, new Set(deletedList(doc)), doc.titles, trackMarkers(doc.result.report, fresh.report, doc.markers).reset.map((r) => ({ array: r.array, side: r.side, value: symbolValue(doc.symbolValues, r.shape), fallback: symbolValue(doc.symbolValues, 'one') })), trackPatches(doc.result.report, fresh.report, doc.patches).reset, trackCarts(doc.result.report, fresh.report, doc.carts).reset, trackExtras(doc.result.report, fresh.report, doc.extras).reset).concat(cablePickChanges(doc.result.report, fresh.report, doc.cablePicks));
+      const problem = saveProblem(updatedDoc(doc, fresh, file.name), __APP_VERSION__);
+      if (problem) {
+        setError(`The new PDF was read, but the sheet could not be saved with it, so nothing was changed. ${problem}`);
+        return;
+      }
+      const reportChanges = compareReports(doc.result.report, fresh.report, new Set(deletedList(doc)), doc.titles, trackMarkers(doc.result.report, fresh.report, doc.markers).reset.map((r) => ({ array: r.array, side: r.side, value: symbolValue(doc.symbolValues, r.shape), fallback: symbolValue(doc.symbolValues, 'one') })), trackPatches(doc.result.report, fresh.report, doc.patches).reset, trackCarts(doc.result.report, fresh.report, doc.carts).reset, trackExtras(doc.result.report, fresh.report, doc.extras).reset).concat(cablePickChanges(doc.result.report, fresh.report, doc.cablePicks, doc.job.prefixCp));
+      // The cable bridges are kept as typed. They are listed with a difference in the report, and are not one themselves.
+      const changes = withBridgeChanges(reportChanges, doc.cableBridges);
       if (changes.length === 0) setNotice(`${file.name} matches this file. There is nothing to update.`);
       else setCompare({ fresh, sourceName: file.name, changes });
     } catch (e) {
@@ -560,7 +587,7 @@ export function App() {
             {!doc ? (
               <span>Nothing is uploaded or sent anywhere</span>
             ) : dirty ? (
-              <span className="unsaved">● Unsaved changes{autosaveFailed ? '. This browser could not keep a safety copy, so save the file to keep your work.' : ''}</span>
+              <span className="unsaved">● Unsaved changes{autosaveFailed ? `. ${autosaveFailed}` : ''}</span>
             ) : locked ? (
               <span>Read-only · {doc.fileName}</span>
             ) : (
@@ -1053,7 +1080,7 @@ function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo,
             </div>
           </section>
           <RiggingPlotPreview doc={doc} model={model} locked={locked} onJob={onJob} onPlotPrinted={onPlotPrinted} onPlotShow={onPlotShow} onUnderlay={onUnderlay} onLayer={onLayer} onCablePicks={onCablePicks} onCustomPoints={onCustomPoints} onCableBridges={onCableBridges} onPrintPlot={onPrintPlot} onDownloadPlotPdf={onDownloadPlotPdf} />
-          <RiggingSummary rows={riggingRows(model.sources, model.live, extraKgFor(doc, model), pointLabelOf(model))} weights={riggingWeights(model.sources, model.live, extraKgFor(doc, model))} fixations={riggingFixations(model.sources, model.live)} points={pointTableRows(extraPointsOf(doc, model), doc.symbolValues, NOT_STATED)} bridges={bridgeTable(cableBridges(doc.cableBridges), NOT_STATED)} />
+          <RiggingSummary rows={riggingRows(model.sources, model.live, extraKgFor(doc, model), pointLabelOf(model, doc.job.prefixPa))} weights={riggingWeights(model.sources, model.live, extraKgFor(doc, model))} fixations={riggingFixations(model.sources, model.live)} points={pointRowsOf(doc, model)} bridges={bridgeTable(cableBridges(doc.cableBridges, doc.job.prefixCb), NOT_STATED)} bridgeWeights={bridgeWeightTable(cableBridges(doc.cableBridges, doc.job.prefixCb), NOT_STATED)} />
           <NotesPanel doc={doc} locked={locked} onJob={onJob} />
         </>
       ) : null}

@@ -2,7 +2,7 @@
 // in a cache, and sends the app to ?shared=1; the app then opens it. A saved file or a Soundvision PDF
 // can be shared.
 
-import { SHARE_CACHE, SHARE_KEY, SHARE_NAME_HEADER, SHARE_PARAM } from './share-constants';
+import { SHARE_CACHE, SHARE_KEY, SHARE_NAME_HEADER, SHARE_PARAM, shareNameFromHeader } from './share-constants';
 
 type SharedFile = { file: File } | { error: string };
 
@@ -19,12 +19,13 @@ export async function takeSharedFile(): Promise<SharedFile | null> {
 
   if (marker === 'too-large') return { error: 'The shared file is too large to be a report or a RigPoint Array Sheet file.' };
   if (marker === 'none') return { error: 'Nothing was shared: no file arrived with the share.' };
+  if (marker === 'failed') return { error: 'The shared file could not be received. Open it from the app instead.' };
   if (!('caches' in window)) return { error: 'This browser cannot receive shared files.' };
   const cache = await caches.open(SHARE_CACHE);
   const response = await cache.match(SHARE_KEY);
   await cache.delete(SHARE_KEY);
   if (!response) return null;
-  const name = decodeURIComponent(response.headers.get(SHARE_NAME_HEADER) ?? 'shared');
+  const name = shareNameFromHeader(response.headers.get(SHARE_NAME_HEADER));
   const type = response.headers.get('Content-Type') ?? '';
   return { file: new File([await response.blob()], name, { type }) };
 }

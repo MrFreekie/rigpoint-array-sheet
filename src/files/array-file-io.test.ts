@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- these tests poke arbitrary JSON into a saved file */
 import { describe, expect, it } from 'vitest';
 import { newDoc, editKey, patchOf, withPatch, type Doc } from './doc';
-import { docToFile, openFileText, serialiseDoc } from './array-file-io';
+import { newCableBridge } from '../engine/cable-bridges';
+import { docToFile, openFileText, saveProblem, serialiseDoc } from './array-file-io';
 import { MAX_FILE_BYTES } from './limits';
 import { FileError } from './migrations';
 import { parseFixture } from '../testing/fixtures';
@@ -10,7 +11,7 @@ const NOW = new Date('2026-10-22T10:30:00.000Z');
 
 function sample(name: 'a' | 'b' | 'd' | 'e' = 'a'): Doc {
   const doc = newDoc(parseFixture(name), `report-${name}.pdf`);
-  doc.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme', zAxisZero: 'Arena floor', defaultOffset: '0.3', origin: 'Iron Line', sideLabels: false, gridM: 10, notes: '', showDate: '', cloudUrl: '', logo: '' };
+  doc.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme', zAxisZero: 'Arena floor', defaultOffset: '0.3', origin: 'Iron Line', sideLabels: false, gridM: 10, notes: '', showDate: '', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', logo: '' };
   doc.offsets = { 0: '1.5', 4: '-0.2' };
   doc.revision = 'B';
   doc.status = 'issued';
@@ -62,7 +63,7 @@ describe('origin', () => {
 describe('show date', () => {
   it('is saved as YYYY-MM-DD and comes back', () => {
     const doc = sample();
-    doc.job = { ...doc.job, showDate: '2026-10-23', cloudUrl: '', logo: '' };
+    doc.job = { ...doc.job, showDate: '2026-10-23', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', logo: '' };
     expect(JSON.parse(serialiseDoc(doc, '0.1.0', NOW)).job.show_date).toBe('2026-10-23');
     expect(roundTrip(doc).doc.job.showDate).toBe('2026-10-23');
     expect(roundTrip(sample()).doc.job.showDate).toBe('');
@@ -331,7 +332,7 @@ describe('saving and opening', () => {
   it('saving twice gives the same text apart from the time', () => {
     const doc = sample();
     expect(serialiseDoc(doc, '0.1.0', NOW)).toBe(serialiseDoc(doc, '0.1.0', NOW));
-    expect(docToFile(doc, '0.1.0', NOW).format).toBe('arraysheet/25');
+    expect(docToFile(doc, '0.1.0', NOW).format).toBe('arraysheet/26');
   });
 
   it('writes one offset per array, blank where none was typed', () => {
@@ -389,7 +390,7 @@ describe('opening a bad file', () => {
   });
 
   it('refuses a file from a newer version', () => {
-    expect(() => open(edited((f) => (f.format = 'arraysheet/26')))).toThrow(/newer version/);
+    expect(() => open(edited((f) => (f.format = 'arraysheet/27')))).toThrow(/newer version/);
   });
 
   it('refuses a file over the size limit', () => {
@@ -754,5 +755,30 @@ describe('the side of a pickup', () => {
 
   it('accepts a code of 12 letters', () => {
     expect(() => open(edited((f) => { sided(f); f.report.sources[0].pickups[0].position = 'ABCDEFGHIJKL'; }))).not.toThrow();
+  });
+});
+
+describe('a sheet that would not open again', () => {
+  const tooMany = (doc: Doc): Doc => ({ ...doc, cableBridges: Array.from({ length: 21 }, () => newCableBridge()) });
+
+  it('is never written, and is said to be too much for a file', () => {
+    expect(saveProblem(sample(), '0.1.0', NOW)).toBeNull();
+    const doc = tooMany(sample());
+    expect(saveProblem(doc, '0.1.0', NOW)).toMatch(/^It would not open again\. .*bridges/i);
+    expect(() => serialiseDoc(doc, '0.1.0', NOW)).toThrow(FileError);
+    expect(() => serialiseDoc(doc, '0.1.0', NOW)).toThrow(/This sheet cannot be saved, because the file would not open again\./);
+  });
+
+  it('lists the first problems and says how many more, as opening does', () => {
+    const doc = sample();
+    doc.titles = { 0: 'x'.repeat(500), 1: 'x'.repeat(500), 2: 'x'.repeat(500), 3: 'x'.repeat(500), 4: 'x'.repeat(500) };
+    doc.notes = { 0: 'y'.repeat(5000), 1: 'y'.repeat(5000), 2: 'y'.repeat(5000), 3: 'y'.repeat(5000) };
+    expect(saveProblem(doc, '0.1.0', NOW)).toMatch(/and \d+ more problems/);
+  });
+
+  it('is not stopped by a show date that is not a real one, which opening drops', () => {
+    const doc = sample();
+    doc.job = { ...doc.job, showDate: '2026-02-31' };
+    expect(saveProblem(doc, '0.1.0', NOW)).toBeNull();
   });
 });

@@ -5,6 +5,7 @@
 import { useId, useState } from 'react';
 import { CART_SIZE_MAX, defaultCartSizes, sizeFor, type CartSize } from '../engine/carts';
 import { GRID_DEFAULT_M, GRID_MAX_M, GRID_MIN_M, gridText, parseGridM } from '../engine/grid';
+import { isTypingPrefix, isValidPrefix, PREFIX_MAX, PREFIXES_DEFAULT, prefixesOf, sharedPrefixes } from '../engine/prefixes';
 import { cleanSymbolValue, DEFAULT_SYMBOL_VALUES, SHAPE_NAME, SHAPES, SYMBOL_VALUE_MAX, symbolValue, type Shape } from '../engine/markers';
 import { Dialog } from './Dialog';
 import type { Doc, Job } from './document';
@@ -134,6 +135,45 @@ function SymbolRow({ shape, value, disabled, onValue }: { shape: Shape; value: s
  * The grid spacing of the rigging plot in metres. A value that is not a number from 1 to 100 is not kept; a blank field goes
  * back to 10 m when the person leaves it.
  */
+/** One label prefix. A prefix is never blank: a box left blank goes back to the value it had. */
+function PrefixField({ label, value, usual, disabled, onValue }: { label: string; value: string; usual: string; disabled: boolean; onValue: (prefix: string) => void }) {
+  const id = useId();
+  const [text, setText] = useState(value);
+  const [seen, setSeen] = useState(value);
+  if (value !== seen) {
+    setSeen(value);
+    setText(value);
+  }
+  const bad = !isValidPrefix(text);
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        type="text"
+        value={text}
+        disabled={disabled}
+        maxLength={PREFIX_MAX}
+        aria-invalid={bad}
+        aria-describedby={`${id}-hint`}
+        autoComplete="off"
+        spellCheck={false}
+        onChange={(e) => {
+          if (!isTypingPrefix(e.target.value)) return;
+          setText(e.target.value);
+          if (isValidPrefix(e.target.value)) onValue(e.target.value);
+        }}
+        onBlur={() => {
+          if (bad) setText(value);
+        }}
+      />
+      <span id={`${id}-hint`} className={bad ? 'field-error' : 'field-hint'}>
+        {bad ? `Type 1 to ${PREFIX_MAX} letters or digits.` : `Usually ${usual}. Up to ${PREFIX_MAX} letters or digits, kept as typed.`}
+      </span>
+    </div>
+  );
+}
+
 function GridField({ value, disabled, onValue }: { value: number; disabled: boolean; onValue: (m: number) => void }) {
   const id = useId();
   const [text, setText] = useState(gridText(value));
@@ -215,6 +255,23 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
             <span className="field-hint">Names House left, House right, Stage and Audience. Turn off for a show in the round.</span>
           </div>
           <GridField value={doc.job.gridM} disabled={locked} onValue={(gridM) => onJob({ gridM })} />
+          <div className="field" role="group" aria-labelledby="settings-prefixes">
+            <h4 id="settings-prefixes" className="settings-subhead">
+              Label prefixes
+            </h4>
+            <span className="field-hint">The letters in front of the number of each point, on the plot, in the tables, in the DXF and in the PDF.</span>
+            <div className="settings-sizes">
+              <PrefixField label="Array pickups" value={doc.job.prefixPa} usual={PREFIXES_DEFAULT.pa} disabled={locked} onValue={(prefixPa) => onJob({ prefixPa })} />
+              <PrefixField label="Cable picks" value={doc.job.prefixCp} usual={PREFIXES_DEFAULT.cp} disabled={locked} onValue={(prefixCp) => onJob({ prefixCp })} />
+              <PrefixField label="Cable bridges" value={doc.job.prefixCb} usual={PREFIXES_DEFAULT.cb} disabled={locked} onValue={(prefixCb) => onJob({ prefixCb })} />
+              <PrefixField label="Custom points" value={doc.job.prefixCustom} usual={PREFIXES_DEFAULT.custom} disabled={locked} onValue={(prefixCustom) => onJob({ prefixCustom })} />
+            </div>
+            {sharedPrefixes(prefixesOf(doc.job)).map((s) => (
+              <span key={s} className="field-error" role="status" data-testid="prefix-warning">
+                {s} use the same prefix, so their labels can repeat. Give each kind its own.
+              </span>
+            ))}
+          </div>
           <div className="field" role="group" aria-labelledby="settings-symbols">
             <h4 id="settings-symbols" className="settings-subhead">
               Symbols

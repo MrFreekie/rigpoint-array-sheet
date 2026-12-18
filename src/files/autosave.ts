@@ -52,9 +52,18 @@ export const browserStore: AutosaveStore = {
   },
 };
 
-/** True unless the browser refused to keep the copy. */
-export async function writeAutosave(store: AutosaveStore, doc: Doc, appVersion: string, now: Date = new Date()): Promise<boolean> {
-  return (await store.set({ text: serialiseDoc(doc, appVersion, now), fileName: doc.fileName })) !== false;
+/**
+ * Null when the copy was kept, otherwise why it was not, for the person to read: the browser refused it, or the sheet is not one
+ * that would open again (a copy that cannot be read back is never written over the one that can).
+ */
+export async function writeAutosave(store: AutosaveStore, doc: Doc, appVersion: string, now: Date = new Date()): Promise<string | null> {
+  let text: string;
+  try {
+    text = serialiseDoc(doc, appVersion, now);
+  } catch (e) {
+    return e instanceof Error ? e.message : 'The safety copy could not be written.';
+  }
+  return (await store.set({ text, fileName: doc.fileName })) === false ? 'This browser could not keep a safety copy, so save the file to keep your work.' : null;
 }
 
 export interface Restorable {
@@ -64,8 +73,13 @@ export interface Restorable {
   warning: string | null;
 }
 
-/** The kept copy, checked like any opened file. A copy that fails the check is discarded. */
-export async function readAutosave(store: AutosaveStore): Promise<Restorable | null> {
+/** A kept copy that could not be read, with why. It is left where it is, and the person is told. */
+export interface Unreadable {
+  unreadable: string;
+}
+
+/** The kept copy, checked like any opened file. A copy that fails the check is not offered, and not thrown away: the person is told. */
+export async function readAutosave(store: AutosaveStore): Promise<Restorable | Unreadable | null> {
   const record = await store.get();
   if (!record) return null;
   try {
@@ -74,8 +88,7 @@ export async function readAutosave(store: AutosaveStore): Promise<Restorable | n
     doc.savedKey = null;
     doc.locked = false;
     return { doc, savedAt, warning };
-  } catch {
-    await store.clear();
-    return null;
+  } catch (e) {
+    return { unreadable: e instanceof Error ? e.message : 'It could not be read.' };
   }
 }

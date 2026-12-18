@@ -50,8 +50,8 @@ export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, o
   const content = useMemo(() => plotContent(doc, model), [doc, model]);
   const pages = useMemo(() => (content ? layoutPlotPages({ ...content, footer: () => '' }, measure()) : []), [content]);
   const placed = content?.extras ?? [];
-  // From the bridges alone, so they list and number even when no array is on the plot.
-  const bridgePlots = useMemo(() => cableBridges(doc.cableBridges), [doc.cableBridges]);
+  // From the bridges alone, so they list and number even when no array is on the plot. The button counts them as the plot and the table do, a mirror twin included.
+  const bridgePlots = useMemo(() => cableBridges(doc.cableBridges, doc.job.prefixCb), [doc.cableBridges, doc.job.prefixCb]);
   const otherLabels = useMemo(() => [...(content?.points ?? []).map((p) => p.label), ...(content?.extras ?? []).map((p) => p.label)], [content]);
 
   async function onSaveImage() {
@@ -139,7 +139,7 @@ export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, o
             {pointsButtonLabel('Custom points', doc.customPoints.length)}
           </button>
           <button type="button" className="button" data-testid="cable-bridges-button" onClick={() => setOpen('bridge')}>
-            {pointsButtonLabel('Cable bridges', doc.cableBridges.length)}
+            {pointsButtonLabel('Cable bridges', bridgePlots.length)}
           </button>
         </div>
         <label className="check-field">
@@ -196,10 +196,10 @@ export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, o
         {error ? <p role="alert">{error}</p> : null}
       </div>
       {open === 'cable' ? (
-        <CablePicksDialog picks={doc.cablePicks} points={content?.points ?? []} placed={placed} symbolValues={doc.symbolValues} locked={locked} onChange={onCablePicks} onClose={() => setOpen(null)} />
+        <CablePicksDialog picks={doc.cablePicks} points={content?.points ?? []} placed={placed} prefix={doc.job.prefixCp} symbolValues={doc.symbolValues} locked={locked} onChange={onCablePicks} onClose={() => setOpen(null)} />
       ) : null}
       {open === 'custom' ? (
-        <CustomPointsDialog points={doc.customPoints} placed={placed} symbolValues={doc.symbolValues} locked={locked} onChange={onCustomPoints} onClose={() => setOpen(null)} />
+        <CustomPointsDialog points={doc.customPoints} placed={placed} otherLabels={[...(content?.points ?? []).map((p) => p.label), ...bridgePlots.flatMap((b) => b.pickups.map((p) => p.label))]} symbolValues={doc.symbolValues} locked={locked} onChange={onCustomPoints} onClose={() => setOpen(null)} />
       ) : null}
       {open === 'bridge' ? (
         <CableBridgesDialog bridges={doc.cableBridges} placed={bridgePlots} symbolValues={doc.symbolValues} otherLabels={otherLabels} locked={locked} onChange={onCableBridges} onClose={() => setOpen(null)} />

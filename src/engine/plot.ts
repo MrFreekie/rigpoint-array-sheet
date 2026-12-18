@@ -4,6 +4,7 @@
 // front and rear pickups, from their X and Y only.
 
 import { DEFAULT_MARKER, type Marker, type PickupSide } from './markers';
+import { PREFIXES_DEFAULT } from './prefixes';
 import type { ArraySource, Pickup, Point3 } from './types';
 
 export interface Pt2 {
@@ -139,7 +140,7 @@ export function plotArrays(sources: readonly ArraySource[], include?: ReadonlySe
 }
 
 /**
- * Numbers the pickups PA1, PA2 ... Arrays go in rows by Position y from the highest (nearest the audience) to the lowest,
+ * Numbers the pickups PA1, PA2 ... (the prefix is typed in Settings). Arrays go in rows by Position y from the highest (nearest the audience) to the lowest,
  * a row being arrays within `toleranceM` of the first one in it. Inside a row the highest x (house left) comes first.
  * An array's front pickup has the lower number. Arrays with no pickup are not numbered.
  */
@@ -147,6 +148,7 @@ export function numberPickups(
   arrays: readonly PlotArray[],
   toleranceM = BAND_TOLERANCE_M,
   markerOf: (arrayIndex: number, side: PickupSide) => Marker = () => DEFAULT_MARKER,
+  prefix = PREFIXES_DEFAULT.pa,
 ): PlotPoint[] {
   const withPickups = arrays.filter((a) => a.pickups.length > 0).sort((a, b) => b.position.y - a.position.y);
   const bands: PlotArray[][] = [];
@@ -169,7 +171,7 @@ export function numberPickups(
         const number = points.length + 1;
         const marker = markerOf(a.index, p.which);
         points.push({
-          label: `PA${number}`,
+          label: `${prefix}${number}`,
           number,
           arrayIndex: a.index,
           source: a.name,

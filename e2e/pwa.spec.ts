@@ -230,3 +230,56 @@ test('a share with no file says so', async ({ page }) => {
   await page.goto(redirectedTo);
   await expect(page.getByRole('alert')).toContainText('Nothing was shared');
 });
+
+test('a share whose body is larger than any file is turned away before it is read', async ({ page }) => {
+  await start(page);
+  await controlledByServiceWorker(page);
+  // The file is small and a real report, so only the size of the whole body, which the sender states, can turn this share away.
+  const bytes = [...samplePdf('a')];
+  const redirectedTo = await page.evaluate(async (data) => {
+    const body = new FormData();
+    body.append('file', new File([new Uint8Array(data)], 'Small.pdf', { type: 'application/pdf' }));
+    body.append('filler', new Blob([new Uint8Array(31 * 1024 * 1024)]));
+    const res = await fetch('share-target', { method: 'POST', body });
+    return res.redirected ? res.url : `no redirect (${res.status})`;
+  }, bytes);
+  expect(new URL(redirectedTo).search).toBe('?shared=too-large');
+  await page.goto(redirectedTo);
+  await expect(page.getByRole('alert')).toContainText('too large');
+  await expect(page.locator('.card')).toHaveCount(0);
+});
+
+test('a file that arrives by a share asks before it replaces a kept copy of unsaved work', async ({ page }) => {
+  await start(page);
+  await openPdf(page, samplePdf('a'));
+  const saved = await (async () => {
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save', exact: true }).click()]);
+    return (await import('node:fs')).readFileSync(await download.path(), 'utf8');
+  })();
+  await page.getByLabel('Show', { exact: true }).fill('Kept show');
+  // The browser keeps a copy about a second after a change.
+  await expect(page.getByText('● Unsaved changes')).toBeVisible();
+  await page.waitForTimeout(2500);
+  await controlledByServiceWorker(page);
+  const shared = await page.evaluate(async (json) => {
+    const body = new FormData();
+    body.append('file', new File([json], 'Shared.arraysheet.json', { type: 'application/json' }));
+    const res = await fetch('share-target', { method: 'POST', body });
+    return res.redirected ? res.url : `no redirect (${res.status})`;
+  }, saved);
+  // start() says yes to every question, so say no to this one and read it.
+  page.removeAllListeners('dialog');
+  const asked: string[] = [];
+  page.once('dialog', (d) => {
+    asked.push(d.message());
+    void d.dismiss();
+  });
+  await page.goto(shared);
+  await expect(page.getByRole('heading', { name: /Restore unsaved changes to/ })).toBeVisible();
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0]).toContain('A file was shared: Shared.arraysheet.json. Open it?');
+  await expect(page.locator('.card')).toHaveCount(0);
+  // Restoring brings back the work that was kept.
+  await page.getByRole('button', { name: 'Restore' }).click();
+  await expect(page.getByLabel('Show', { exact: true })).toHaveValue('Kept show');
+});

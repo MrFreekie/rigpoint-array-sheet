@@ -51,13 +51,15 @@ interface CableProps {
   points: readonly PlotPoint[];
   /** Where each pick lands, in the plot's order: a pick, then its mirror when ticked. */
   placed: readonly ExtraPoint[];
+  /** The cable picks prefix of Settings, for a pick that is not on the plot. */
+  prefix?: string;
   symbolValues: Readonly<SymbolValues>;
   locked: boolean;
   onChange: (picks: CablePick[]) => void;
   onClose: () => void;
 }
 
-export function CablePicksDialog({ picks, points, placed, symbolValues, locked, onChange, onClose }: CableProps) {
+export function CablePicksDialog({ picks, points, placed, prefix = 'CP', symbolValues, locked, onChange, onClose }: CableProps) {
   const id = useId();
   const choices = lineChoices(points);
   const set = (i: number, patch: Partial<CablePick>) => onChange(picks.map((p, k) => (k === i ? { ...p, ...patch } : p)));
@@ -76,7 +78,7 @@ export function CablePicksDialog({ picks, points, placed, symbolValues, locked, 
           const at = firsts[i] ?? 0;
           const own = cables[at];
           const twin = pick.mirror ? cables[at + 1] : undefined;
-          const label = own?.label ?? `CP${at + 1}`;
+          const label = own?.label ?? `${prefix}${at + 1}`;
           const bad = !isValidPointWeight(pick.weight);
           const lineSelect = (which: 'a' | 'b', name: string) => {
             const ref = pick[which];
@@ -158,20 +160,25 @@ export function CablePicksDialog({ picks, points, placed, symbolValues, locked, 
 interface CustomProps {
   points: readonly CustomPoint[];
   placed: readonly ExtraPoint[];
+  /** The labels of the array pickups and the cable bridge pickups on the plot, to warn when a name is the same as one of them. */
+  otherLabels?: readonly string[];
   symbolValues: Readonly<SymbolValues>;
   locked: boolean;
   onChange: (points: CustomPoint[]) => void;
   onClose: () => void;
 }
 
-export function CustomPointsDialog({ points, placed, symbolValues, locked, onChange, onClose }: CustomProps) {
+export function CustomPointsDialog({ points, placed, otherLabels = [], symbolValues, locked, onChange, onClose }: CustomProps) {
   const set = (i: number, patch: Partial<CustomPoint>) => onChange(points.map((p, k) => (k === i ? { ...p, ...patch } : p)));
   const customs = placed.filter((p) => p.kind === 'custom');
-  const coord = (i: number, axis: 'x' | 'y', value: string) => (
+  // A name that is the same, ignoring case, as another label on the plot cannot be told apart from it on the page. Said, not blocked.
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const clashes = [...new Set(customs.filter((c) => otherLabels.some((l) => same(l, c.label)) || placed.some((q) => q !== c && same(q.label, c.label))).map((c) => c.label))];
+  const coord = (i: number, axis: 'x' | 'y' | 'z', value: string) => (
     <input
       type="text"
       inputMode="decimal"
-      aria-label={`${axis.toUpperCase()} (m), point ${i + 1}`}
+      aria-label={axis === 'z' ? `Z height (m), point ${i + 1}` : `${axis.toUpperCase()} (m), point ${i + 1}`}
       value={value}
       disabled={locked}
       aria-invalid={!isValidCoord(value)}
@@ -184,7 +191,8 @@ export function CustomPointsDialog({ points, placed, symbolValues, locked, onCha
     <Dialog title="Custom points" onClose={onClose} className="points-dialog">
       <p className="muted">
         A rigging point of your own, drawn on the plot at the X and Y you type, in metres from the Soundvision origin. A point with no
-        name is labelled C1, C2 and so on.
+        name is labelled with the custom points prefix in Settings and a number, C1, C2 and so on. The Z height is optional: it is
+        shown in the tables and the DXF and changes no weight.
       </p>
       {points.length === 0 ? (
         <p className="muted">No custom points yet.</p>
@@ -196,6 +204,7 @@ export function CustomPointsDialog({ points, placed, symbolValues, locked, onCha
                 <th scope="col">Name</th>
                 <th scope="col">X (m)</th>
                 <th scope="col">Y (m)</th>
+                <th scope="col">Z (m)</th>
                 <th scope="col">Symbol</th>
                 <th scope="col">Weight (kg)</th>
                 <th scope="col">Notes</th>
@@ -220,6 +229,7 @@ export function CustomPointsDialog({ points, placed, symbolValues, locked, onCha
                   </td>
                   <td>{coord(i, 'x', p.x)}</td>
                   <td>{coord(i, 'y', p.y)}</td>
+                  <td>{coord(i, 'z', p.z)}</td>
                   <td>
                     <SymbolSelect label={`Symbol, point ${i + 1}`} value={p.shape} values={symbolValues} disabled={locked} onChange={(shape) => set(i, { shape })} />
                   </td>
@@ -251,6 +261,11 @@ export function CustomPointsDialog({ points, placed, symbolValues, locked, onCha
         </div>
       )}
       <p className="muted">{WEIGHT_HINT}</p>
+      {clashes.length > 0 ? (
+        <p className="field-error" role="status" data-testid="custom-name-warning">
+          {clashes.length === 1 ? `The label ${clashes[0]} is used for more than one point on the plot.` : `The labels ${clashes.join(', ')} are each used for more than one point on the plot.`} Change a name so they can be told apart.
+        </p>
+      ) : null}
       <div className="dialog-actions">
         <button type="button" className="button" data-testid="add-custom-point" disabled={locked || points.length >= CUSTOM_POINTS_MAX} onClick={() => onChange([...points, newCustomPoint()])}>
           Add custom point

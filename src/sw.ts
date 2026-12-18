@@ -6,7 +6,8 @@
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { MAX_FILE_BYTES, MAX_PDF_BYTES } from './files/limits';
-import { SHARE_ACTION, SHARE_CACHE, SHARE_FIELD, SHARE_KEY, SHARE_NAME_HEADER, SHARE_PARAM } from './files/share-constants';
+import { readBounded } from './files/share-body';
+import { SHARE_ACTION, SHARE_CACHE, SHARE_FIELD, SHARE_FORM_OVERHEAD_BYTES, SHARE_KEY, SHARE_NAME_HEADER, SHARE_PARAM, shareNameToHeader } from './files/share-constants';
 
 declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: (string | { url: string; revision: string | null })[] };
 
@@ -23,22 +24,30 @@ self.addEventListener('fetch', (event) => {
 
 async function receiveShare(request: Request): Promise<Response> {
   const back = (marker: string) => Response.redirect(new URL(`./?${SHARE_PARAM}=${marker}`, scope).href, 303);
-  let file: FormDataEntryValue | null;
+  const most = Math.max(MAX_FILE_BYTES, MAX_PDF_BYTES);
+  // The size the sender states is looked at first when there is one: a browser does not always give it to a service worker.
+  const stated = Number(request.headers.get('content-length'));
+  if (Number.isFinite(stated) && stated > most + SHARE_FORM_OVERHEAD_BYTES) return back('too-large');
   try {
-    file = (await request.formData()).get(SHARE_FIELD);
+    // Either way the body is counted as it is read, and dropped when it passes the limit, so a huge body never fills the memory.
+    const bytes = request.body ? await readBounded(request.body, most + SHARE_FORM_OVERHEAD_BYTES) : new Uint8Array();
+    if (bytes === null) return back('too-large');
+    const form = await new Response(bytes, { headers: { 'content-type': request.headers.get('content-type') ?? '' } }).formData();
+    const file = form.get(SHARE_FIELD);
+    if (!(file instanceof File)) return back('none');
+    if (file.size > most) return back('too-large');
+    const cache = await caches.open(SHARE_CACHE);
+    await cache.put(
+      SHARE_KEY,
+      new Response(file, {
+        headers: { 'Content-Type': file.type || 'application/octet-stream', [SHARE_NAME_HEADER]: shareNameToHeader(file.name) },
+      }),
+    );
+    return back('1');
   } catch {
-    return back('none');
+    // A body that cannot be read, or a cache that will not take the file: the person is told, and the app opens as usual.
+    return back('failed');
   }
-  if (!(file instanceof File)) return back('none');
-  if (file.size > Math.max(MAX_FILE_BYTES, MAX_PDF_BYTES)) return back('too-large');
-  const cache = await caches.open(SHARE_CACHE);
-  await cache.put(
-    SHARE_KEY,
-    new Response(file, {
-      headers: { 'Content-Type': file.type || 'application/octet-stream', [SHARE_NAME_HEADER]: encodeURIComponent(file.name) },
-    }),
-  );
-  return back('1');
 }
 
 precacheAndRoute(self.__WB_MANIFEST);

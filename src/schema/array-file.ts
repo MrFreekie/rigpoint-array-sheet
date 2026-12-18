@@ -1,11 +1,11 @@
-// Zod schema for saved files (*.arraysheet.json, format "arraysheet/25").
+// Zod schema for saved files (*.arraysheet.json, format "arraysheet/26").
 // Every opened file is untrusted: it is validated here before anything reads it.
 
 import { z } from 'zod';
 import { CART_SIZE_MAX, CART_SIZES_MAX, CART_TYPE_MAX } from '../engine/carts';
 import { DEPTH_MAX_M, isValidDepth } from '../engine/depth';
 import { EXTRA_WEIGHT_MAX_KG, isValidExtra } from '../engine/extra-weight';
-import { BRIDGE_FIGURE_MAX, BRIDGE_NAME_MAX, BRIDGE_PICKUPS_MAX, BRIDGE_PICKUPS_MIN, CABLE_BRIDGES_MAX } from '../engine/cable-bridges';
+import { BRIDGE_FIGURE_MAX, BRIDGE_PICKUPS_MAX, BRIDGE_PICKUPS_MIN, CABLE_BRIDGES_MAX } from '../engine/cable-bridges';
 import { CABLE_PICKS_MAX, CUSTOM_POINTS_MAX, isValidCoord, POINT_COORD_MAX_M, POINT_NAME_MAX, POINT_NOTES_MAX } from '../engine/extra-points';
 import { GRID_MAX_M, GRID_MIN_M } from '../engine/grid';
 import { SHAPES, SYMBOL_VALUE_MAX } from '../engine/markers';
@@ -28,7 +28,7 @@ import { isValidLogo } from '../files/logo';
 import { ProblemSchema, ReportSchema } from './report';
 
 export const FORMAT_NAME = 'arraysheet';
-export const FORMAT_VERSION = 25;
+export const FORMAT_VERSION = 26;
 export const FORMAT = `${FORMAT_NAME}/${FORMAT_VERSION}`;
 
 /** The longest Origin (P0) note the file accepts. */
@@ -83,7 +83,7 @@ const UnderlaySchema = z
   .object({
     layers: z.array(
       z.object({
-        name: z.string({ error: 'A venue layer name must be text' }).min(1, { error: 'A venue layer needs a name' }).max(UNDERLAY_NAME_MAX, { error: 'A venue layer name is too long' }),
+        name: z.string({ error: 'A venue layer name must be text' }).min(1, { error: 'A venue layer needs a name' }).max(UNDERLAY_NAME_MAX, { error: 'A venue layer name is too long' }).refine((t) => !CONTROL.test(t), { error: 'A venue layer name cannot hold line breaks or control characters' }),
         hidden: z.boolean({ error: 'A venue layer must be shown or hidden' }),
         shades: z
           .array(
@@ -127,10 +127,18 @@ const CablePickSchema = z.object({
   notes: PointNotesSchema,
 });
 
+const ZSchema = z
+  .string({ error: 'The Z height of a custom point must be text' })
+  .refine(isValidCoord, { error: `The Z height of a custom point must be blank or a number of metres up to ${POINT_COORD_MAX_M} either way with at most 2 decimals` });
+
+// A prefix is 1 to 4 letters or digits, kept as typed, so a label made from it stays on one line and says what it is.
+const PrefixSchema = (what: string) => z.string({ error: `${what} prefix must be text` }).regex(/^[A-Za-z0-9]{1,4}$/, { error: `${what} prefix must be 1 to 4 letters or digits` });
+
 const CustomPointSchema = z.object({
   name: z.string({ error: 'The name of a custom point must be text' }).max(POINT_NAME_MAX, { error: `The name of a custom point is longer than ${POINT_NAME_MAX} characters` }),
   x: CoordSchema,
   y: CoordSchema,
+  z: ZSchema,
   shape: z.enum(SHAPES, { error: 'A custom point symbol must be one of the four shapes' }),
   weight: PointWeightSchema,
   notes: PointNotesSchema,
@@ -141,7 +149,6 @@ const CustomPointSchema = z.object({
 const BridgeFigureSchema = z.string({ error: 'must be text' }).max(BRIDGE_FIGURE_MAX, { error: `is longer than ${BRIDGE_FIGURE_MAX} characters` });
 
 const BridgePickupSchema = z.object({
-  name: z.string({ error: 'must be text' }).max(BRIDGE_NAME_MAX, { error: `is longer than ${BRIDGE_NAME_MAX} characters` }),
   extra: z.string({ error: 'must be text' }).refine(isValidExtra, { error: `must be blank or a number of kilograms from 0 to ${EXTRA_WEIGHT_MAX_KG} with at most 2 decimals` }),
 });
 
@@ -162,7 +169,26 @@ const CableBridgeSchema = z.object({
     .max(BRIDGE_PICKUPS_MAX, { error: `has more than ${BRIDGE_PICKUPS_MAX}` }),
 });
 
-const text = (what: string, max = 500) => z.string({ error: `${what} must be text` }).max(max, { error: `${what} is too long` });
+/** Line breaks and every other control character: none of them belongs in a name, a figure or a label. Written as escapes, never as the raw bytes. */
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u001f\u007f]/;
+/** The same, except that a line break (and no other) may stay: for the notes, which are written over several lines. */
+// eslint-disable-next-line no-control-regex
+const CONTROL_NOT_NEWLINE = /[\u0000-\u0009\u000b-\u001f\u007f]/;
+
+/** One line of text of at most `max` characters. The one helper for text in a file: it refuses control characters. */
+const text = (what: string, max = 500) =>
+  z
+    .string({ error: `${what} must be text` })
+    .max(max, { error: `${what} is too long` })
+    .refine((t) => !CONTROL.test(t), { error: `${what} cannot hold line breaks or control characters` });
+
+/** Notes: text of at most `max` characters that may hold line breaks but no other control character. */
+const lines = (what: string, max: number) =>
+  z
+    .string({ error: `${what} must be text` })
+    .max(max, { error: `${what} is too long` })
+    .refine((t) => !CONTROL_NOT_NEWLINE.test(t), { error: `${what} cannot hold control characters` });
 
 export const ArrayFileSchema = z
   .object({
@@ -184,15 +210,19 @@ export const ArrayFileSchema = z
       origin: text('Origin (P0)', ORIGIN_MAX),
       side_labels: z.boolean({ error: 'Side labels must be true or false' }),
       grid_m: z.number({ error: 'Grid size must be a number' }).min(GRID_MIN_M, { error: `Grid size must be at least ${GRID_MIN_M} m` }).max(GRID_MAX_M, { error: `Grid size must be at most ${GRID_MAX_M} m` }),
-      notes: text('Show notes', SHOW_NOTES_MAX),
+      notes: lines('Show notes', SHOW_NOTES_MAX),
       show_date: text('Show date', 10),
       cloud_url: text('Cloud link', CLOUD_URL_MAX),
+      prefix_pa: PrefixSchema('Array pickups'),
+      prefix_cp: PrefixSchema('Cable picks'),
+      prefix_cb: PrefixSchema('Cable bridges'),
+      prefix_custom: PrefixSchema('Custom points'),
       logo: z.string({ error: 'Logo must be text' }).refine(isValidLogo, { error: 'The logo must be blank or a small PNG picture' }),
     }),
     offsets: z.array(text('Ground offset', 20), { error: 'Offsets must be a list' }),
     print: z.array(z.boolean({ error: 'Print must be true or false' }), { error: 'Print choices must be a list' }),
     titles: z.array(text('Title', TITLE_MAX), { error: 'Titles must be a list' }),
-    notes: z.array(text('Notes', NOTES_MAX), { error: 'Notes must be a list' }),
+    notes: z.array(lines('Notes', NOTES_MAX), { error: 'Notes must be a list' }),
     deleted: z.array(z.boolean({ error: 'Deleted must be true or false' }), { error: 'Deleted choices must be a list' }),
     plot: z.array(z.boolean({ error: 'Include on the rigging plot must be true or false' }), { error: 'The choices of what is on the rigging plot must be a list' }),
     print_plot: z.boolean({ error: 'Print rigging plot must be true or false' }),
@@ -293,22 +323,15 @@ export const ArrayFileSchema = z
         const ref = p[key];
         if (ref && ref.array >= sources.length) ctx.addIssue({ code: 'custom', path: ['cable_picks', i, key, 'array'], message: 'A cable pick line names an array that is not in the report' });
       }
-      // eslint-disable-next-line no-control-regex
-      if (/[ -]/.test(p.notes)) ctx.addIssue({ code: 'custom', path: ['cable_picks', i, 'notes'], message: 'The note of a cable pick cannot hold line breaks or control characters' });
+      if (CONTROL.test(p.notes)) ctx.addIssue({ code: 'custom', path: ['cable_picks', i, 'notes'], message: 'The note of a cable pick cannot hold line breaks or control characters' });
     });
     file.custom_points.forEach((p, i) => {
-      // eslint-disable-next-line no-control-regex
-      if (/[ -]/.test(p.name + p.notes)) ctx.addIssue({ code: 'custom', path: ['custom_points', i], message: 'The name and note of a custom point cannot hold line breaks or control characters' });
+      if (CONTROL.test(p.name + p.notes)) ctx.addIssue({ code: 'custom', path: ['custom_points', i], message: 'The name and note of a custom point cannot hold line breaks or control characters' });
     });
     file.cable_bridges.forEach((b, i) => {
-      // eslint-disable-next-line no-control-regex
-      const control = /[\u0000-\u001f\u007f]/;
       for (const key of ['x', 'y', 'z1', 'length', 'azimuth', 'width', 'z2'] as const) {
-        if (control.test(b[key])) ctx.addIssue({ code: 'custom', path: ['cable_bridges', i, key], message: 'cannot hold line breaks or control characters' });
+        if (CONTROL.test(b[key])) ctx.addIssue({ code: 'custom', path: ['cable_bridges', i, key], message: 'cannot hold line breaks or control characters' });
       }
-      b.pickups.forEach((p, k) => {
-        if (control.test(p.name)) ctx.addIssue({ code: 'custom', path: ['cable_bridges', i, 'pickups', k, 'name'], message: 'cannot hold line breaks or control characters' });
-      });
     });
     if (file.job.show_date !== '' && !isShowDate(file.job.show_date)) {
       ctx.addIssue({ code: 'custom', path: ['job', 'show_date'], message: 'The show date must be a real date or blank' });

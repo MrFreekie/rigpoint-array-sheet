@@ -10,6 +10,9 @@ export const UNDERLAY_STEPS = 4;
 export const UNDERLAY_MAX_EDGES = 60000;
 export const UNDERLAY_MAX_LAYERS = 300;
 export const UNDERLAY_NAME_MAX = 80;
+/** How much of a layer label is read, and the longest line of a venue file that is read at all. */
+const LABEL_READ_MAX = 200;
+const LINE_READ_MAX = 2000;
 /** The longest import file the app reads, in bytes of text. */
 export const VENUE_MAX_BYTES = 8 * 1024 * 1024;
 /** Coordinates are kept in whole centimetres and must stay within 100 km of the origin. */
@@ -40,7 +43,10 @@ type VenueResult =
   | { ok: false; message: string };
 
 /** The SketchUp layer a label belongs to: the label without its trailing number, e.g. "Wall 01" and "Wall_002" are both "Wall". */
-export function layerOf(label: string): string {
+export function layerOf(text: string): string {
+  // Cut first: a label of tens of thousands of spaces or digits would take the pattern below a long time to fail on.
+  // eslint-disable-next-line no-control-regex
+  const label = text.slice(0, LABEL_READ_MAX).replace(/[\u0000-\u001f\u007f]/g, ' ');
   const name = label.replace(/[\s_]+\d+$/, '').trim();
   return (name === '' ? label.trim() : name).slice(0, UNDERLAY_NAME_MAX) || 'Unnamed';
 }
@@ -127,6 +133,10 @@ export function parseVenue(input: string): VenueResult {
 
   for (const raw of lines) {
     const line = raw.trim();
+    if (line.length > LINE_READ_MAX) {
+      badLines++;
+      continue;
+    }
     if (line === '') continue;
     if (line.startsWith('"Label"')) {
       finish();

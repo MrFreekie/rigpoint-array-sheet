@@ -30,9 +30,8 @@ import {
 } from './layout';
 import { panelHeader, type PanelHeader } from './panel-header';
 import { PT_PER_MM, layoutPocketCard, layoutRiggingPage, ptToPx, riggingNotes, riggingSubtitle, typedValuesOnSummary, type Laid } from './pdf-layout';
-import { extraPointsOf, plotForPrint, pointLabelOf } from './plot-input';
-import { bridgeTable, cableBridges } from '../engine/cable-bridges';
-import { pointTableRows } from '../engine/extra-points';
+import { plotForPrint, pointLabelOf, pointRowsOf } from './plot-input';
+import { bridgeTable, bridgeWeightTable, cableBridges } from '../engine/cable-bridges';
 import { NOT_STATED } from '../ui/format';
 import { drawPlotOps, plotRect } from './plot-pdf';
 import { firstPageRows, layoutPlotPages, plotPageCount, plotRowCount, PRINT_PALETTE } from './plot-layout';
@@ -262,9 +261,11 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
   }
 
   // The rigging summary page, last.
-  const summaryRows = riggingRows(model.sources, model.printedSources, extraKgFor(doc, model), pointLabelOf(model));
-  const summaryPoints = pointTableRows(extraPointsOf(doc, model), doc.symbolValues, NOT_STATED);
-  const summaryBridges = bridgeTable(cableBridges(doc.cableBridges), NOT_STATED);
+  const summaryRows = riggingRows(model.sources, model.printedSources, extraKgFor(doc, model), pointLabelOf(model, doc.job.prefixPa));
+  const summaryPoints = pointRowsOf(doc, model);
+  const summaryBridgePlots = cableBridges(doc.cableBridges, doc.job.prefixCb);
+  const summaryBridges = bridgeTable(summaryBridgePlots, NOT_STATED);
+  const summaryBridgeWeights = bridgeWeightTable(summaryBridgePlots, NOT_STATED);
   const rigging = layoutRiggingPage(
     {
       rows: summaryRows,
@@ -272,6 +273,7 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
       fixations: riggingFixations(model.sources, model.printedSources),
       points: summaryPoints,
       bridges: summaryBridges,
+      bridgeWeights: summaryBridgeWeights,
       subtitle: riggingSubtitle(doc.job, panelHeader(doc).status),
       typedValues: typedValuesOnSummary(summaryRows, summaryPoints, summaryBridges.rows),
       notes: riggingNotes(doc.job),
@@ -296,9 +298,12 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
   return pdf.save();
 }
 
+/** The address with the characters that end or escape a PDF string percent-encoded, so the link still opens the same page. */
+export const linkTarget = (url: string): string => url.replace(/[\\()]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
+
 /** An area of a page that opens a web address, as left, bottom, right, top in points. */
-function addLink(pdf: PDFDocument, page: PDFPage, rect: number[], url: string) {
-  const annot = pdf.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: rect, Border: [0, 0, 0], A: { Type: 'Action', S: 'URI', URI: PDFString.of(url) } });
+export function addLink(pdf: PDFDocument, page: PDFPage, rect: number[], url: string) {
+  const annot = pdf.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: rect, Border: [0, 0, 0], A: { Type: 'Action', S: 'URI', URI: PDFString.of(linkTarget(url)) } });
   page.node.addAnnot(pdf.context.register(annot));
 }
 

@@ -15,6 +15,14 @@ import { formatIssues } from '../schema/errors';
 import { cartsOf, editKey, statusLocks, type Doc } from './doc';
 import { MAX_FILE_BYTES } from './limits';
 import { FileError, migrate } from './migrations';
+import { mendOlderFile } from './older-files';
+
+/** One line: a control character, a tab pasted into a box for one, is saved as a space, so the file always opens. */
+// eslint-disable-next-line no-control-regex
+const oneLine = (t: string): string => t.replace(/[\u0000-\u001f\u007f]/g, ' ');
+/** Notes keep their line breaks and lose every other control character the same way. */
+// eslint-disable-next-line no-control-regex
+const noteLines = (t: string): string => t.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ');
 
 export function docToFile(doc: Doc, appVersion: string, now: Date): ArrayFile {
   const count = doc.result.report.sources.length;
@@ -24,31 +32,35 @@ export function docToFile(doc: Doc, appVersion: string, now: Date): ArrayFile {
     saved_at: now.toISOString(),
     status: doc.status,
     revision: doc.revision,
-    source_name: doc.sourceName,
+    source_name: oneLine(doc.sourceName),
     job: {
-      show: doc.job.show,
-      venue: doc.job.venue,
-      engineer: doc.job.engineer,
-      company: doc.job.company,
-      z_axis_zero: doc.job.zAxisZero,
-      default_offset: doc.job.defaultOffset,
-      origin: doc.job.origin,
+      show: oneLine(doc.job.show),
+      venue: oneLine(doc.job.venue),
+      engineer: oneLine(doc.job.engineer),
+      company: oneLine(doc.job.company),
+      z_axis_zero: oneLine(doc.job.zAxisZero),
+      default_offset: oneLine(doc.job.defaultOffset),
+      origin: oneLine(doc.job.origin),
       side_labels: doc.job.sideLabels,
       grid_m: doc.job.gridM,
-      notes: doc.job.notes,
+      notes: noteLines(doc.job.notes),
       show_date: doc.job.showDate,
       // Text that is not a web address is not saved: the file refuses it.
       cloud_url: cloudUrlOf(doc.job),
+      prefix_pa: doc.job.prefixPa,
+      prefix_cp: doc.job.prefixCp,
+      prefix_cb: doc.job.prefixCb,
+      prefix_custom: doc.job.prefixCustom,
       logo: doc.job.logo,
     },
-    offsets: Array.from({ length: count }, (_, i) => doc.offsets[i] ?? ''),
+    offsets: Array.from({ length: count }, (_, i) => oneLine(doc.offsets[i] ?? '')),
     print: Array.from({ length: count }, (_, i) => !doc.noPrint[i]),
     plot: Array.from({ length: count }, (_, i) => !doc.noPlot[i]),
     print_plot: !doc.plotPrintOff,
     show_position: doc.plotShow.position,
     show_outlines: doc.plotShow.outlines,
-    titles: Array.from({ length: count }, (_, i) => doc.titles[i] ?? ''),
-    notes: Array.from({ length: count }, (_, i) => doc.notes[i] ?? ''),
+    titles: Array.from({ length: count }, (_, i) => oneLine(doc.titles[i] ?? '')),
+    notes: Array.from({ length: count }, (_, i) => noteLines(doc.notes[i] ?? '')),
     deleted: Array.from({ length: count }, (_, i) => doc.deleted[i] === true),
     markers: Array.from({ length: count }, (_, i) => {
       const pair = doc.markers[i] ?? defaultPair();
@@ -64,10 +76,10 @@ export function docToFile(doc: Doc, appVersion: string, now: Date): ArrayFile {
       return c.manual ? { manual: true, breaks: c.breaks } : { manual: false, breaks: [] };
     }),
     underlay: doc.underlay
-      ? { layers: doc.underlay.layers.map((l) => ({ name: l.name, hidden: l.hidden, shades: l.shades.map((sh) => ({ step: sh.step, edges: packEdges(sh.edges) })) })), offset_y: canonicalCoord(doc.underlay.offsetY) }
+      ? { layers: doc.underlay.layers.map((l) => ({ name: oneLine(l.name), hidden: l.hidden, shades: l.shades.map((sh) => ({ step: sh.step, edges: packEdges(sh.edges) })) })), offset_y: canonicalCoord(doc.underlay.offsetY) }
       : null,
     cable_picks: doc.cablePicks.map((p) => ({ a: p.a ? { ...p.a } : null, b: p.b ? { ...p.b } : null, shape: p.shape, weight: canonicalExtra(p.weight), mirror: p.mirror, notes: p.notes })),
-    custom_points: doc.customPoints.map((p) => ({ name: p.name, x: canonicalCoord(p.x), y: canonicalCoord(p.y), shape: p.shape, weight: canonicalExtra(p.weight), notes: p.notes })),
+    custom_points: doc.customPoints.map((p) => ({ name: p.name, x: canonicalCoord(p.x), y: canonicalCoord(p.y), z: canonicalCoord(p.z), shape: p.shape, weight: canonicalExtra(p.weight), notes: p.notes })),
     cable_bridges: doc.cableBridges.map((b) => ({
       x: savedCoord(b.x),
       y: savedCoord(b.y),
@@ -79,15 +91,35 @@ export function docToFile(doc: Doc, appVersion: string, now: Date): ArrayFile {
       weight: canonicalExtra(b.weight),
       shape: b.shape,
       mirror: b.mirror,
-      pickups: b.pickups.map((p) => ({ name: p.name, extra: canonicalExtra(p.extra) })),
+      pickups: b.pickups.map((p) => ({ extra: canonicalExtra(p.extra) })),
     })),
     report: doc.result.report,
     problems: doc.result.problems,
   };
 }
 
+/**
+ * Why a sheet could not be written as a file that opens again, in plain English, or null when it can. The saved file is held to the
+ * same schema as an opened one, so a sheet that would be refused on opening is never written.
+ */
+export function saveProblem(doc: Doc, appVersion: string, now: Date = new Date()): string | null {
+  const problem = fileProblem(docToFile(doc, appVersion, now));
+  return problem === null ? null : `It would not open again. ${problem}`;
+}
+
+/** The first problems the schema finds in a file about to be written, or null. A show date that is not real is dropped when a file is opened, so it is not one. */
+function fileProblem(file: ArrayFile): string | null {
+  const opened = file.job.show_date !== '' && !isShowDate(file.job.show_date) ? { ...file, job: { ...file.job, show_date: '' } } : file;
+  const checked = ArrayFileSchema.safeParse(opened);
+  return checked.success ? null : formatIssues(checked.error).join(' ');
+}
+
+/** The text of the saved file. Throws a FileError, and writes nothing, for a sheet that would not open again. */
 export function serialiseDoc(doc: Doc, appVersion: string, now: Date = new Date()): string {
-  return `${JSON.stringify(docToFile(doc, appVersion, now), null, 2)}\n`;
+  const file = docToFile(doc, appVersion, now);
+  const problem = fileProblem(file);
+  if (problem !== null) throw new FileError(`This sheet cannot be saved, because the file would not open again. ${problem}`);
+  return `${JSON.stringify(file, null, 2)}\n`;
 }
 
 interface OpenedFile {
@@ -121,7 +153,9 @@ export function openFileText(text: string, fileName: string | null): OpenedFile 
   } catch {
     throw new FileError('This file is not a RigPoint Array Sheet file. It could not be read as saved data.');
   }
-  const upgraded = migrate(raw);
+  // A file of an older version is held to the rules it was written under: what the present ones refuse is mended, and said.
+  const mended = mendOlderFile(raw);
+  const upgraded = migrate(mended.file);
   const badDate = dropBadShowDate(upgraded);
   const checked = ArrayFileSchema.safeParse(upgraded);
   if (!checked.success) {
@@ -191,6 +225,10 @@ export function openFileText(text: string, fileName: string | null): OpenedFile 
       notes: f.job.notes,
       showDate: f.job.show_date,
       cloudUrl: f.job.cloud_url,
+      prefixPa: f.job.prefix_pa,
+      prefixCp: f.job.prefix_cp,
+      prefixCb: f.job.prefix_cb,
+      prefixCustom: f.job.prefix_custom,
       logo: f.job.logo,
     },
     offsets,
@@ -224,9 +262,9 @@ export function openFileText(text: string, fileName: string | null): OpenedFile 
     cableBridges: f.cable_bridges.map((b) => ({ ...b, pickups: b.pickups.map((p) => ({ ...p })) })),
   };
   doc.savedKey = editKey(doc);
-  const warning =
-    badDate === null
-      ? null
-      : `The show date in this file, ${badDate.slice(0, 20)}, is not a real date, so it has been left blank. ${doc.locked ? 'Start a new revision to enter it.' : 'Enter it again and save.'}`;
-  return { doc, savedAt: f.saved_at, warning };
+  const warnings = [
+    ...(badDate === null ? [] : [`The show date in this file, ${badDate.slice(0, 20)}, is not a real date, so it has been left blank. ${doc.locked ? 'Start a new revision to enter it.' : 'Enter it again and save.'}`]),
+    ...mended.notes,
+  ];
+  return { doc, savedAt: f.saved_at, warning: warnings.length === 0 ? null : warnings.join(' ') };
 }

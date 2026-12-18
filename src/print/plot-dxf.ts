@@ -48,14 +48,29 @@ const LAYERS: Layer[] = [
 /** The greys of the venue lines, darkest for the lowest part: AutoCAD colours 251 to 254. */
 const VENUE_ACI = [251, 252, 253, 254] as const;
 
-/** Plain ASCII only: anything else is written as \U+XXXX, which CAD programs show as the character. */
+/**
+ * Plain ASCII only: anything else is written as \U+XXXX, which CAD programs show as the character. A % starts a code in DXF text
+ * (%%d is a degree sign, %%nnn a character), so a real one is written %%%. \U+ takes four hex digits, so a character above U+FFFF,
+ * which has no four digit form, is written as ?.
+ */
 export function dxfText(text: string): string {
   return Array.from(text.replace(/[\r\n]+/g, ' '))
     .map((ch) => {
       const c = ch.codePointAt(0) as number;
+      if (ch === '%') return '%%%';
+      if (c > 0xffff) return '?';
       return c >= 32 && c < 127 ? ch : `\\U+${c.toString(16).toUpperCase().padStart(4, '0')}`;
     })
     .join('');
+}
+
+/** Which parts of the drawing carry a height, when any do: the cable bridges, and the custom points that have a Z typed. */
+function heightNote(input: PlotInput): string[] {
+  const bridges = placedBridgesOf(input).length > 0;
+  const points = placedExtras(input).some((p) => p.z != null);
+  if (!bridges && !points) return [];
+  const which = bridges && points ? 'the cable bridge layers and the custom points with a Z typed' : bridges ? 'the cable bridge layers' : 'the custom points with a Z typed';
+  return [`Only ${which} carry height, in millimetres from the Soundvision zero as typed, with no ground offset taken off. Everything else is at height 0.`];
 }
 
 /** A number as DXF wants it: millimetres to a thousandth, no negative zero, no exponent. */
@@ -293,9 +308,11 @@ export function plotDxf(input: PlotInput, measure: Measure, options: { venue?: b
   for (const p of placedExtras(input)) {
     for (const [a, b] of p.guides) w.line('CABLE_PICK_LINES', mm(a.x), mm(a.y), mm(b.x), mm(b.y));
     const layer = p.kind === 'cable' ? 'CABLE_PICKS' : 'CUSTOM_POINTS';
+    // A custom point stands at the height typed for it, in millimetres; a cable pick and a point with no height stand at 0.
+    const z = mm(p.z ?? 0);
     for (const m of markerPrims(p.shape, half * 2)) {
-      if (m.kind === 'circle') w.circle(layer, mm(p.at.x) + m.cx, mm(p.at.y) + m.cy, m.r);
-      else w.line(layer, mm(p.at.x) + m.x1, mm(p.at.y) + m.y1, mm(p.at.x) + m.x2, mm(p.at.y) + m.y2);
+      if (m.kind === 'circle') w.circle(layer, mm(p.at.x) + m.cx, mm(p.at.y) + m.cy, m.r, z);
+      else w.line(layer, mm(p.at.x) + m.x1, mm(p.at.y) + m.y1, mm(p.at.x) + m.x2, mm(p.at.y) + m.y2, undefined, z);
     }
   }
   // Cable bridges at their real heights: the outline joins the two ends, which sit at the heights of the first and second end, and
@@ -363,6 +380,7 @@ export function plotDxf(input: PlotInput, measure: Measure, options: { venue?: b
     `Pickup symbols, a guide only: ${SYMBOL_WORDS.map(([shape, word]) => `${word} ${symbolValue(input.symbolValues, shape)}`).join(', ')}.`,
     ...(input.notDrawn.length > 0 ? [`Not drawn, no position, size or azimuth in the report: ${input.notDrawn.join(', ')}`] : []),
     ...(input.showOutlines !== false && input.arrays.some((a) => a.corners === null) ? [`No outline, Pickup to max depth not typed: ${input.arrays.filter((a) => a.corners === null).map((a) => a.name).join(', ')}`] : []),
+    ...heightNote(input),
     ...(bridgesOffPage(input).length > 0 ? [`Cable bridges left off, off the plot page at its smallest scale: ${bridgesOffPage(input).join(', ')}`] : []),
     ...wrapChars(plotSmallPrint(input.typedValues === true, placedBridgesOf(input).length > 0), 110),
   ];

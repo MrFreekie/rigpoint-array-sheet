@@ -64,8 +64,8 @@ const COLUMN_HEADS: readonly (readonly string[])[] = [['Point'], ['Array'], ['Pi
 const ROW_MM = 4;
 /** The dashes of the lines a cable pick is found from. */
 const GUIDE_DASH = [1.2, 0.9];
-/** The grey line of a cable bridge's outline. */
-const BRIDGE_LINE_MM = 0.2;
+/** The line of a cable bridge's outline: solid ink, darker than the grey lines between pickups, and not dashed like an array's. */
+const BRIDGE_LINE_MM = 0.3;
 const HEAD_MM = 6;
 /** An array name that needs a second line adds this much to its row. */
 const TABLE_LINE_MM = 2.1;
@@ -410,7 +410,8 @@ export const placedExtras = (input: Pick<PlotInput, 'extras'>): Placed[] => (inp
 
 /** A cable pick or custom point as a row of the plot's table: the Array column says which it is and Load is its typed weight. */
 function extraTableRow(p: Placed, values: Readonly<SymbolValues>): string[] {
-  return [p.label, p.kind === 'cable' ? 'Cable pick' : 'Custom point', '', p.weight === null ? '' : `${kgText(p.weight)}${TYPED_MARK}`, symbolValue(values, p.shape), `${p.at.x.toFixed(2)}${TYPED_MARK}`, `${p.at.y.toFixed(2)}${TYPED_MARK}`, ''];
+  const kind = p.kind === 'cable' ? 'Cable pick' : p.z == null ? 'Custom point' : `Custom point Z ${p.z.toFixed(2)}${TYPED_MARK} m`;
+  return [p.label, kind, '', p.weight === null ? '' : `${kgText(p.weight)}${TYPED_MARK}`, symbolValue(values, p.shape), `${p.at.x.toFixed(2)}${TYPED_MARK}`, `${p.at.y.toFixed(2)}${TYPED_MARK}`, ''];
 }
 
 type PlacedBridge = BridgePlot & { ends: [Pt2, Pt2]; corners: [Pt2, Pt2, Pt2, Pt2] };
@@ -435,11 +436,11 @@ export function bridgesOffPage(input: Omit<PlotInput, 'footer'>): string[] {
   return placedBridgesAll(input).filter((b) => !kept.has(b)).map((b) => b.label);
 }
 
-/** The rows of the plot's table for one cable bridge: a row for each pickup, the Array column saying which bridge. Spacing is the plan distance between neighbouring pickups. */
+/** The rows of the plot's table for one cable bridge: a row for each pickup, the Array column saying which bridge. Spacing is the plan distance between neighbouring pickups, on the first row of the bridge only, as an array's is. */
 function bridgeTableRows(b: PlacedBridge, values: Readonly<SymbolValues>): string[][] {
-  return b.pickups.map((p) => {
+  return b.pickups.map((p, k) => {
     const at = p.at as Pt2;
-    return [p.label, b.label, '', p.load === null ? '' : `${bridgeLoadText(p.load)}${TYPED_MARK}`, symbolValue(values, b.shape), `${at.x.toFixed(2)}${TYPED_MARK}`, `${at.y.toFixed(2)}${TYPED_MARK}`, b.spacing === null ? '' : `${b.spacing.toFixed(2)}${TYPED_MARK}`];
+    return [p.label, b.label, '', p.load === null ? '' : `${bridgeLoadText(p.load)}${TYPED_MARK}`, symbolValue(values, b.shape), `${at.x.toFixed(2)}${TYPED_MARK}`, `${at.y.toFixed(2)}${TYPED_MARK}`, k > 0 || b.spacing === null ? '' : `${b.spacing.toFixed(2)}${TYPED_MARK}`];
   });
 }
 
@@ -619,11 +620,11 @@ function dashedBox(ops: PlotOp[], pts: Pt2[], solid: boolean) {
   });
 }
 
-/** The outline of a cable bridge: a solid grey box. */
-function greyBox(ops: PlotOp[], pts: Pt2[]) {
+/** The outline of a cable bridge: a solid ink box. */
+function bridgeBox(ops: PlotOp[], pts: Pt2[]) {
   pts.forEach((p, i) => {
     const q = pts[(i + 1) % pts.length] as Pt2;
-    ops.push(line(p.x, p.y, q.x, q.y, BRIDGE_LINE_MM, 'grey'));
+    ops.push(line(p.x, p.y, q.x, q.y, BRIDGE_LINE_MM, 'ink'));
   });
 }
 
@@ -840,11 +841,28 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
     const pts = b.corners.map((c) => ({ x: X(c.x), y: Y(c.y) }));
     return { x0: Math.min(...pts.map((p) => p.x)), y0: Math.min(...pts.map((p) => p.y)), x1: Math.max(...pts.map((p) => p.x)), y1: Math.max(...pts.map((p) => p.y)) };
   });
+  // Its ends are numbered 1 and 2, a little beyond each end along the bridge, so the tilt and the heights can say which end they mean.
+  // A number is kept inside the frame, and its box is occupied so that no label is put over it.
+  const END_NUMBER_W = 1.4;
+  const bridgeEndNumbers = bridges.map((b) => {
+    const [e1, e2] = b.ends.map((e) => ({ x: X(e.x), y: Y(e.y) })) as [Pt2, Pt2];
+    const run = Math.hypot(e2.x - e1.x, e2.y - e1.y) || 1;
+    const ux = (e2.x - e1.x) / run;
+    const uy = (e2.y - e1.y) / run;
+    return (['1', '2'] as const).map((n, k) => {
+      const e = k === 0 ? e1 : e2;
+      const out = k === 0 ? -1 : 1;
+      const x = Math.min(Math.max(e.x + ux * out * 2 - 0.6, bounds.x0), bounds.x1 - END_NUMBER_W);
+      const y = Math.min(Math.max(e.y + uy * out * 2 - LINE_MM / 2, bounds.y0), bounds.y1 - LINE_MM);
+      return { n, x, y, rect: { x0: x, y0: y, x1: x + END_NUMBER_W, y1: y + LINE_MM } as Rect };
+    });
+  });
   const bridgePickups = bridges.flatMap((b, bi) => b.pickups.map((p) => ({ bridge: b, pickup: p, rect: rectAround(X((p.at as Pt2).x), Y((p.at as Pt2).y), d / 2 + 0.2), own: bridgeRects[bi] as Rect })));
   markerRects.push(...bridgePickups.map((p) => p.rect));
   const softRects = new Set<Rect>([...boxRects.values(), ...bridgeRects]);
   for (const r of boxRects.values()) occupied.push(r);
   occupied.push(...bridgeRects);
+  occupied.push(...bridgeEndNumbers.flatMap((ends) => ends.map((e) => e.rect)));
   occupied.push(...markerRects);
 
   // The origin note takes the first clear spot beside the origin, below the horizontal line and to the right of the vertical one if it can.
@@ -877,14 +895,18 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
       segments.push({ x1: c[0], y1: c[1], x2: c[2], y2: c[3] });
     }
   }
-  for (const b of bridges) {
+  bridges.forEach((b, bi) => {
     const pts = b.corners.map((c) => ({ x: X(c.x), y: Y(c.y) }));
-    greyBox(ops, pts);
+    bridgeBox(ops, pts);
     pts.forEach((p, i) => {
       const q = pts[(i + 1) % pts.length] as Pt2;
       segments.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y });
     });
-  }
+    for (const { n, x, y } of bridgeEndNumbers[bi] ?? []) {
+      ops.push(text(x, y, n, LABEL_PT, { bold: true }));
+      plan.texts.push({ kind: 'bridge', text: n, bold: true, x, y, size: LABEL_PT });
+    }
+  });
   for (const p of points) marker(ops, p.marker.shape, X(p.at.x), Y(p.at.y), d);
   for (const p of extras) marker(ops, p.shape, X(p.at.x), Y(p.at.y), d);
   for (const p of bridgePickups) marker(ops, p.bridge.shape, X((p.pickup.at as Pt2).x), Y((p.pickup.at as Pt2).y), d);
@@ -955,12 +977,13 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
     if (t === 0) break;
   }
   const arrayLabels = placeLabels(bestOrder.map(arrayRequest), occupied, softRects, segments, bounds, measure);
-  // A cable bridge is named under its pickups' labels: its letter, and the bridge and cable weight when typed.
+  // A cable bridge is named under its pickups' labels: its letter, (mirror) for a twin, and which way a tilt runs. Its weight is in the
+  // table and the box, not on the plot.
   const bridgeLabels = placeLabels(
     bridges.map((b, i): LabelRequest => {
       const own = bridgeRects[i] as Rect;
-      const lines = [{ text: b.label, bold: true }];
-      if (b.weight !== null) lines.push({ text: `Weight ${kgText(b.weight)}${TYPED_MARK} kg`, bold: false });
+      const lines = [{ text: b.mirrorOf ? `${b.label} (mirror)` : b.label, bold: true }];
+      if (b.rise !== 0) lines.push({ text: `Tilt ${Math.abs(b.tilt).toFixed(1)}${TYPED_MARK} deg, ${b.rise > 0 ? 'up' : 'down'} towards 2`, bold: false });
       return { anchor: own, ignore: [own], lines, gap: 1.2 };
     }),
     occupied,
@@ -1027,7 +1050,7 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
     [() => ops.push(line(COLUMN.x0, y + 1.2, COLUMN.x0 + sw, y + 1.2, 0.2, 'grey')), "Between an array's pickups"],
     ...(extras.some((p) => p.guides.length > 0) ? ([[() => ops.push(line(COLUMN.x0, y + 1.2, COLUMN.x0 + sw, y + 1.2, 0.12, 'grey', GUIDE_DASH)), 'Lines a cable pick is found from']] as [() => void, string][]) : []),
     ...(placedBridgesOf(input).length > 0
-      ? ([[() => greyBox(ops, swatch()), 'Cable bridge outline']] as [() => void, string][])
+      ? ([[() => bridgeBox(ops, swatch()), 'Cable bridge outline']] as [() => void, string][])
       : []),
   ];
   ops.push(text(COLUMN.x0, y, 'Key', 5.5, { bold: true }));

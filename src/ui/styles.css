@@ -1082,6 +1082,21 @@ select {
   min-width: 0;
 }
 
+.points-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 0.75rem;
+  grid-column: 1 / -1;
+}
+
+/* The buttons of the cable bridges box stay in view when the list is long, on a phone too. */
+.points-dialog > .dialog-actions {
+  position: sticky;
+  bottom: 0;
+  padding-block: 0.5rem;
+  background: var(--surface);
+}
+
 .points-grid .points-notes {
   grid-column: 1 / -1;
 }

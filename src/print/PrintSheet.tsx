@@ -15,9 +15,9 @@ import { panelHeader, type PanelHeader } from './panel-header';
 import { qrMatrix, qrPath, qrSize } from './qr';
 import { CLOUD_LINK_HEADING, CLOUD_LINK_LABEL, cloudUrlOf } from '../files/cloud-url';
 import { PlotSvg } from './PlotSvg';
-import { extraPointsOf, plotForPrint, pointLabelOf } from './plot-input';
-import { BRIDGE_TABLE_TITLE, bridgeTable, cableBridges } from '../engine/cable-bridges';
-import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE, POINT_TABLE_WIDTHS_MM, pointTableRows } from '../engine/extra-points';
+import { plotForPrint, pointLabelOf, pointRowsOf } from './plot-input';
+import { BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_TITLE, bridgeTable, bridgeWeightTable, cableBridges } from '../engine/cable-bridges';
+import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE, POINT_TABLE_WIDTHS_MM } from '../engine/extra-points';
 import { firstPageRows, layoutPlotPages, plotPageCount, plotRowCount, PRINT_PALETTE } from './plot-layout';
 import { smallPrintFor } from './small-print';
 import { canvasMeasurePt } from './array-image';
@@ -173,12 +173,14 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
   );
   const contents = useMemo(() => model.printedCards.map((e) => ({ index: e.index, content: cardContent(e, ctx) })), [model, ctx]);
   const extraOf = useMemo(() => extraKgFor(doc, model), [doc, model]);
-  const rigging = useMemo(() => riggingRows(model.sources, model.printedSources, extraOf, pointLabelOf(model)), [model, extraOf]);
+  const rigging = useMemo(() => riggingRows(model.sources, model.printedSources, extraOf, pointLabelOf(model, doc.job.prefixPa)), [model, extraOf, doc.job.prefixPa]);
   const weights = useMemo(() => riggingWeights(model.sources, model.printedSources, extraOf), [model.sources, model.printedSources, extraOf]);
   const extrasOn = extrasUsed(rigging);
   const fixations = useMemo(() => riggingFixations(model.sources, model.printedSources), [model.sources, model.printedSources]);
-  const pointRows = useMemo(() => pointTableRows(extraPointsOf(doc, model), doc.symbolValues, NOT_STATED), [doc, model]);
-  const bridgeRows = useMemo(() => bridgeTable(cableBridges(doc.cableBridges), NOT_STATED), [doc.cableBridges]);
+  const pointRows = useMemo(() => pointRowsOf(doc, model), [doc, model]);
+  const bridgePlots = useMemo(() => cableBridges(doc.cableBridges, doc.job.prefixCb), [doc.cableBridges, doc.job.prefixCb]);
+  const bridgeRows = useMemo(() => bridgeTable(bridgePlots, NOT_STATED), [bridgePlots]);
+  const bridgeWeights = useMemo(() => bridgeWeightTable(bridgePlots, NOT_STATED), [bridgePlots]);
   const showNotes = riggingNotes(doc.job);
   // Names too long for their column are cut with an ellipsis, by the same rule as the PDF.
   const rigMeasure = useMemo(() => canvasMeasurePt(), []);
@@ -211,7 +213,7 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [rigging, fixations, pointRows, bridgeRows]);
+  }, [rigging, fixations, pointRows, bridgeRows, bridgeWeights]);
 
   const sized = useMemo(() => {
     const measure = canvasMeasurePt();
@@ -428,6 +430,36 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
                   {r.slice(1).map((v, k) => (
                     <td key={k} className="n">
                       {v}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      ) : null}
+      {bridgeWeights.rows.length > 0 ? (
+        <>
+          <p className="as-rigging-heading">{BRIDGE_WEIGHTS_TITLE}</p>
+          <table className="as-table as-table-second" data-testid="print-bridge-weights">
+            <colgroup>
+              {bridgeWeights.widthsMm.map((w, i) => (
+                <col key={i} style={{ width: `${(w / 192) * 100}%` }} />
+              ))}
+            </colgroup>
+            <thead>
+              <tr>
+                {bridgeWeights.columns.map((h, i) => (
+                  <th key={h} className={bridgeWeights.leftColumns.includes(i) ? undefined : 'n'}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {bridgeWeights.rows.map((r, i) => (
+                <tr key={i}>
+                  {r.map((v, k) => (
+                    <td key={k} className={bridgeWeights.leftColumns.includes(k) ? undefined : 'n'}>
+                      {cell(v, k, bridgeWeights.widthsMm, 7)}
                     </td>
                   ))}
                 </tr>

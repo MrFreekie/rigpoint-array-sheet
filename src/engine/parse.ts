@@ -3,6 +3,7 @@
 // Anything it cannot read is reported as a problem rather than guessed.
 
 import * as msg from './messages';
+import { ITEM_TEXT_MAX, LINE_TEXT_MAX } from './report-text';
 import { enclosureLabel, pickupWord } from './types';
 import type {
   ArraySource,
@@ -54,8 +55,8 @@ function toLines(items: readonly TextItem[]): Line[] {
       if (current.length === 0) return;
       const cells = current
         .sort((a, b) => a.x - b.x)
-        .map((i) => ({ x: i.x, text: i.text.trim() }));
-      lines.push({ page, y: top, cells, text: cells.map((c) => c.text).join(' ') });
+        .map((i) => ({ x: i.x, text: i.text.trim().slice(0, ITEM_TEXT_MAX) }));
+      lines.push({ page, y: top, cells, text: cells.map((c) => c.text).join(' ').slice(0, LINE_TEXT_MAX) });
       current = [];
     };
     for (const item of pageItems) {

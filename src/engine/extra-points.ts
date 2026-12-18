@@ -12,6 +12,7 @@ import { matchByName, type Change } from './compare';
 import { isValidExtra, kgText, parseExtra, TYPED_MARK } from './extra-weight';
 import { symbolValue, type Shape } from './markers';
 import type { PlotPoint, Pt2 } from './plot';
+import { PREFIXES_DEFAULT, type Prefixes } from './prefixes';
 import type { ArraySource, Report } from './types';
 
 /** The most cable picks and custom points a file may hold. */
@@ -54,13 +55,15 @@ export interface CustomPoint {
   /** Metres as typed. */
   x: string;
   y: string;
+  /** The height in metres as typed, or blank for none. Only the DXF and the tables show it; it changes no weight. */
+  z: string;
   shape: Shape;
   weight: string;
   notes: string;
 }
 
 export const newCablePick = (): CablePick => ({ a: null, b: null, shape: CABLE_PICK_SHAPE, weight: '', mirror: false, notes: '' });
-export const newCustomPoint = (): CustomPoint => ({ name: '', x: '', y: '', shape: CUSTOM_POINT_SHAPE, weight: '', notes: '' });
+export const newCustomPoint = (): CustomPoint => ({ name: '', x: '', y: '', z: '', shape: CUSTOM_POINT_SHAPE, weight: '', notes: '' });
 
 /** A coordinate as typed: a number of metres, with a minus for the other side, at most 2 decimals. Null for blank or anything else. */
 export function parseCoord(text: string): number | null {
@@ -103,21 +106,20 @@ interface LineChoice {
 
 /** The lines a cable pick can be made from: every pair, then every single pickup, in the plot's numbering. */
 export function lineChoices(points: readonly PlotPoint[]): LineChoice[] {
-  const pairs: LineChoice[] = [];
+  // A pair is put in the order of its front pickup's number, which the plot gives, not read from the label.
+  const pairs: (LineChoice & { number: number })[] = [];
   const singles: LineChoice[] = [];
   const byArray = new Map<number, PlotPoint[]>();
   for (const p of points) byArray.set(p.arrayIndex, [...(byArray.get(p.arrayIndex) ?? []), p]);
   for (const list of byArray.values()) {
     const f = list.find((p) => p.which === 'front');
     const r = list.find((p) => p.which === 'rear');
-    if (f && r) pairs.push({ ref: { array: f.arrayIndex, pickup: 'pair' }, label: `${f.label} and ${r.label}, ${f.source}` });
+    if (f && r) pairs.push({ ref: { array: f.arrayIndex, pickup: 'pair' }, label: `${f.label} and ${r.label}, ${f.source}`, number: f.number });
   }
   for (const p of points) singles.push({ ref: { array: p.arrayIndex, pickup: p.which }, label: `${p.label}, ${p.source} (azimuth)` });
-  pairs.sort((x, y) => firstNumber(x.label) - firstNumber(y.label));
-  return [...pairs, ...singles];
+  pairs.sort((x, y) => x.number - y.number);
+  return [...pairs.map(({ ref, label }) => ({ ref, label })), ...singles];
 }
-
-const firstNumber = (label: string): number => Number(/\d+/.exec(label)?.[0] ?? 0);
 
 interface Line {
   /** A point on the line and its direction. */
@@ -168,11 +170,13 @@ const centi = (v: number): number => {
 
 /** An extra point as the plot and the summary show it. */
 export interface ExtraPoint {
-  /** CP1, CP2 ... for a cable pick; the typed name, or C1, C2 ..., for a custom point. */
+  /** CP1, CP2 ... for a cable pick; the typed name, or C1, C2 ..., for a custom point (the prefixes are typed in Settings). */
   label: string;
   kind: 'cable' | 'custom';
   /** Null when the point cannot be placed. */
   at: Pt2 | null;
+  /** The height typed for a custom point, in metres, or null for none. A cable pick has none. */
+  z?: number | null;
   shape: Shape;
   /** Kilograms, or null for none typed. */
   weight: number | null;
@@ -189,11 +193,11 @@ export interface ExtraPoint {
  * The cable picks and custom points, in the order they were added, each cable pick followed by its mirror. A cable pick whose
  * pickups are not on the plot, or whose lines do not cross, is listed with no position.
  */
-export function extraPoints(picks: readonly CablePick[], customs: readonly CustomPoint[], points: readonly PlotPoint[], sources: readonly ArraySource[]): ExtraPoint[] {
+export function extraPoints(picks: readonly CablePick[], customs: readonly CustomPoint[], points: readonly PlotPoint[], sources: readonly ArraySource[], prefixes: Readonly<Prefixes> = PREFIXES_DEFAULT): ExtraPoint[] {
   const out: ExtraPoint[] = [];
   let n = 0;
   for (const pick of picks) {
-    const label = `CP${++n}`;
+    const label = `${prefixes.cp}${++n}`;
     const weight = parseExtra(pick.weight);
     const la = pick.a ? lineOf(pick.a, points, sources) : null;
     const lb = pick.b ? lineOf(pick.b, points, sources) : null;
@@ -210,7 +214,7 @@ export function extraPoints(picks: readonly CablePick[], customs: readonly Custo
     const guides: [Pt2, Pt2][] = at && la && lb ? [...la.from, ...lb.from].map((f): [Pt2, Pt2] => [f, at]) : [];
     out.push({ label, kind: 'cable', at, shape: pick.shape, weight, notes: pick.notes, madeFrom, guides, ...(reason ? { notPlaced: reason } : {}) });
     if (pick.mirror) {
-      const twin = `CP${++n}`;
+      const twin = `${prefixes.cp}${++n}`;
       const flip = (p: Pt2): Pt2 => ({ x: centi(-p.x), y: p.y });
       out.push({
         label: twin,
@@ -228,11 +232,11 @@ export function extraPoints(picks: readonly CablePick[], customs: readonly Custo
   // Custom points with no name are numbered C1, C2 ... in order, counting the blank ones only.
   let c = 0;
   for (const p of customs) {
-    const label = p.name.trim() || `C${++c}`;
+    const label = p.name.trim() || `${prefixes.custom}${++c}`;
     const x = parseCoord(p.x);
     const y = parseCoord(p.y);
     const at = x !== null && y !== null ? { x, y } : null;
-    out.push({ label, kind: 'custom', at, shape: p.shape, weight: parseExtra(p.weight), notes: p.notes, madeFrom: '', guides: [], ...(at ? {} : { notPlaced: 'no position' as const }) });
+    out.push({ label, kind: 'custom', at, z: parseCoord(p.z), shape: p.shape, weight: parseExtra(p.weight), notes: p.notes, madeFrom: '', guides: [], ...(at ? {} : { notPlaced: 'no position' as const }) });
   }
   return out;
 }
@@ -255,17 +259,20 @@ export function notPlacedText(p: ExtraPoint): string {
 
 /** The heading of the rigging summary's table of cable picks and custom points. */
 export const POINT_TABLE_TITLE = 'Cable picks and custom points';
-export const POINT_TABLE_COLUMNS = ['Point', 'Made from', 'Symbol', 'Weight (kg)', 'X (m)', 'Y (m)', 'Notes'];
+export const POINT_TABLE_COLUMNS = ['Point', 'Made from', 'Symbol', 'Weight (kg)', 'X (m)', 'Y (m)', 'Z (m)', 'Notes'];
 /** The left aligned columns of that table: Made from and Notes. Every other column is centred. */
-export const POINT_TABLE_LEFT_COLUMNS = [1, 6];
+export const POINT_TABLE_LEFT_COLUMNS = [1, 7];
 /** Column widths in mm on the 192 mm rigging page. */
-export const POINT_TABLE_WIDTHS_MM = [16, 36, 14, 18, 14, 14, 80];
+export const POINT_TABLE_WIDTHS_MM = [16, 36, 14, 18, 14, 14, 14, 66];
 
 /**
  * The rows of that table, in the order of the plot. The weight is shown as typed and is never added to any total. A point with
- * no position has a dash for X and Y and says why in its notes.
+ * no position has a dash for X and Y and says why in its notes. Z is the height typed for a custom point, a dash for none and for a cable pick.
  */
-export function pointTableRows(points: readonly ExtraPoint[], values: Readonly<Record<Shape, string>>, dash: string): string[][] {
+export function pointTableRows(points: readonly ExtraPoint[], values: Readonly<Record<Shape, string>>, dash: string, others: readonly string[] = []): string[][] {
+  // A label the same as another on the plot, ignoring case, is flagged in the notes: the two cannot be told apart on the page.
+  const seen = new Map<string, number>();
+  for (const l of [...others, ...points.map((p) => p.label)]) seen.set(l.toLowerCase(), (seen.get(l.toLowerCase()) ?? 0) + 1);
   return points.map((p) => [
     p.label,
     p.kind === 'cable' ? p.madeFrom || dash : 'Custom point',
@@ -273,7 +280,8 @@ export function pointTableRows(points: readonly ExtraPoint[], values: Readonly<R
     p.weight === null ? dash : `${kgText(p.weight)}${TYPED_MARK}`,
     p.at ? `${p.at.x.toFixed(2)}${TYPED_MARK}` : dash,
     p.at ? `${p.at.y.toFixed(2)}${TYPED_MARK}` : dash,
-    [notPlacedText(p), p.notes.trim()].filter(Boolean).join('. '),
+    p.z == null ? dash : `${p.z.toFixed(2)}${TYPED_MARK}`,
+    [notPlacedText(p), (seen.get(p.label.toLowerCase()) ?? 0) > 1 ? 'Label also used for another point' : '', p.notes.trim()].filter(Boolean).join('. '),
   ]);
 }
 
@@ -290,7 +298,7 @@ interface TrackedPicks {
  * Update from PDF keeps a line of a cable pick when the array of the same name is in the new report and still has the pickups
  * the line uses. A line it cannot follow is cleared, so the pick shows as not placed until a new line is chosen, and is listed.
  */
-export function trackCablePicks(saved: Report, next: Report, picks: readonly CablePick[]): TrackedPicks {
+export function trackCablePicks(saved: Report, next: Report, picks: readonly CablePick[], cp: string = PREFIXES_DEFAULT.cp): TrackedPicks {
   const map = matchByName(saved, next);
   const reset: TrackedPicks['reset'] = [];
   const follow = (ref: LineRef | null, pick: string): LineRef | null => {
@@ -310,7 +318,7 @@ export function trackCablePicks(saved: Report, next: Report, picks: readonly Cab
   };
   let n = 0;
   const kept = picks.map((p) => {
-    const label = `CP${++n}`;
+    const label = `${cp}${++n}`;
     if (p.mirror) n++;
     return { ...p, a: follow(p.a, label), b: follow(p.b, label) };
   });
@@ -318,8 +326,8 @@ export function trackCablePicks(saved: Report, next: Report, picks: readonly Cab
 }
 
 /** The lines of cable picks that Update from PDF cannot follow, as entries of the list of changes the person confirms. */
-export function cablePickChanges(saved: Report, next: Report, picks: readonly CablePick[]): Change[] {
-  return trackCablePicks(saved, next, picks).reset.map((r) => ({
+export function cablePickChanges(saved: Report, next: Report, picks: readonly CablePick[], cp: string = PREFIXES_DEFAULT.cp): Change[] {
+  return trackCablePicks(saved, next, picks, cp).reset.map((r) => ({
     kind: 'changed',
     array: r.array || null,
     what: `Cable pick ${r.pick}, line from ${r.line}`,

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   BRIDGE_PICKUPS_MAX,
+  bridgeWeightTable,
   bridgeNotPlacedText,
+  bridgeOffPlotText,
+  bridgeSizeText,
   bridgeShares,
   bridgeTable,
   cableBridges,
@@ -24,6 +27,7 @@ import {
   savedWidth,
   withPickupAdded,
   withPickupRemoved,
+  withPickupsFitted,
   type CableBridge,
 } from './cable-bridges';
 
@@ -96,11 +100,11 @@ describe('pickups', () => {
   });
 
   it('are added as the last interior one and removed from there, keeping the ends and what was typed', () => {
-    const b = bridge({ pickups: [{ name: 'A', extra: '1' }, { name: 'B', extra: '2' }, { name: 'C', extra: '3' }] });
+    const b = bridge({ pickups: [{ extra: '1' }, { extra: '2' }, { extra: '3' }] });
     const more = withPickupAdded(b);
-    expect(more.pickups.map((p) => p.name)).toEqual(['A', 'B', '', 'C']);
-    expect(withPickupRemoved(more).pickups.map((p) => p.name)).toEqual(['A', 'B', 'C']);
-    expect(withPickupRemoved(withPickupRemoved(more)).pickups.map((p) => p.name)).toEqual(['A', 'C']);
+    expect(more.pickups.map((p) => p.extra)).toEqual(['1', '2', '', '3']);
+    expect(withPickupRemoved(more).pickups.map((p) => p.extra)).toEqual(['1', '2', '3']);
+    expect(withPickupRemoved(withPickupRemoved(more)).pickups.map((p) => p.extra)).toEqual(['1', '3']);
     const two = withPickupRemoved(withPickupRemoved(more));
     expect(withPickupRemoved(two)).toBe(two);
   });
@@ -139,7 +143,7 @@ describe('cableBridges', () => {
 
   it('shares the typed weight and adds each pickup its own additional weight, shown in whole kilograms', () => {
     const b = withPickups(4, { weight: '300' });
-    b.pickups[1] = { name: '', extra: '25.5' };
+    b.pickups[1] = { extra: '25.5' };
     const [plot] = cableBridges([b]);
     expect(plot?.pickups.map((p) => p.load)).toEqual([40, 135.5, 110, 40]);
     expect(plot?.weight).toBe(300);
@@ -147,18 +151,24 @@ describe('cableBridges', () => {
     expect(bare?.pickups.map((p) => p.load)).toEqual([null, null, null]);
   });
 
-  it('numbers the pickups TP1, TP2 ... across the whole show, a name keeping its place, and the twin after its bridge', () => {
+  it('labels the pickups CB1, CB2 ... across the whole show, the twin after its bridge with the same prefix and the next numbers', () => {
     const first = withPickups(3, { mirror: true });
-    first.pickups[1] = { name: 'Stage', extra: '5' };
+    first.pickups[1] = { extra: '5' };
     const second = withPickups(2, { x: '10' });
     const plots = cableBridges([first, second]);
     expect(plots.map((p) => p.label)).toEqual(['Bridge A', 'Bridge B', 'Bridge C']);
-    expect(plots[0]?.pickups.map((p) => p.label)).toEqual(['TP1', 'Stage', 'TP3']);
-    // The twin takes its own numbers, never the typed name, and keeps the additional weight.
+    expect(plots[0]?.pickups.map((p) => p.label)).toEqual(['CB1', 'CB2', 'CB3']);
+    // The twin takes the next numbers, and keeps the additional weight.
     expect(plots[1]?.twin).toBe(true);
-    expect(plots[1]?.pickups.map((p) => p.label)).toEqual(['TP4', 'TP5', 'TP6']);
+    expect(plots[1]?.pickups.map((p) => p.label)).toEqual(['CB4', 'CB5', 'CB6']);
     expect(plots[1]?.pickups.map((p) => p.extra)).toEqual([null, 5, null]);
-    expect(plots[2]?.pickups.map((p) => p.label)).toEqual(['TP7', 'TP8']);
+    expect(plots[2]?.pickups.map((p) => p.label)).toEqual(['CB7', 'CB8']);
+  });
+
+  it('puts the cable bridge prefix of Settings in front of the number, the twin keeping it, and uses CB when none is given', () => {
+    const plots = cableBridges([withPickups(2, { mirror: true }), withPickups(2, { x: '10' })], 'Stage');
+    expect(plots.map((p) => p.pickups.map((q) => q.label))).toEqual([['Stage1', 'Stage2'], ['Stage3', 'Stage4'], ['Stage5', 'Stage6']]);
+    expect(cableBridges([withPickups(2)])[0]?.pickups.map((q) => q.label)).toEqual(['CB1', 'CB2']);
   });
 
   it('turns the twin over the Y axis: X and azimuth reversed, the same height, length and loads', () => {
@@ -193,7 +203,7 @@ describe('cableBridges', () => {
     expect(close.corners).toBeNull();
     expect(cableBridges([withPickups(4)])[0]?.notPlaced).toBeUndefined();
     // A bridge that is not placed still has its numbers.
-    expect(cableBridges([newCableBridge(), bridge()])[1]?.pickups.map((p) => p.label)).toEqual(['TP3', 'TP4']);
+    expect(cableBridges([newCableBridge(), bridge()])[1]?.pickups.map((p) => p.label)).toEqual(['CB3', 'CB4']);
   });
 
   it('does not draw a figure that is typed and wrong as if it were blank: the bridge is not placed and says which to check', () => {
@@ -223,11 +233,12 @@ describe('cableBridges', () => {
   });
 
   it('names the labels that more than one point on the plot carries', () => {
-    const plots = cableBridges([withPickups(2, { pickups: [{ name: 'TP4', extra: '' }, { name: '', extra: '' }] })]);
+    const plots = cableBridges([withPickups(2), withPickups(2, { x: '9' })]);
     expect([...repeatedLabels(plots)]).toEqual([]);
-    expect([...repeatedLabels(plots, ['TP4', 'PA1'])]).toEqual(['TP4']);
-    const twice = cableBridges([withPickups(2, { pickups: [{ name: 'S', extra: '' }, { name: 'S', extra: '' }] })]);
-    expect([...repeatedLabels(twice)]).toEqual(['S']);
+    // A prefix of PA gives PA1, which an array pickup of the report may already have.
+    expect([...repeatedLabels(plots, ['CB4', 'PA1'])]).toEqual(['CB4']);
+    // The same label is the same in any case, so a custom point named c11 repeats the bridge's C11.
+    expect([...repeatedLabels(cableBridges([withPickups(2)], 'C1'), ['c11'])]).toEqual(['C11']);
   });
 
   it('takes a blank azimuth or width as its default', () => {
@@ -245,22 +256,86 @@ describe('bridgeTable', () => {
 
   it('has a row for each pickup with a star on the loads and the positions, and no Additional column when none is typed', () => {
     const t = bridgeTable(plots(), '-');
-    expect(t.columns).toEqual(['Point', 'Bridge', 'Share', 'Load (kg)', 'X (m)', 'Y (m)', 'Z (m)']);
+    expect(t.columns).toEqual(['Point', 'Bridge', 'Share', 'Guide load (kg*)', 'X (m)', 'Y (m)', 'Z (m)']);
     expect(t.widthsMm.reduce((a, b) => a + b, 0)).toBe(192);
-    expect(t.rows[0]).toEqual(['TP1', 'Bridge A, 3.06* m, tilt 11.3* degrees', '13.3%*', '40*', '0.00*', '10.00*', '0.00*']);
-    expect(t.rows[1]).toEqual(['TP2', 'Bridge A, 3.06* m, tilt 11.3* degrees', '36.7%*', '110*', '1.00*', '10.00*', '0.20*']);
+    expect(t.rows[0]).toEqual(['CB1', 'Bridge A, plan 3.00* m, along 3.06* m, tilt 11.3*°', '13.3%*', '40*', '0.00*', '10.00*', '0.00*']);
+    expect(t.rows[1]).toEqual(['CB2', 'Bridge A, plan 3.00* m, along 3.06* m, tilt 11.3*°', '36.7%*', '110*', '1.00*', '10.00*', '0.20*']);
   });
 
   it('adds the Additional column when one is typed, and says why a bridge is not placed', () => {
-    const b = bridge({ weight: '100', length: '', pickups: [{ name: '', extra: '12' }, newBridgePickup()] });
+    const b = bridge({ weight: '100', length: '', pickups: [{ extra: '12' }, newBridgePickup()] });
     const t = bridgeTable(cableBridges([b]), '-');
     expect(t.columns).toContain('Additional (kg)');
     expect(t.widthsMm.reduce((a, c) => a + c, 0)).toBe(192);
-    expect(t.rows[0]).toEqual(['TP1', 'Bridge A, not placed: type the length', '50.0%*', '12*', '62*', '-', '-', '-']);
+    expect(t.rows[0]).toEqual(['CB1', 'Bridge A, NOT ON PLOT: type the length', '50.0%*', '12*', '62*', '-', '-', '-']);
     expect(t.rows[1]?.[3]).toBe('-');
   });
 
+  it('says what a mirror is the mirror of, and marks a bridge that is not on the plot in capitals', () => {
+    const t = bridgeTable(cableBridges([withPickups(2, { mirror: true }), newCableBridge()]), '-');
+    expect([...new Set(t.rows.map((r) => r[1]))]).toEqual(['Bridge A, plan 3.00* m', 'Bridge B, mirror of Bridge A', 'Bridge C, NOT ON PLOT: type X and Y']);
+    expect(bridgeOffPlotText('bad azimuth')).toBe('NOT ON PLOT: check the azimuth');
+    expect(cableBridges([withPickups(2, { mirror: true })])[1]?.mirrorOf).toBe('Bridge A');
+    expect(cableBridges([withPickups(2)])[0]?.mirrorOf).toBeNull();
+  });
+
+  it('says not typed, and never just a dash, for a load with no bridge weight and a height with none typed', () => {
+    const none = bridgeTable(cableBridges([withPickups(2, { pickups: [{ extra: '5' }, newBridgePickup()] })]), '-');
+    expect(none.columns).toContain('Guide load (kg*)');
+    expect(none.rows[0]).toEqual(['CB1', 'Bridge A, plan 3.00* m', '50.0%*', '5*', 'not typed', '0.00*', '10.00*', 'not typed']);
+    const typed = bridgeTable(cableBridges([withPickups(2, { weight: '100', z1: '8' })]), '-');
+    expect(typed.rows[0]?.slice(3)).toEqual(['50*', '0.00*', '10.00*', '8.00*']);
+    expect(cableBridges([withPickups(2, { z2: '1' })])[0]?.heightTyped).toBe(true);
+    expect(cableBridges([withPickups(2)])[0]?.heightTyped).toBe(false);
+  });
+
+  it('adds up what each bridge weighs, a mirror as its own bridge, with not typed for a missing weight and the additional weights still totalled', () => {
+    const t = bridgeWeightTable(
+      cableBridges([
+        withPickups(3, { weight: '300', mirror: true, pickups: [{ extra: '10' }, newBridgePickup(), { extra: '2.5' }] }),
+        withPickups(2, { pickups: [{ extra: '5' }, newBridgePickup()] }),
+        withPickups(2),
+      ]),
+      '-',
+    );
+    expect(t.columns).toEqual(['Bridge', 'Pickups', 'Bridge and cable run (kg)', 'Additional (kg)', 'Total (kg)']);
+    expect(t.widthsMm.reduce((a, c) => a + c, 0)).toBe(192);
+    expect(t.rows).toEqual([
+      ['Bridge A', '3', '300*', '12.5*', '312.5*'],
+      ['Bridge B, mirror of Bridge A', '3', '300*', '12.5*', '312.5*'],
+      ['Bridge C', '2', 'not typed', '5*', '5*'],
+      ['Bridge D', '2', 'not typed', '-', 'not typed'],
+    ]);
+  });
+
+  it('says the size in full for the box, with the way the tilt runs, and shortly for a table', () => {
+    const [up] = cableBridges([withPickups(2, { z2: '0.6' })]);
+    expect(bridgeSizeText(up!, '', true)).toBe('plan 3.00 m, along bridge 3.06 m, tilt 11.3 degrees from horizontal, up towards point 2');
+    expect(bridgeSizeText(up!, '*')).toBe('plan 3.00* m, along 3.06* m, tilt 11.3*°');
+    const [down] = cableBridges([withPickups(2, { z2: '-0.6' })]);
+    expect(bridgeSizeText(down!, '', true)).toContain('down towards point 2');
+    expect(bridgeSizeText(down!, '*')).toBe('plan 3.00* m, along 3.06* m, tilt 11.3*°');
+  });
+
+  it('takes off the last interior pickups when the length is shortened, keeping the ends, and not while the length is half typed', () => {
+    const six = withPickups(6, { length: '5', pickups: ['1', '2', '3', '4', '5', '6'].map((extra) => ({ extra })) });
+    const fitted = withPickupsFitted({ ...six, length: '3' });
+    expect(fitted.bridge.pickups.map((p) => p.extra)).toEqual(['1', '2', '3', '6']);
+    expect(fitted.removed).toBe(2);
+    expect(fitted.extras).toBe(2);
+    expect(cableBridges([fitted.bridge])[0]?.notPlaced).toBeUndefined();
+    expect(withPickupsFitted({ ...six, length: '1' }).bridge.pickups.map((p) => p.extra)).toEqual(['1', '6']);
+    expect(withPickupsFitted({ ...six, length: '0.5' }).bridge.pickups).toHaveLength(2);
+    for (const half of ['', '.', '.5x', '-3', '0', '101', 'abc']) {
+      expect(withPickupsFitted({ ...six, length: half })).toEqual({ bridge: { ...six, length: half }, removed: 0, extras: 0 });
+    }
+    // Room for them all leaves the bridge as it is, and only blank ones are not counted as weights.
+    expect(withPickupsFitted(six).removed).toBe(0);
+    const blank = withPickups(5, { length: '5' });
+    expect(withPickupsFitted({ ...blank, length: '2' })).toMatchObject({ removed: 2, extras: 0 });
+  });
+
   it('says the length of a level bridge plainly', () => {
-    expect(bridgeTable(cableBridges([withPickups(2)]), '-').rows[0]?.[1]).toBe('Bridge A, 3.00* m');
+    expect(bridgeTable(cableBridges([withPickups(2)]), '-').rows[0]?.[1]).toBe('Bridge A, plan 3.00* m');
   });
 });

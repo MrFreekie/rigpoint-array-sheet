@@ -10,6 +10,11 @@ describe('cloud link', () => {
     for (const bad of ['', 'example.com', 'ftp://example.com', 'javascript:alert(1)', 'https://', 'https://exa mple.com', 'https://u:p@example.com', `https://example.com/${'a'.repeat(CLOUD_URL_MAX)}`]) expect(isCloudUrl(bad)).toBe(false);
   });
 
+  it('refuses an address with a bracket, backslash, angle bracket, quote mark or character outside plain ASCII, which mean something inside a PDF string', () => {
+    for (const bad of ['https://a.co/)/S/JavaScript/JS(app.alert(1)', 'https://a.co/x)', 'https://a.co/(x', 'https://a.co/x\\', 'https://a.co/<x>', 'https://a.co/"x', "https://a.co/'x", 'https://a.co/caf\u00e9', 'https://a.co/\u202ex', 'https://a.co/\u{1F600}']) expect(isCloudUrl(bad)).toBe(false);
+    expect(isCloudUrl('https://a.co/x%29%28%5C?q=1&r=2#top')).toBe(true);
+  });
+
   it('prints only a valid address', () => {
     expect(cloudUrlOf({ cloudUrl: ' https://example.com/x ' })).toBe('https://example.com/x');
     expect(cloudUrlOf({ cloudUrl: 'nonsense' })).toBe('');

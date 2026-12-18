@@ -28,6 +28,19 @@ describe('Settings', () => {
     expect(out).not.toContain('Ground offset for every array');
   });
 
+  it('has a box for the label prefix of each kind of point, with the usual value, and warns, without blocking, when two kinds share one', () => {
+    const d = docOf('a');
+    const out = html(d);
+    for (const name of ['Array pickups', 'Cable picks', 'Cable bridges', 'Custom points']) expect(out).toContain(`>${name}</label>`);
+    for (const v of ['PA', 'CP', 'CB', 'C']) expect(out).toContain(`value="${v}"`);
+    expect(out).toContain('Usually CB. Up to 4 letters or digits, kept as typed.');
+    expect(out).not.toContain('prefix-warning');
+    const same = html({ ...d, job: { ...d.job, prefixCp: 'pa' } });
+    expect(same).toContain('data-testid="prefix-warning"');
+    expect(same).toContain('Array pickups and Cable picks use the same prefix, so their labels can repeat.');
+    expect(same).toContain('role="status"');
+  });
+
   it('offers the mirrored arrays tick when the report has mirror images, and says so when it has none', () => {
     expect(html(docOf('a'))).toContain('Show the 9 mirrored arrays too (exact mirror images are hidden)');
     expect(html(docOf('a'), false, true)).toContain('checked=""');
@@ -91,8 +104,8 @@ describe('Settings', () => {
     const buttons = out.match(/<button[^>]*disabled=""[^>]*>[^<]*</g) ?? [];
     expect(buttons.map((b) => b.replace(/<[^>]*>/g, '').replace('<', ''))).toEqual(expect.arrayContaining(['Reset to the usual sizes']));
     const inputs = out.match(/<input[^>]*disabled=""/g) ?? [];
-    // Every size field (the report's types), the four symbol fields, the grid size, the side labels tick and the logo picture. The mirrors tick stays on: it is a view choice.
-    expect(inputs.length).toBe(fields + 4 + 1 + 1 + 1);
+    // Every size field (the report's types), the four symbol fields, the four label prefixes, the grid size, the side labels tick and the logo picture. The mirrors tick stays on: it is a view choice.
+    expect(inputs.length).toBe(fields + 4 + 4 + 1 + 1 + 1);
     expect(out).not.toMatch(/<input type="checkbox"(?![^>]*disabled)[^>]*>(?=<span>Show side labels)/);
   });
 });

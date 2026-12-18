@@ -8,11 +8,14 @@ export const CLOUD_URL_MAX = 100;
 export const CLOUD_LINK_HEADING = 'Cloud Link';
 export const CLOUD_LINK_LABEL = 'Click the link or scan the QR code to find the most up to date version of this document.';
 
-/** True for a web address (http or https, a host, no spaces or control characters) of at most CLOUD_URL_MAX characters. */
+/**
+ * True for a web address (http or https, a host, plain ASCII, no spaces, control characters, brackets, backslashes or quote marks) of at
+ * most CLOUD_URL_MAX characters. Those characters have a meaning inside a PDF string, so an address with one is not printed or linked.
+ */
 export function isCloudUrl(text: string): boolean {
   if (text.length === 0 || text.length > CLOUD_URL_MAX) return false;
   // eslint-disable-next-line no-control-regex
-  if (/[\s\u0000-\u001f\u007f]/.test(text)) return false;
+  if (/[\s\u0000-\u001f\u007f()\\<>"']/.test(text) || /[^\u0021-\u007e]/.test(text)) return false;
   try {
     const u = new URL(text);
     return (u.protocol === 'https:' || u.protocol === 'http:') && u.hostname !== '' && u.username === '' && u.password === '';

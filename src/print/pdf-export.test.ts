@@ -7,7 +7,7 @@ import { parseFixture } from '../testing/fixtures';
 import { newDoc, withOnPlot, withPlotPrinted, withPrinted, type Doc } from '../ui/document';
 import { sheetModel } from '../ui/sheet-model';
 import { CREDIT_TEXT, printFooter } from './footer';
-import { renderPdf } from './pdf-export';
+import { addLink, linkTarget, renderPdf } from './pdf-export';
 
 const FOOTER = printFooter({
   appVersion: '0.1.0',
@@ -21,7 +21,7 @@ const FOOTER = printFooter({
 
 function sampleDoc(name: 'a' | 'b' | 'c' | 'e' = 'a'): Doc {
   const doc = newDoc(parseFixture(name), `${name}.pdf`);
-  doc.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme Audio', zAxisZero: 'Arena floor', defaultOffset: '', origin: 'DSE', sideLabels: true, gridM: 10, notes: '', showDate: '', cloudUrl: '', logo: '' };
+  doc.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme Audio', zAxisZero: 'Arena floor', defaultOffset: '', origin: 'DSE', sideLabels: true, gridM: 10, notes: '', showDate: '', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', logo: '' };
   return doc;
 }
 
@@ -69,6 +69,31 @@ describe('renderPdf', () => {
     expect((await PDFDocument.load(without.bytes)).getPages()[without.pages - 1]!.node.Annots()?.size() ?? 0).toBe(0);
   });
 
+  it('writes a link address so that a bracket or backslash cannot end its string, and does not link an address that has one', async () => {
+    expect(linkTarget('https://a.co/x?q=1')).toBe('https://a.co/x?q=1');
+    expect(linkTarget('https://a.co/)/S/JavaScript/JS(app.alert(1)')).toBe('https://a.co/%29/S/JavaScript/JS%28app.alert%281%29');
+    expect(linkTarget('https://a.co/x\\')).toBe('https://a.co/x%5C');
+    // Open the bytes of a page with such links: each is one string, and nothing in them is an action of its own.
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage();
+    const hostile = ['https://a.co/)/S/JavaScript/JS(app.alert(1)', 'https://a.co/x\\', 'https://a.co/(', 'https://a.co/a\\)b'];
+    for (const url of hostile) addLink(pdf, page, [0, 0, 10, 10], url);
+    const raw = Buffer.from(await pdf.save({ useObjectStreams: false })).toString('latin1');
+    expect(raw).not.toContain('/JS(');
+    expect(raw).not.toContain(')/S/JavaScript');
+    const back = await PDFDocument.load(Buffer.from(raw, 'latin1'));
+    const annots = back.getPages()[0]!.node.Annots()!;
+    const actions = hostile.map((_, i) => back.context.lookup(annots.get(i), PDFDict).lookup(PDFName.of('A'), PDFDict));
+    expect(actions.map((a) => a.get(PDFName.of('URI'))?.toString())).toEqual(hostile.map((u) => `(${linkTarget(u)})`));
+    for (const a of actions) expect([...a.keys()].map((k) => k.toString()).sort()).toEqual(['/S', '/Type', '/URI']);
+    // A document whose cloud link has a bracket is printed with no link, and without the address.
+    const doc = sampleDoc();
+    doc.job = { ...doc.job, cloudUrl: 'https://a.co/)/S/JavaScript/JS(app.alert(1)', logo: '' };
+    const made = await make(doc);
+    expect(made.all).not.toContain('Cloud Link');
+    expect((await PDFDocument.load(made.bytes)).getPages()[made.pages - 1]!.node.Annots()?.size() ?? 0).toBe(0);
+  });
+
   it('puts four arrays on a page, then the rigging plot, then the rigging summary last: report A is five pages', async () => {
     const { pages, text } = await make(sampleDoc());
     expect(pages).toBe(5); // 9 arrays = 4 + 4 + 1, then the plot, then the rigging page
@@ -88,7 +113,7 @@ describe('renderPdf', () => {
 
   it('prints the show date, UK style, on every panel, the plot and the rigging page, and nothing when there is none', async () => {
     const doc = sampleDoc();
-    doc.job = { ...doc.job, showDate: '2026-10-23', cloudUrl: '', logo: '' };
+    doc.job = { ...doc.job, showDate: '2026-10-23', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', logo: '' };
     const withDate = await make(doc);
     for (let p = 1; p <= withDate.pages; p++) expect(withDate.text(p), `page ${p}`).toContain('23/10/2026');
     const without = await make(sampleDoc());

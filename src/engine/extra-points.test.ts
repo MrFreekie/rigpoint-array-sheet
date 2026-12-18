@@ -54,6 +54,15 @@ describe('the lines a cable pick can be made from', () => {
     expect(choices.at(-1)?.label).toBe('PA12, XZ Sym of Copy of YZ Sym of Left (azimuth)');
   });
 
+  it('puts the pairs in the order of the plot numbers, whatever digits the array names end in', () => {
+    const { points } = setup('e');
+    // The first array on the plot has the highest number at the end of its name, so a sort on the label's last digits would put it last.
+    const renamed = points.map((p) => ({ ...p, source: `Hang ${100 - p.arrayIndex}` }));
+    const pairs = lineChoices(renamed).filter((c) => c.ref.pickup === 'pair');
+    expect(pairs.map((c) => c.label.split(',')[0])).toEqual(lineChoices(points).filter((c) => c.ref.pickup === 'pair').map((c) => c.label.split(',')[0]));
+    expect(pairs[0]?.label).toBe('PA1 and PA2, Hang 100');
+  });
+
   it('offers no pair for an array with one pickup', () => {
     const { points } = setup('a');
     expect(lineChoices(points).every((c) => c.ref.pickup !== 'pair')).toBe(true);
@@ -163,8 +172,8 @@ describe('the rigging summary table of cable picks and custom points', () => {
       sources,
     );
     expect(pointTableRows(list, defaultSymbolValues(), '-')).toEqual([
-      ['CP1', 'PA1 azimuth with PA3 azimuth', '0.5 t', '150*', '10.00*', '-4.14*', 'Feeder'],
-      ['FOH', 'Custom point', '1 t', '-', '-', '-', 'Not placed: type X and Y. Delay'],
+      ['CP1', 'PA1 azimuth with PA3 azimuth', '0.5 t', '150*', '10.00*', '-4.14*', '-', 'Feeder'],
+      ['FOH', 'Custom point', '1 t', '-', '-', '-', '-', 'Not placed: type X and Y. Delay'],
     ]);
   });
 });

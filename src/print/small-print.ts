@@ -49,7 +49,7 @@ export const TYPED_VALUES_SENTENCE = 'All values are from Soundvision unless mar
  * them. It is printed only when a bridge is on the page, on the plot, in the summary's footnotes and in the DXF notes.
  */
 export const BRIDGE_GUIDE_SENTENCE =
-  'On a cable bridge, a * also marks a figure worked out in the app from what you type: its positions, heights, length, tilt, shares and pickup loads. They are a guide from simple maths, treating the bridge as a continuous beam over equal spans on rigid supports. This is a design aid: check every figure before use.';
+  'On a cable bridge, a * also marks a figure worked out in the app from what you type: its positions, heights, length, tilt, shares and guide loads. The guide loads are not a rating or a working load limit. They come from simple maths that shares an even bridge weight as a continuous beam over equal spans on rigid supports, and tilt never changes a share. This is a design aid: check every figure before use.';
 
 /** The paragraphs of the small print the rigging summary prints: all of them, and the one about cable bridges only when one is listed. */
 export const smallPrintFor = (bridgeListed: boolean): typeof SMALL_PRINT => SMALL_PRINT.filter((p) => !p.bridgeOnly || bridgeListed);

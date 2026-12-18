@@ -165,6 +165,24 @@ export const MIGRATIONS: Record<number, Migration> = {
   // Version 25 added cable bridges, typed for the rigging plot: two ends, pickups spread between them and a bridge weight shared over
   // the pickups as a guide. Earlier files had none. An older copy of the app would drop them when it saved, so it refuses version 25 files.
   24: (file) => ({ ...file, cable_bridges: [] }),
+  // Version 26 added the label prefix of each kind of point, typed once for the show (PA, CP, CB, and C for a custom point with no
+  // name), and a height for a custom point. Earlier files used those letters and had no heights. A name typed for a cable bridge
+  // pickup in version 25 is dropped, because the labels now come from the prefix. An older copy of the app would lose the prefixes
+  // and heights when it saved, so it refuses version 26 files.
+  25: (file) => {
+    const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+    const job = file['job'];
+    const list = file['cable_bridges'];
+    const points = file['custom_points'];
+    return {
+      ...file,
+      ...(isObject(job) ? { job: { ...job, prefix_pa: 'PA', prefix_cp: 'CP', prefix_cb: 'CB', prefix_custom: 'C' } } : {}),
+      ...(Array.isArray(list)
+        ? { cable_bridges: list.map((b: unknown) => (isObject(b) ? { ...b, pickups: Array.isArray(b['pickups']) ? b['pickups'].map((p: unknown) => (isObject(p) ? { extra: p['extra'] } : p)) : b['pickups'] } : b)) }
+        : {}),
+      ...(Array.isArray(points) ? { custom_points: points.map((p: unknown) => (isObject(p) ? { ...p, z: '' } : p)) } : {}),
+    };
+  },
 };
 
 export function migrate(

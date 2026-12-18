@@ -3,6 +3,7 @@
 import { parseDepthM } from '../engine/depth';
 import { SHAPES, symbolValue, type PickupSide, type SymbolValues } from '../engine/markers';
 import { numberPickups, plotArrays } from '../engine/plot';
+import { prefixesOf } from '../engine/prefixes';
 import { depthOf, markerOf, plotShown, type Doc } from '../files/doc';
 import { choicesFrom, extraKgFor, type SheetModel } from '../ui/sheet-model';
 import { addKg, sumKg } from '../engine/extra-weight';
@@ -10,7 +11,8 @@ import type { PointLabel } from '../engine/sheet';
 import { panelHeader } from './panel-header';
 import { riggingSubtitle } from './pdf-layout';
 import { placedLayers } from '../engine/underlay';
-import { parseCoord } from '../engine/extra-points';
+import { parseCoord, pointTableRows } from '../engine/extra-points';
+import { NOT_STATED } from '../ui/format';
 import type { PlotInput } from './plot-layout';
 import { cloudUrlOf } from '../files/cloud-url';
 import { qrMatrix } from './qr';
@@ -28,9 +30,9 @@ export function plotForPrint(doc: Doc, model: SheetModel): PlotContent | null {
  * The rigging point number (PA1, PA2 ...) of each pickup on the plot, for the rigging summary: the same arrays and the same
  * numbering as plotContent, so the two always agree. A pickup of an array that is not on the plot has no number (blank).
  */
-export function pointLabelOf(model: SheetModel): PointLabel {
+export function pointLabelOf(model: SheetModel, prefix?: string): PointLabel {
   const { drawn } = plotArrays(model.sources, model.plottedSources);
-  const labels = new Map(numberPickups(drawn).map((p) => [`${p.arrayIndex}:${p.which}`, p.label]));
+  const labels = new Map(numberPickups(drawn, undefined, undefined, prefix).map((p) => [`${p.arrayIndex}:${p.which}`, p.label]));
   return (arrayIndex, side) => labels.get(`${arrayIndex}:${side}`) ?? '';
 }
 
@@ -41,7 +43,19 @@ export function pointLabelOf(model: SheetModel): PointLabel {
 export function extraPointsOf(doc: Doc, model: SheetModel): ExtraPoint[] {
   if (doc.cablePicks.length === 0 && doc.customPoints.length === 0) return [];
   const { drawn } = plotArrays(model.sources, model.plottedSources, (i) => parseDepthM(depthOf(doc, i)));
-  return extraPoints(doc.cablePicks, doc.customPoints, numberPickups(drawn), model.sources);
+  return extraPoints(doc.cablePicks, doc.customPoints, numberPickups(drawn, undefined, undefined, doc.job.prefixPa), model.sources, prefixesOf(doc.job));
+}
+
+/**
+ * The rows of the rigging summary's table of cable picks and custom points, with the labels the arrays and the cable bridges use so
+ * that a repeated label is flagged. The screen, the print view and the PDF use these rows.
+ */
+export function pointRowsOf(doc: Doc, model: SheetModel): string[][] {
+  const extras = extraPointsOf(doc, model);
+  if (extras.length === 0) return [];
+  const { drawn } = plotArrays(model.sources, model.plottedSources);
+  const others = [...numberPickups(drawn, undefined, undefined, doc.job.prefixPa).map((p) => p.label), ...cableBridges(doc.cableBridges, doc.job.prefixCb).flatMap((b) => b.pickups.map((p) => p.label))];
+  return pointTableRows(extras, doc.symbolValues, NOT_STATED, others);
 }
 
 /** Null when no array on the plot can be drawn, in which case there is nothing to show. */
@@ -56,7 +70,7 @@ export function plotContent(doc: Doc, model: SheetModel): PlotContent | null {
   };
   // An additional weight typed for a pickup is added to its motor load and to its array's stated total, in whole hundredths.
   const extraOf = extraKgFor(doc, model);
-  const points = numberPickups(drawn, undefined, symbolOf).map((p) => {
+  const points = numberPickups(drawn, undefined, symbolOf, doc.job.prefixPa).map((p) => {
     const extra = extraOf(p.arrayIndex, p.which);
     return extra === null ? p : { ...p, load: addKg(p.load, extra), typed: true };
   });
@@ -64,8 +78,8 @@ export function plotContent(doc: Doc, model: SheetModel): PlotContent | null {
     const extras = a.pickups.map((p) => extraOf(a.index, p.which)).filter((v): v is number => v !== null);
     return extras.length === 0 || a.totalWeight === null ? a : { ...a, totalWeight: sumKg(a.totalWeight, ...extras), typedTotal: true };
   });
-  const extras = extraPoints(doc.cablePicks, doc.customPoints, points, model.sources);
-  const bridges = cableBridges(doc.cableBridges);
+  const extras = extraPoints(doc.cablePicks, doc.customPoints, points, model.sources, prefixesOf(doc.job));
+  const bridges = cableBridges(doc.cableBridges, doc.job.prefixCb);
   // Anything typed in the app, or worked out from what was typed, ends in a star on the page, so the page says so.
   const typedValues = drawn.some((a) => a.pickups.some((p) => extraOf(a.index, p.which) !== null)) || extras.some((e) => e.at !== null) || placedBridges(bridges).length > 0;
   return {

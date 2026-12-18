@@ -1,7 +1,7 @@
 // Cable picks and custom points: the two pop-outs beside Venue, the plot, the rigging summary and the saved file.
 
 import { expect, test, type Page } from '@playwright/test';
-import { openPdf, samplePdf, save, start } from './helpers';
+import { inSettings, openPdf, samplePdf, save, start } from './helpers';
 
 const preview = (page: Page) => page.getByTestId('plot-svg').first();
 
@@ -26,7 +26,7 @@ test('a cable pick from two single pickups lands on the plot and in the rigging 
   await expect(table).toContainText('PA1 azimuth with PA3 azimuth');
   await expect(table).toContainText('Mirror of CP1');
   const saved = await save(page);
-  expect(saved.json['format']).toBe('arraysheet/25');
+  expect(saved.json['format']).toBe('arraysheet/26');
   expect(saved.json['cable_picks']).toEqual([expect.objectContaining({ weight: '150', mirror: true, shape: 'half' })]);
 });
 
@@ -54,4 +54,61 @@ test('a custom point takes its typed name and place, and C1 when it has no name'
   await expect(table).toContainText('Custom point');
   const saved = await save(page);
   expect(saved.json['custom_points']).toEqual([expect.objectContaining({ name: 'FOH', x: '0', y: '-20' }), expect.objectContaining({ name: '', x: '2', y: '3' })]);
+});
+
+test('a custom point can have a Z height, and a name that is another label on the plot is warned about', async ({ page }) => {
+  await start(page);
+  await openPdf(page, samplePdf('a'));
+  await page.getByTestId('custom-points-button').click();
+  const dialog = page.getByRole('dialog', { name: 'Custom points' });
+  await dialog.getByTestId('add-custom-point').click();
+  await dialog.getByLabel('Name, point 1').fill('Delay');
+  await dialog.getByLabel('X (m), point 1').fill('4');
+  await dialog.getByLabel('Y (m), point 1').fill('-6');
+  await dialog.getByLabel('Z height (m), point 1').fill('4.2');
+  // Only a height can be typed.
+  await dialog.getByLabel('Z height (m), point 1').pressSequentially('x');
+  await expect(dialog.getByLabel('Z height (m), point 1')).toHaveValue('4.2');
+  await expect(dialog.getByTestId('custom-name-warning')).toHaveCount(0);
+  // PA1 is the label of an array pickup in this report.
+  await dialog.getByLabel('Name, point 1').fill('PA1');
+  await expect(dialog.getByTestId('custom-name-warning')).toContainText('The label PA1 is used for more than one point on the plot');
+  await dialog.getByLabel('Name, point 1').fill('Delay');
+  await expect(dialog.getByTestId('custom-name-warning')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(preview(page)).toContainText(/Custom point Z\s*4\.20\* m/);
+  await expect(page.getByTestId('rigging-extra-points')).toContainText('4.20*');
+  const saved = await save(page);
+  expect(saved.json['custom_points']).toEqual([expect.objectContaining({ name: 'Delay', z: '4.2' })]);
+});
+
+test('the prefixes in Settings rename the labels of the plot, the tables and the saved file', async ({ page }) => {
+  await start(page);
+  await openPdf(page, samplePdf('a'));
+  await page.getByTestId('custom-points-button').click();
+  const dialog = page.getByRole('dialog', { name: 'Custom points' });
+  await dialog.getByTestId('add-custom-point').click();
+  await dialog.getByLabel('X (m), point 1').fill('2');
+  await dialog.getByLabel('Y (m), point 1').fill('3');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(preview(page)).toContainText('PA1');
+  await expect(preview(page)).toContainText('C1');
+  await inSettings(page, async (settings) => {
+    await settings.getByLabel('Array pickups', { exact: true }).fill('AP');
+    await settings.getByLabel('Custom points', { exact: true }).fill('K');
+    // A prefix is letters or digits, and a blank one is not taken: the old one comes back when the box is left.
+    await settings.getByLabel('Custom points', { exact: true }).fill('');
+    await settings.getByLabel('Custom points', { exact: true }).blur();
+    await expect(settings.getByLabel('Custom points', { exact: true })).toHaveValue('K');
+    await settings.getByLabel('Cable picks', { exact: true }).fill('AP');
+    await expect(settings.getByTestId('prefix-warning')).toContainText('Array pickups and Cable picks use the same prefix');
+    await settings.getByLabel('Cable picks', { exact: true }).fill('CP');
+  });
+  await expect(preview(page)).toContainText('AP1');
+  await expect(preview(page)).not.toContainText('PA1');
+  await expect(preview(page)).toContainText('K1');
+  await expect(page.getByTestId('rigging-pickups')).toContainText('AP1');
+  await expect(page.getByTestId('rigging-extra-points')).toContainText('K1');
+  const saved = await save(page);
+  expect(saved.json['job']).toEqual(expect.objectContaining({ prefix_pa: 'AP', prefix_cp: 'CP', prefix_cb: 'CB', prefix_custom: 'K' }));
 });

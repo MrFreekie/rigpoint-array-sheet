@@ -124,6 +124,16 @@ describe('the DXF with cable picks and custom points', () => {
     expect(text).toMatch(/8\r\nCABLE_PICK_LINES\r\n10\r\n7840\r\n20\r\n7090\r\n30\r\n0\r\n11\r\n0\r\n21\r\n4990\r\n/);
     expect(text).toContain('CP1  150* kg');
   });
+
+  it('says that a custom point with a Z typed carries height, and says nothing when none does', () => {
+    const noted = (doc: Doc) => {
+      const text = plotDxf({ ...plotOf(doc).content, footer: () => '' }, estimateWidth)!;
+      return [...text.matchAll(/\r\n1\r\n([^\r]*)/g)].map((m) => m[1]).join(' ');
+    };
+    expect(noted(typedDoc())).not.toContain('carry height');
+    const withZ = withCustomPoints(typedDoc(), [{ ...newCustomPoint(), name: 'FOH', x: '0', y: '-14', z: '4.2' }]);
+    expect(noted(withZ)).toContain('Only the custom points with a Z typed carry height, in millimetres from the Soundvision zero as typed, with no ground offset taken off. Everything else is at height 0.');
+  });
 });
 
 describe('the rigging summary with cable picks and custom points', () => {
@@ -132,9 +142,9 @@ describe('the rigging summary with cable picks and custom points', () => {
 
   it('lists every point, the one not placed with the reason', () => {
     expect(rows.map((r) => r[0])).toEqual(['CP1', 'CP2', 'CP3', 'FOH', 'C1']);
-    expect(rows[0]).toEqual(['CP1', 'PA3/PA4 with PA1/PA2', '0.5 t', '150*', '0.00*', '4.99*', 'Multicore']);
+    expect(rows[0]).toEqual(['CP1', 'PA3/PA4 with PA1/PA2', '0.5 t', '150*', '0.00*', '4.99*', NOT_STATED, 'Multicore']);
     expect(rows[1]?.[1]).toBe('Mirror of CP1');
-    expect(rows[2]).toEqual(['CP3', NOT_STATED, '0.5 t', NOT_STATED, NOT_STATED, NOT_STATED, 'Not placed: choose both lines']);
+    expect(rows[2]).toEqual(['CP3', NOT_STATED, '0.5 t', NOT_STATED, NOT_STATED, NOT_STATED, NOT_STATED, 'Not placed: choose both lines']);
   });
 
   it('shows the table on screen and in the PDF, and leaves it out when there are none', () => {
