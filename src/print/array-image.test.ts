@@ -59,7 +59,7 @@ describe('layoutCardImage', () => {
     expect(t.filter((x) => x === 'KARA II')).toHaveLength(15);
     expect(t).toContain('90 On');
     expect(t).toContain(options.footer);
-    expect(t).toContain('Created with RigPoint Array Sheet. Find it at https://mrfreekie.github.io/rigpoint-array-sheet/');
+    expect(t).toContain('Created with RigPoint Array Sheet. Find it at https://arraysheet.freekieaudio.uk/');
     expect(CREDIT_TEXT).not.toMatch(/[–—-]\s/);
   });
 

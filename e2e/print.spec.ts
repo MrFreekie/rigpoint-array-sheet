@@ -92,7 +92,7 @@ test('report A: nine arrays print four to a page, then the plot and the rigging 
   await expect(page.locator('.as-watermark')).toHaveCount(11);
   await expect(page.locator('[data-testid=print-page] > .as-watermark')).toHaveCount(2);
   await expect(pages(page).nth(2).locator('.as-panel-footer')).toHaveText(
-    /^RigPoint Array Sheet \d+\.\d+\.\d+ · Soundvision 2026\.3\.1 · .+\.arraysheet\.json \(not saved\) · Printed \d{2}\/\d{2}\/\d{4} \d{2}:\d{2} · Page 3 of 5Created with RigPoint Array Sheet\. Find it at https:\/\/mrfreekie\.github\.io\/rigpoint-array-sheet\/$/,
+    /^RigPoint Array Sheet \d+\.\d+\.\d+ · Soundvision 2026\.3\.1 · .+\.arraysheet\.json \(not saved\) · Printed \d{2}\/\d{2}\/\d{4} \d{2}:\d{2} · Page 3 of 5Created with RigPoint Array Sheet\. Find it at https:\/\/arraysheet\.freekieaudio\.uk\/$/,
   );
   // Every pocket panel says whose it is and which file it came from, so a folded card still has an identity.
   await expect(page.locator('.as-cell .as-panel-head')).toHaveCount(9);
@@ -106,7 +106,7 @@ test('report A: nine arrays print four to a page, then the plot and the rigging 
   await expect(last).toContainText('Rigging summary');
   await expect(last).toContainText('KARA II R Out');
   await expect(last.getByTestId('print-qr').locator('svg path')).toHaveAttribute('d', /^M\d+ \d+h\d+v1h-\d+z/);
-  await expect(last.getByTestId('print-qr')).toContainText('https://mrfreekie.github.io/rigpoint-array-sheet/');
+  await expect(last.getByTestId('print-qr')).toContainText('https://arraysheet.freekieaudio.uk/');
   await expect(last.getByTestId('print-small-print')).toContainText('provided as it is, without warranty');
   await expect(last.getByTestId('print-small-print')).toContainText('Soundvision and L-Acoustics are trademarks of their owners.');
 });
@@ -685,7 +685,7 @@ for (const name of ['a', 'c', 'e'] as const) {
 test('the plot preview and the print view carry the credit line', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
-  const credit = 'Created with RigPoint Array Sheet. Find it at https://mrfreekie.github.io/rigpoint-array-sheet/';
+  const credit = 'Created with RigPoint Array Sheet. Find it at https://arraysheet.freekieaudio.uk/';
   await expect(page.getByTestId('plot-preview').getByText(credit)).toBeVisible();
   await expect(page.getByTestId('print-plot').getByText(credit)).toHaveCount(1);
 });

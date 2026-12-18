@@ -16,9 +16,9 @@ Notes for anyone changing the code. If you only want to use the app, see the [RE
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Development server at http://localhost:5173/rigpoint-array-sheet/ |
+| `npm run dev` | Development server at http://localhost:5173/ |
 | `npm run build` | Typecheck, then a production build into `dist/` with the strict CSP added |
-| `npm run preview` | Serves the production build at http://localhost:4173/rigpoint-array-sheet/ |
+| `npm run preview` | Serves the production build at http://localhost:4173/ |
 | `npm run typecheck` | TypeScript in strict mode |
 | `npm run lint` | ESLint, including the rule that keeps the engine pure |
 | `npm test` | All tests |

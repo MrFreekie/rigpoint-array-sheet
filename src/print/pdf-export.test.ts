@@ -128,7 +128,7 @@ describe('renderPdf', () => {
     expect(t).toContain('PA1');
     expect(t).toContain('Soundvision origin: DSE');
     expect(t).toContain('This plot is drawn only from the Soundvision report.');
-    expect(t).toContain('Created with RigPoint Array Sheet. Find it at https://mrfreekie.github.io/rigpoint-array-sheet/');
+    expect(t).toContain('Created with RigPoint Array Sheet. Find it at https://arraysheet.freekieaudio.uk/');
     expect(t).toContain(`Page ${plot + 1} of ${pages.length}`);
     expect(text(plot + 2)).toContain('Rigging summary');
     // The landscape top left corner lands at the portrait bottom left: the heading starts near the left edge and the foot of the sheet.
@@ -219,7 +219,7 @@ describe('renderPdf', () => {
   it('has the QR address and the approved small print on the last page', async () => {
     const { text } = await make(sampleDoc());
     // The address is wrapped under the code, so join the pieces before looking for it.
-    expect(text(5).replace(/ /g, '')).toContain('https://mrfreekie.github.io/rigpoint-array-sheet/');
+    expect(text(5).replace(/ /g, '')).toContain('https://arraysheet.freekieaudio.uk/');
     expect(text(5)).toContain('is provided as it is, without warranty');
     expect(text(5)).toContain('Soundvision and L-Acoustics are trademarks of their owners.');
   });
