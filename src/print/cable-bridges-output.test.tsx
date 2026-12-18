@@ -41,8 +41,6 @@ function bridgeDoc(extra = true): Doc {
   return withCableBridges(doc, extra ? [a, newCableBridge()] : [a]);
 }
 
-const PT_PER_MM = 72 / 25.4;
-
 const plotOf = (doc: Doc) => {
   const content = plotContent(doc, sheetModel(doc, false))!;
   return { content, pages: layoutPlotPages({ ...content, footer: () => '' }, estimateWidth) };
@@ -55,38 +53,12 @@ describe('the rigging plot with cable bridges', () => {
     // 300 kg over four supports is 40, 110, 110, 40, and the 10 kg typed for the first goes on top.
     for (const label of ['CB1  50* kg', 'CB2  110* kg', 'CB3  110* kg', 'CB4  40* kg', 'CB5  50* kg', 'CB8  40* kg']) expect(t).toContain(label);
     expect(t).toContain('Bridge A');
-    // The twin says so, a tilt says which way it runs, and the ends are numbered. The weight is in the table and the box, not on the plot.
+    // The twin says so, a tilt says which way it runs, and the ends carry no numbers. The weight is in the table and the box, not on the plot.
     expect(t).toContain('Bridge B (mirror)');
-    expect(t.filter((x) => x === 'Tilt 11.3* deg, up towards 2')).toHaveLength(2);
-    expect(t.filter((x) => x === '1' || x === '2')).toHaveLength(4);
+    expect(t.filter((x) => x.startsWith('Tilt 11.3* deg, up towards CB'))).toHaveLength(2);
+    expect(t.filter((x) => x === '1' || x === '2')).toHaveLength(0);
     expect(t.some((x) => x.includes('Weight'))).toBe(false);
     expect(t.some((x) => x.startsWith('CB9') || x.startsWith('Bridge C'))).toBe(false);
-  });
-
-  it('keeps the end numbers inside the frame and clear of every other label', () => {
-    // A bridge that runs close to the left edge of the frame, so its number 1 has to be pulled in, and one in the middle.
-    const doc = withCableBridges(bridgeDoc(), [
-      { ...newCableBridge(), x: '-60', y: '-8', azimuth: '90', length: '3' },
-      { ...newCableBridge(), x: '2', y: '6', azimuth: '0', length: '4' },
-    ]);
-    const page = plotOf(doc).pages[0]!;
-    const plan = page.plan!;
-    const size = 5.5;
-    const boxOf = (t: { text: string; x: number; y: number; bold: boolean }) => ({ x0: t.x, y0: t.y, x1: t.x + estimateWidth(t.text, size, t.bold) / PT_PER_MM, y1: t.y + 2.4 });
-    const numbers = plan.texts.filter((t) => t.kind === 'bridge' && (t.text === '1' || t.text === '2'));
-    expect(numbers.length).toBeGreaterThanOrEqual(4);
-    for (const n of numbers) {
-      expect(n.x).toBeGreaterThanOrEqual(plan.frame.x0);
-      expect(n.x).toBeLessThanOrEqual(plan.frame.x1);
-      expect(n.y).toBeGreaterThanOrEqual(plan.frame.y0);
-      expect(n.y).toBeLessThanOrEqual(plan.frame.y1);
-      const mine = boxOf(n);
-      for (const other of plan.texts.filter((t) => t !== n && (t.kind === 'pickup' || t.kind === 'array' || t.kind === 'bridge'))) {
-        const o = boxOf(other);
-        const overlaps = mine.x0 < o.x1 && o.x0 < mine.x1 && mine.y0 < o.y1 && o.y0 < mine.y1;
-        expect(overlaps, `${n.text} ${JSON.stringify(mine)} against ${other.text} ${JSON.stringify(o)}`).toBe(false);
-      }
-    }
   });
 
   it('shows the spacing of a bridge on its first row only, as an array does, with the star', () => {

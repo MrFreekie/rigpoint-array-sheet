@@ -841,28 +841,11 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
     const pts = b.corners.map((c) => ({ x: X(c.x), y: Y(c.y) }));
     return { x0: Math.min(...pts.map((p) => p.x)), y0: Math.min(...pts.map((p) => p.y)), x1: Math.max(...pts.map((p) => p.x)), y1: Math.max(...pts.map((p) => p.y)) };
   });
-  // Its ends are numbered 1 and 2, a little beyond each end along the bridge, so the tilt and the heights can say which end they mean.
-  // A number is kept inside the frame, and its box is occupied so that no label is put over it.
-  const END_NUMBER_W = 1.4;
-  const bridgeEndNumbers = bridges.map((b) => {
-    const [e1, e2] = b.ends.map((e) => ({ x: X(e.x), y: Y(e.y) })) as [Pt2, Pt2];
-    const run = Math.hypot(e2.x - e1.x, e2.y - e1.y) || 1;
-    const ux = (e2.x - e1.x) / run;
-    const uy = (e2.y - e1.y) / run;
-    return (['1', '2'] as const).map((n, k) => {
-      const e = k === 0 ? e1 : e2;
-      const out = k === 0 ? -1 : 1;
-      const x = Math.min(Math.max(e.x + ux * out * 2 - 0.6, bounds.x0), bounds.x1 - END_NUMBER_W);
-      const y = Math.min(Math.max(e.y + uy * out * 2 - LINE_MM / 2, bounds.y0), bounds.y1 - LINE_MM);
-      return { n, x, y, rect: { x0: x, y0: y, x1: x + END_NUMBER_W, y1: y + LINE_MM } as Rect };
-    });
-  });
   const bridgePickups = bridges.flatMap((b, bi) => b.pickups.map((p) => ({ bridge: b, pickup: p, rect: rectAround(X((p.at as Pt2).x), Y((p.at as Pt2).y), d / 2 + 0.2), own: bridgeRects[bi] as Rect })));
   markerRects.push(...bridgePickups.map((p) => p.rect));
   const softRects = new Set<Rect>([...boxRects.values(), ...bridgeRects]);
   for (const r of boxRects.values()) occupied.push(r);
   occupied.push(...bridgeRects);
-  occupied.push(...bridgeEndNumbers.flatMap((ends) => ends.map((e) => e.rect)));
   occupied.push(...markerRects);
 
   // The origin note takes the first clear spot beside the origin, below the horizontal line and to the right of the vertical one if it can.
@@ -895,17 +878,13 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
       segments.push({ x1: c[0], y1: c[1], x2: c[2], y2: c[3] });
     }
   }
-  bridges.forEach((b, bi) => {
+  bridges.forEach((b) => {
     const pts = b.corners.map((c) => ({ x: X(c.x), y: Y(c.y) }));
     bridgeBox(ops, pts);
     pts.forEach((p, i) => {
       const q = pts[(i + 1) % pts.length] as Pt2;
       segments.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y });
     });
-    for (const { n, x, y } of bridgeEndNumbers[bi] ?? []) {
-      ops.push(text(x, y, n, LABEL_PT, { bold: true }));
-      plan.texts.push({ kind: 'bridge', text: n, bold: true, x, y, size: LABEL_PT });
-    }
   });
   for (const p of points) marker(ops, p.marker.shape, X(p.at.x), Y(p.at.y), d);
   for (const p of extras) marker(ops, p.shape, X(p.at.x), Y(p.at.y), d);
@@ -983,7 +962,7 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
     bridges.map((b, i): LabelRequest => {
       const own = bridgeRects[i] as Rect;
       const lines = [{ text: b.mirrorOf ? `${b.label} (mirror)` : b.label, bold: true }];
-      if (b.rise !== 0) lines.push({ text: `Tilt ${Math.abs(b.tilt).toFixed(1)}${TYPED_MARK} deg, ${b.rise > 0 ? 'up' : 'down'} towards 2`, bold: false });
+      if (b.rise !== 0) lines.push({ text: `Tilt ${Math.abs(b.tilt).toFixed(1)}${TYPED_MARK} deg, ${b.rise > 0 ? 'up' : 'down'} towards ${b.pickups[b.pickups.length - 1]?.label ?? 'the far end'}`, bold: false });
       return { anchor: own, ignore: [own], lines, gap: 1.2 };
     }),
     occupied,
