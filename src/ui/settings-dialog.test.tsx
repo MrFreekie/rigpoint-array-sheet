@@ -31,13 +31,13 @@ describe('Settings', () => {
   it('has a box for the label prefix of each kind of point, with the usual value, and warns, without blocking, when two kinds share one', () => {
     const d = docOf('a');
     const out = html(d);
-    for (const name of ['Array pickups', 'Cable picks', 'Cable bridges', 'Custom points']) expect(out).toContain(`>${name}</label>`);
+    for (const name of ['Array pickups', 'Auto cable picks', 'Cable bridges', 'Custom points']) expect(out).toContain(`>${name}</label>`);
     for (const v of ['PA', 'CP', 'CB', 'C']) expect(out).toContain(`value="${v}"`);
     expect(out).toContain('Usually CB. Up to 4 letters or digits, kept as typed.');
     expect(out).not.toContain('prefix-warning');
     const same = html({ ...d, job: { ...d.job, prefixCp: 'pa' } });
     expect(same).toContain('data-testid="prefix-warning"');
-    expect(same).toContain('Array pickups and Cable picks use the same prefix, so their labels can repeat.');
+    expect(same).toContain('Array pickups and Auto cable picks use the same prefix, so their labels can repeat.');
     expect(same).toContain('role="status"');
   });
 

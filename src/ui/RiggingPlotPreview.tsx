@@ -133,7 +133,7 @@ export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, o
             {venueButtonLabel(doc.underlay)}
           </button>
           <button type="button" className="button" data-testid="cable-picks-button" onClick={() => setOpen('cable')}>
-            {pointsButtonLabel('Cable picks', doc.cablePicks.length + doc.cablePicks.filter((p) => p.mirror).length)}
+            {pointsButtonLabel('Auto cable picks', doc.cablePicks.length + doc.cablePicks.filter((p) => p.mirror).length)}
           </button>
           <button type="button" className="button" data-testid="custom-points-button" onClick={() => setOpen('custom')}>
             {pointsButtonLabel('Custom points', doc.customPoints.length)}

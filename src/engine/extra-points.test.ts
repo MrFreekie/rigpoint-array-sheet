@@ -201,6 +201,6 @@ describe('Update from PDF', () => {
     expect(kept[1]?.b).toBeNull();
     expect(kept[1]?.a).not.toBeNull();
     expect(reset).toEqual([{ pick: 'CP3', line: 'both pickups', array: gone }]);
-    expect(cablePickChanges(saved, next, picks)).toEqual([expect.objectContaining({ kind: 'changed', array: gone, what: 'Cable pick CP3, line from both pickups' })]);
+    expect(cablePickChanges(saved, next, picks)).toEqual([expect.objectContaining({ kind: 'changed', array: gone, what: 'Auto cable pick CP3, line from both pickups' })]);
   });
 });

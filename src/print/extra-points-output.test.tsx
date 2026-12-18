@@ -14,7 +14,7 @@ import { estimateWidth, type DrawOp } from './array-image';
 import { layoutRiggingPage } from './pdf-layout';
 import { plotDxf } from './plot-dxf';
 import { extraPointsOf, plotContent } from './plot-input';
-import { layoutPlotPages, plotPageCount, plotRowCount, type PlotOp } from './plot-layout';
+import { layoutPlotPages, plotPageCount, plotRowCount, tableNameLines, type PlotOp } from './plot-layout';
 import { qrMatrix } from './qr';
 
 const plotTexts = (ops: PlotOp[]) => ops.flatMap((o) => (o.op === 'text' ? [o.text] : []));
@@ -49,7 +49,10 @@ describe('the rigging plot with cable picks and custom points', () => {
     expect(t).toContain('FOH  80* kg');
     expect(t).toContain('C1');
     expect(t.some((x) => x.startsWith('CP3'))).toBe(false);
-    expect(t).toContain('Cable pick');
+    // The Array column holds the name on one or two lines, so it is read as one piece however it is wrapped, and never cut.
+    const kind = tableNameLines('Auto cable pick', estimateWidth);
+    expect(kind.join(' ')).toBe('Auto cable pick');
+    for (const line of kind) expect(t).toContain(line);
     expect(t).toContain('Custom point');
     expect(t).toContain('-14.00*');
     expect(plotRowCount(content)).toBe(content.points.length + 4);
@@ -64,8 +67,8 @@ describe('the rigging plot with cable picks and custom points', () => {
     const dashed = pages[0]!.ops.filter((o) => o.op === 'line' && o.color === 'grey' && o.dash !== undefined && o.width === 0.12);
     // Four lines to CP1, four to its mirror, and one in the key.
     expect(dashed.length).toBe(9);
-    expect(plotTexts(pages[0]!.ops)).toContain('Lines a cable pick is found from');
-    expect(plotTexts(plotOf(withCablePicks(typedDoc(), [])).pages[0]!.ops)).not.toContain('Lines a cable pick is found from');
+    expect(plotTexts(pages[0]!.ops)).toContain('Lines an auto cable pick is found from');
+    expect(plotTexts(plotOf(withCablePicks(typedDoc(), [])).pages[0]!.ops)).not.toContain('Lines an auto cable pick is found from');
   });
 
   it('counts the points in the pages the table needs', () => {
@@ -167,12 +170,12 @@ describe('the plot controls', () => {
       <RiggingPlotPreview doc={d} model={sheetModel(d, false)} locked={false} onJob={() => {}} onPlotPrinted={() => {}} onPlotShow={() => {}} onUnderlay={() => {}} onLayer={() => {}} onCablePicks={() => {}} onCustomPoints={() => {}} onCableBridges={() => {}} onPrintPlot={null} onDownloadPlotPdf={null} />,
     );
 
-  it('have a Cable picks and a Custom points button beside Venue, with how many each holds', () => {
+  it('have an Auto cable picks and a Custom points button beside Venue, with how many each holds', () => {
     const plain = preview(newDoc(parseFixture('e'), 'e.pdf'));
-    expect(plain).toContain('>Cable picks</button>');
+    expect(plain).toContain('>Auto cable picks</button>');
     expect(plain).toContain('>Custom points</button>');
     const typed = preview(typedDoc());
-    expect(typed).toContain('>Cable picks: 3</button>');
+    expect(typed).toContain('>Auto cable picks: 3</button>');
     expect(typed).toContain('>Custom points: 2</button>');
   });
 

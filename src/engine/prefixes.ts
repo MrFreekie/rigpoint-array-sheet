@@ -26,10 +26,10 @@ export const isTypingPrefix = (text: string): boolean => /^[A-Za-z0-9]{0,4}$/.te
 /** The prefixes of a show's details. */
 export const prefixesOf = (job: { prefixPa: string; prefixCp: string; prefixCb: string; prefixCustom: string }): Prefixes => ({ pa: job.prefixPa, cp: job.prefixCp, cb: job.prefixCb, custom: job.prefixCustom });
 
-const KIND: Record<keyof Prefixes, string> = { pa: 'Array pickups', cp: 'Cable picks', cb: 'Cable bridges', custom: 'Custom points' };
+const KIND: Record<keyof Prefixes, string> = { pa: 'Array pickups', cp: 'Auto cable picks', cb: 'Cable bridges', custom: 'Custom points' };
 
 /**
- * The kinds that share a prefix with another, ignoring case, as groups of names: "Array pickups and Cable picks". Two kinds with
+ * The kinds that share a prefix with another, ignoring case, as groups of names: "Array pickups and Auto cable picks". Two kinds with
  * the same prefix number their points in the same series of letters, so the labels can repeat. Said, never blocked.
  */
 export function sharedPrefixes(p: Readonly<Prefixes>): string[] {

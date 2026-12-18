@@ -103,8 +103,8 @@ const UnderlaySchema = z
 
 const LineRefSchema = z
   .object({
-    array: z.number({ error: 'A cable pick line must name an array by number' }).int({ error: 'A cable pick line must name an array by a whole number' }).min(0, { error: 'A cable pick line names an array that is not in the report' }),
-    pickup: z.enum(['front', 'rear', 'pair'], { error: 'A cable pick line must use the front pickup, the rear pickup or the pair' }),
+    array: z.number({ error: 'An auto cable pick line must name an array by number' }).int({ error: 'An auto cable pick line must name an array by a whole number' }).min(0, { error: 'An auto cable pick line names an array that is not in the report' }),
+    pickup: z.enum(['front', 'rear', 'pair'], { error: 'An auto cable pick line must use the front pickup, the rear pickup or the pair' }),
   })
   .nullable();
 
@@ -121,9 +121,9 @@ const CoordSchema = z
 const CablePickSchema = z.object({
   a: LineRefSchema,
   b: LineRefSchema,
-  shape: z.enum(SHAPES, { error: 'A cable pick symbol must be one of the four shapes' }),
+  shape: z.enum(SHAPES, { error: 'An auto cable pick symbol must be one of the four shapes' }),
   weight: PointWeightSchema,
-  mirror: z.boolean({ error: 'The mirror choice of a cable pick must be true or false' }),
+  mirror: z.boolean({ error: 'The mirror choice of an auto cable pick must be true or false' }),
   notes: PointNotesSchema,
 });
 
@@ -214,7 +214,7 @@ export const ArrayFileSchema = z
       show_date: text('Show date', 10),
       cloud_url: text('Cloud link', CLOUD_URL_MAX),
       prefix_pa: PrefixSchema('Array pickups'),
-      prefix_cp: PrefixSchema('Cable picks'),
+      prefix_cp: PrefixSchema('Auto cable picks'),
       prefix_cb: PrefixSchema('Cable bridges'),
       prefix_custom: PrefixSchema('Custom points'),
       logo: z.string({ error: 'Logo must be text' }).refine(isValidLogo, { error: 'The logo must be blank or a small PNG picture' }),
@@ -236,7 +236,7 @@ export const ArrayFileSchema = z
     cart_sizes: z.array(CartSizeSchema, { error: 'Cart sizes must be a list' }).max(CART_SIZES_MAX, { error: `There are more than ${CART_SIZES_MAX} cart sizes` }),
     carts: z.array(CartSchema, { error: 'Carts must be a list' }),
     underlay: UnderlaySchema,
-    cable_picks: z.array(CablePickSchema, { error: 'Cable picks must be a list' }).max(CABLE_PICKS_MAX, { error: `There are more than ${CABLE_PICKS_MAX} cable picks` }),
+    cable_picks: z.array(CablePickSchema, { error: 'Auto cable picks must be a list' }).max(CABLE_PICKS_MAX, { error: `There are more than ${CABLE_PICKS_MAX} auto cable picks` }),
     custom_points: z.array(CustomPointSchema, { error: 'Custom points must be a list' }).max(CUSTOM_POINTS_MAX, { error: `There are more than ${CUSTOM_POINTS_MAX} custom points` }),
     cable_bridges: z.array(CableBridgeSchema, { error: 'Cable bridges must be a list' }).max(CABLE_BRIDGES_MAX, { error: `There are more than ${CABLE_BRIDGES_MAX} cable bridges` }),
     report: ReportSchema,
@@ -321,9 +321,9 @@ export const ArrayFileSchema = z
     file.cable_picks.forEach((p, i) => {
       for (const key of ['a', 'b'] as const) {
         const ref = p[key];
-        if (ref && ref.array >= sources.length) ctx.addIssue({ code: 'custom', path: ['cable_picks', i, key, 'array'], message: 'A cable pick line names an array that is not in the report' });
+        if (ref && ref.array >= sources.length) ctx.addIssue({ code: 'custom', path: ['cable_picks', i, key, 'array'], message: 'An auto cable pick line names an array that is not in the report' });
       }
-      if (CONTROL.test(p.notes)) ctx.addIssue({ code: 'custom', path: ['cable_picks', i, 'notes'], message: 'The note of a cable pick cannot hold line breaks or control characters' });
+      if (CONTROL.test(p.notes)) ctx.addIssue({ code: 'custom', path: ['cable_picks', i, 'notes'], message: 'The note of an auto cable pick cannot hold line breaks or control characters' });
     });
     file.custom_points.forEach((p, i) => {
       if (CONTROL.test(p.name + p.notes)) ctx.addIssue({ code: 'custom', path: ['custom_points', i], message: 'The name and note of a custom point cannot hold line breaks or control characters' });

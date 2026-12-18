@@ -410,7 +410,7 @@ export const placedExtras = (input: Pick<PlotInput, 'extras'>): Placed[] => (inp
 
 /** A cable pick or custom point as a row of the plot's table: the Array column says which it is and Load is its typed weight. */
 function extraTableRow(p: Placed, values: Readonly<SymbolValues>): string[] {
-  const kind = p.kind === 'cable' ? 'Cable pick' : p.z == null ? 'Custom point' : `Custom point Z ${p.z.toFixed(2)}${TYPED_MARK} m`;
+  const kind = p.kind === 'cable' ? 'Auto cable pick' : p.z == null ? 'Custom point' : `Custom point Z ${p.z.toFixed(2)}${TYPED_MARK} m`;
   return [p.label, kind, '', p.weight === null ? '' : `${kgText(p.weight)}${TYPED_MARK}`, symbolValue(values, p.shape), `${p.at.x.toFixed(2)}${TYPED_MARK}`, `${p.at.y.toFixed(2)}${TYPED_MARK}`, ''];
 }
 
@@ -1027,7 +1027,7 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
     ...(showPosition ? ([[() => ops.push({ op: 'circle', cx: COLUMN.x0 + sw / 2, cy: y + 1.2, r: dotR, width: 0.1, color: 'dot', fill: true }), 'Position']] as [() => void, string][]) : []),
     ...(showOutlines && hasStacks ? ([[() => stackBox(ops, swatch()), 'Stacked array on the ground']] as [() => void, string][]) : []),
     [() => ops.push(line(COLUMN.x0, y + 1.2, COLUMN.x0 + sw, y + 1.2, 0.2, 'grey')), "Between an array's pickups"],
-    ...(extras.some((p) => p.guides.length > 0) ? ([[() => ops.push(line(COLUMN.x0, y + 1.2, COLUMN.x0 + sw, y + 1.2, 0.12, 'grey', GUIDE_DASH)), 'Lines a cable pick is found from']] as [() => void, string][]) : []),
+    ...(extras.some((p) => p.guides.length > 0) ? ([[() => ops.push(line(COLUMN.x0, y + 1.2, COLUMN.x0 + sw, y + 1.2, 0.12, 'grey', GUIDE_DASH)), 'Lines an auto cable pick is found from']] as [() => void, string][]) : []),
     ...(placedBridgesOf(input).length > 0
       ? ([[() => bridgeBox(ops, swatch()), 'Cable bridge outline']] as [() => void, string][])
       : []),

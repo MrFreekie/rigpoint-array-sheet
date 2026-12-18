@@ -19,8 +19,8 @@ describe('the label prefixes', () => {
 
   it('say which kinds share one, ignoring case, and say nothing when each has its own', () => {
     expect(sharedPrefixes(PREFIXES_DEFAULT)).toEqual([]);
-    expect(sharedPrefixes({ pa: 'X', cp: 'x', cb: 'CB', custom: 'C' })).toEqual(['Array pickups and Cable picks']);
-    expect(sharedPrefixes({ pa: 'X', cp: 'X', cb: 'x', custom: 'C' })).toEqual(['Array pickups, Cable picks and Cable bridges']);
-    expect(sharedPrefixes({ pa: 'X', cp: 'X', cb: 'Y', custom: 'y' })).toEqual(['Array pickups and Cable picks', 'Cable bridges and Custom points']);
+    expect(sharedPrefixes({ pa: 'X', cp: 'x', cb: 'CB', custom: 'C' })).toEqual(['Array pickups and Auto cable picks']);
+    expect(sharedPrefixes({ pa: 'X', cp: 'X', cb: 'x', custom: 'C' })).toEqual(['Array pickups, Auto cable picks and Cable bridges']);
+    expect(sharedPrefixes({ pa: 'X', cp: 'X', cb: 'Y', custom: 'y' })).toEqual(['Array pickups and Auto cable picks', 'Cable bridges and Custom points']);
   });
 });

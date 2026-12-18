@@ -24,7 +24,7 @@ const FIELD_NAMES: Record<string, string> = {
   show_date: 'Show date',
   cloud_url: 'Cloud link',
   prefix_pa: 'Array pickups prefix',
-  prefix_cp: 'Cable picks prefix',
+  prefix_cp: 'Auto cable picks prefix',
   prefix_cb: 'Cable bridges prefix',
   prefix_custom: 'Custom points prefix',
   logo: 'Logo',

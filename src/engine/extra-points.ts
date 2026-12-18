@@ -258,7 +258,7 @@ export function notPlacedText(p: ExtraPoint): string {
 }
 
 /** The heading of the rigging summary's table of cable picks and custom points. */
-export const POINT_TABLE_TITLE = 'Cable picks and custom points';
+export const POINT_TABLE_TITLE = 'Auto cable picks and custom points';
 export const POINT_TABLE_COLUMNS = ['Point', 'Made from', 'Symbol', 'Weight (kg)', 'X (m)', 'Y (m)', 'Z (m)', 'Notes'];
 /** The left aligned columns of that table: Made from and Notes. Every other column is centred. */
 export const POINT_TABLE_LEFT_COLUMNS = [1, 7];
@@ -330,7 +330,7 @@ export function cablePickChanges(saved: Report, next: Report, picks: readonly Ca
   return trackCablePicks(saved, next, picks, cp).reset.map((r) => ({
     kind: 'changed',
     array: r.array || null,
-    what: `Cable pick ${r.pick}, line from ${r.line}`,
+    what: `Auto cable pick ${r.pick}, line from ${r.line}`,
     saved: 'set',
     now: 'cleared, because the new PDF has no such pickup for this array. Choose the line again',
   }));

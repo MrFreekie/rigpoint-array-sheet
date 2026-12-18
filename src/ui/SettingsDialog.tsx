@@ -262,7 +262,7 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
             <span className="field-hint">The letters in front of the number of each point, on the plot, in the tables, in the DXF and in the PDF.</span>
             <div className="settings-sizes">
               <PrefixField label="Array pickups" value={doc.job.prefixPa} usual={PREFIXES_DEFAULT.pa} disabled={locked} onValue={(prefixPa) => onJob({ prefixPa })} />
-              <PrefixField label="Cable picks" value={doc.job.prefixCp} usual={PREFIXES_DEFAULT.cp} disabled={locked} onValue={(prefixCp) => onJob({ prefixCp })} />
+              <PrefixField label="Auto cable picks" value={doc.job.prefixCp} usual={PREFIXES_DEFAULT.cp} disabled={locked} onValue={(prefixCp) => onJob({ prefixCp })} />
               <PrefixField label="Cable bridges" value={doc.job.prefixCb} usual={PREFIXES_DEFAULT.cb} disabled={locked} onValue={(prefixCb) => onJob({ prefixCb })} />
               <PrefixField label="Custom points" value={doc.job.prefixCustom} usual={PREFIXES_DEFAULT.custom} disabled={locked} onValue={(prefixCustom) => onJob({ prefixCustom })} />
             </div>

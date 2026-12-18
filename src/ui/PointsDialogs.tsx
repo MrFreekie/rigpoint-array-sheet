@@ -67,12 +67,12 @@ export function CablePicksDialog({ picks, points, placed, prefix = 'CP', symbolV
   const cables = placed.filter((p) => p.kind === 'cable');
   const firsts = picks.map((_, i) => picks.slice(0, i).reduce((sum, p) => sum + (p.mirror ? 2 : 1), 0));
   return (
-    <Dialog title="Cable picks" onClose={onClose} className="points-dialog">
+    <Dialog title="Auto cable picks" onClose={onClose} className="points-dialog">
       <p className="muted">
-        A cable pick sits where two lines cross. Choose a pair of pickups for the line through both, or one pickup for the line
+        An auto cable pick sits where two lines cross. Choose a pair of pickups for the line through both, or one pickup for the line
         along its array's azimuth. It follows the arrays when the report is updated.
       </p>
-      {picks.length === 0 ? <p className="muted">No cable picks yet.</p> : null}
+      {picks.length === 0 ? <p className="muted">No auto cable picks yet.</p> : null}
       <div className="points-list">
         {picks.map((pick, i) => {
           const at = firsts[i] ?? 0;
@@ -147,7 +147,7 @@ export function CablePicksDialog({ picks, points, placed, prefix = 'CP', symbolV
       <p className="muted">{WEIGHT_HINT}</p>
       <div className="dialog-actions">
         <button type="button" className="button" data-testid="add-cable-pick" disabled={locked || picks.length >= CABLE_PICKS_MAX || choices.length === 0} onClick={() => onChange([...picks, newCablePick()])}>
-          Add cable pick
+          Add auto cable pick
         </button>
         <button type="button" className="button primary" onClick={onClose}>
           Close

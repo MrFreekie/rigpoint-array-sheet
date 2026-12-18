@@ -1,15 +1,15 @@
-// Cable picks and custom points: the two pop-outs beside Venue, the plot, the rigging summary and the saved file.
+// Auto cable picks and custom points: the two pop-outs beside Venue, the plot, the rigging summary and the saved file.
 
 import { expect, test, type Page } from '@playwright/test';
 import { inSettings, openPdf, samplePdf, save, start } from './helpers';
 
 const preview = (page: Page) => page.getByTestId('plot-svg').first();
 
-test('a cable pick from two single pickups lands on the plot and in the rigging summary, and is saved', async ({ page }) => {
+test('an auto cable pick from two single pickups lands on the plot and in the rigging summary, and is saved', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
   await page.getByTestId('cable-picks-button').click();
-  const dialog = page.getByRole('dialog', { name: 'Cable picks' });
+  const dialog = page.getByRole('dialog', { name: 'Auto cable picks' });
   await expect(dialog).toBeVisible();
   await dialog.getByTestId('add-cable-pick').click();
   await dialog.getByLabel('First line').selectOption({ label: 'PA1, KARA II L Main (azimuth)' });
@@ -19,12 +19,13 @@ test('a cable pick from two single pickups lands on the plot and in the rigging 
   await expect(dialog.getByTestId('cable-pick-where')).toContainText('X 10.00 m, Y -4.14 m. CP2: X -10.00 m, Y -4.14 m');
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByTestId('cable-picks-button')).toHaveText('Cable picks: 2');
+  await expect(page.getByTestId('cable-picks-button')).toHaveText('Auto cable picks: 2');
   await expect(preview(page)).toContainText('CP1  150* kg');
   await expect(preview(page)).toContainText('CP2  150* kg');
   const table = page.getByTestId('rigging-extra-points');
   await expect(table).toContainText('PA1 azimuth with PA3 azimuth');
   await expect(table).toContainText('Mirror of CP1');
+  await expect(table).toContainText('Auto cable picks and custom points');
   const saved = await save(page);
   expect(saved.json['format']).toBe('arraysheet/26');
   expect(saved.json['cable_picks']).toEqual([expect.objectContaining({ weight: '150', mirror: true, shape: 'half' })]);
@@ -100,9 +101,9 @@ test('the prefixes in Settings rename the labels of the plot, the tables and the
     await settings.getByLabel('Custom points', { exact: true }).fill('');
     await settings.getByLabel('Custom points', { exact: true }).blur();
     await expect(settings.getByLabel('Custom points', { exact: true })).toHaveValue('K');
-    await settings.getByLabel('Cable picks', { exact: true }).fill('AP');
-    await expect(settings.getByTestId('prefix-warning')).toContainText('Array pickups and Cable picks use the same prefix');
-    await settings.getByLabel('Cable picks', { exact: true }).fill('CP');
+    await settings.getByLabel('Auto cable picks', { exact: true }).fill('AP');
+    await expect(settings.getByTestId('prefix-warning')).toContainText('Array pickups and Auto cable picks use the same prefix');
+    await settings.getByLabel('Auto cable picks', { exact: true }).fill('CP');
   });
   await expect(preview(page)).toContainText('AP1');
   await expect(preview(page)).not.toContainText('PA1');
