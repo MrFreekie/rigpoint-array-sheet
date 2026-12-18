@@ -227,7 +227,7 @@ describe('App', () => {
   it('starts on the open-a-report screen and promises nothing it does not do', () => {
     const html = renderToStaticMarkup(<App />);
     expect(html).toContain('Open a Soundvision report');
-    expect(html).toContain('does not calculate loads or check that a rig is safe');
+    expect(html).toContain('it does not calculate loads or check that a rig is safe');
     expect(html).toContain('Nothing is uploaded');
   });
 });
@@ -249,7 +249,7 @@ describe('rigging plot', () => {
   });
 
   it('shows the under development note above the plot', () => {
-    const html = renderToStaticMarkup(<RiggingPlotPreview doc={doc} model={sheetModel(doc, false)} locked={false} onJob={() => {}} onPlotPrinted={() => {}} onPlotShow={() => {}} onUnderlay={() => {}} onLayer={() => {}} onCablePicks={() => {}} onCustomPoints={() => {}} onPrintPlot={null} onDownloadPlotPdf={null} />);
+    const html = renderToStaticMarkup(<RiggingPlotPreview doc={doc} model={sheetModel(doc, false)} locked={false} onJob={() => {}} onPlotPrinted={() => {}} onPlotShow={() => {}} onUnderlay={() => {}} onLayer={() => {}} onCablePicks={() => {}} onCustomPoints={() => {}} onCableBridges={() => {}} onPrintPlot={null} onDownloadPlotPdf={null} />);
     expect(html).toContain(PLOT_DEVELOPMENT_NOTE);
     expect(html).toContain('data-testid="plot-svg"');
   });
@@ -257,7 +257,7 @@ describe('rigging plot', () => {
 
 describe('the controls under the rigging plot', () => {
   const preview = (d: Doc, locked = false) =>
-    renderToStaticMarkup(<RiggingPlotPreview doc={d} model={sheetModel(d, false)} locked={locked} onJob={() => {}} onPlotPrinted={() => {}} onPlotShow={() => {}} onUnderlay={() => {}} onLayer={() => {}} onCablePicks={() => {}} onCustomPoints={() => {}} onPrintPlot={null} onDownloadPlotPdf={null} />);
+    renderToStaticMarkup(<RiggingPlotPreview doc={d} model={sheetModel(d, false)} locked={locked} onJob={() => {}} onPlotPrinted={() => {}} onPlotShow={() => {}} onUnderlay={() => {}} onLayer={() => {}} onCablePicks={() => {}} onCustomPoints={() => {}} onCableBridges={() => {}} onPrintPlot={null} onDownloadPlotPdf={null} />);
 
   it('hold Show position and Show outlines, with only the outlines ticked on a new document, and still switched on for a read-only file', () => {
     const d = newDoc(parseFixture('a'), 'a.pdf');
@@ -313,7 +313,7 @@ describe('the controls under the rigging plot', () => {
   it('are still there, with Print rigging plot switched off, when no array is on the plot', () => {
     let d = newDoc(parseFixture('a'), 'a.pdf');
     d.result.report.sources.forEach((_, i) => (d = withOnPlot(d, i, false)));
-    const out = renderToStaticMarkup(<RiggingPlotPreview doc={d} model={sheetModel(d, true)} locked={false} onJob={() => {}} onPlotPrinted={() => {}} onPlotShow={() => {}} onUnderlay={() => {}} onLayer={() => {}} onCablePicks={() => {}} onCustomPoints={() => {}} onPrintPlot={null} onDownloadPlotPdf={null} />);
+    const out = renderToStaticMarkup(<RiggingPlotPreview doc={d} model={sheetModel(d, true)} locked={false} onJob={() => {}} onPlotPrinted={() => {}} onPlotShow={() => {}} onUnderlay={() => {}} onLayer={() => {}} onCablePicks={() => {}} onCustomPoints={() => {}} onCableBridges={() => {}} onPrintPlot={null} onDownloadPlotPdf={null} />);
     expect(out).toContain('No array is on the plot');
     expect(out).toContain('Origin (P0)');
     expect(out).toContain('Ground offset for every array (m)');

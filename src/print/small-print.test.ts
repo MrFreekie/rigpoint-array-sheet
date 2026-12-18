@@ -30,7 +30,7 @@ describe('small print', () => {
 describe('rigging plot small print', () => {
   it("is the owner's approved text, word for word", () => {
     expect(PLOT_SMALL_PRINT).toBe(
-      'This plot is drawn only from the Soundvision report. It shows array positions, pickups and loads as the report states them. It does not include shackles, slings, bridles, spreaders, trusses, motors or any other rigging component. Marker symbols show a nominal rating and are a guide only. Use this plot as a visual guide when developing the final rigging plot, check the scale bar against a ruler, and check every figure against the Soundvision report. It is a design aid, not a definitive CAD drawing.',
+      'This plot is drawn from the Soundvision report and from what you type in the app. It shows array positions, pickups and loads as the report states them, and cable bridges as typed, with their pickup positions, heights, tilt and loads worked out from that. It does not include shackles, slings, bridles, spreaders, motors or any other rigging component. Marker symbols show a nominal rating and are a guide only. Use this plot as a visual guide when developing the final rigging plot, check the scale bar against a ruler, and check every figure against the Soundvision report. It is a design aid, not a definitive CAD drawing.',
     );
   });
 });

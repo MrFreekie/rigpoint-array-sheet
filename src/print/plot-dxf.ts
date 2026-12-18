@@ -5,7 +5,7 @@
 // The file is plain ASCII in the old R12 layout, which every CAD program reads. It has no library behind it.
 
 import { markerPrims, symbolValue, type Shape } from '../engine/markers';
-import { dotRadiusMm, layoutPlotPages, MARKER_REAL_M, placedExtras, venueNote, type PlotInput, type PlotPlan } from './plot-layout';
+import { bridgesOffPage, dotRadiusMm, layoutPlotPages, MARKER_REAL_M, placedBridgesOf, placedExtras, venueNote, type PlotInput, type PlotPlan } from './plot-layout';
 import type { Measure } from './array-image';
 import { PT_PER_MM } from './pdf-layout';
 import { plotSmallPrint } from './small-print';
@@ -34,6 +34,8 @@ const LAYERS: Layer[] = [
   { name: 'CABLE_PICKS', colour: 7, linetype: 'CONTINUOUS' },
   { name: 'CUSTOM_POINTS', colour: 7, linetype: 'CONTINUOUS' },
   { name: 'CABLE_PICK_LINES', colour: 8, linetype: 'DASHED' },
+  { name: 'CABLE_BRIDGES', colour: 8, linetype: 'CONTINUOUS' },
+  { name: 'CABLE_BRIDGE_PICKUPS', colour: 7, linetype: 'CONTINUOUS' },
   { name: 'LABELS', colour: 7, linetype: 'CONTINUOUS' },
   { name: 'LEADERS', colour: 8, linetype: 'CONTINUOUS' },
   { name: 'ORIGIN', colour: 7, linetype: 'DASHDOT' },
@@ -68,38 +70,44 @@ class Writer {
   minY = Infinity;
   maxX = -Infinity;
   maxY = -Infinity;
+  /** Height extents, which start at 0 so a drawing with no height keeps the extents it always had. */
+  minZ = 0;
+  maxZ = 0;
   /** Group code and value, one per line pair. */
   g(code: number, value: string | number): void {
     this.out.push(String(code), typeof value === 'number' ? num(value) : value);
   }
-  private grow(x: number, y: number): void {
+  private grow(x: number, y: number, z = 0): void {
+    this.minZ = Math.min(this.minZ, z);
+    this.maxZ = Math.max(this.maxZ, z);
     this.minX = Math.min(this.minX, x);
     this.minY = Math.min(this.minY, y);
     this.maxX = Math.max(this.maxX, x);
     this.maxY = Math.max(this.maxY, y);
   }
-  line(layer: string, x1: number, y1: number, x2: number, y2: number, colour?: number): void {
+  /** A line. `z1` and `z2` are the heights of its two ends in millimetres, 0 for a drawing on the plan. */
+  line(layer: string, x1: number, y1: number, x2: number, y2: number, colour?: number, z1 = 0, z2 = z1): void {
     this.g(0, 'LINE');
     this.g(8, layer);
     if (colour !== undefined) this.g(62, colour);
     this.g(10, x1);
     this.g(20, y1);
-    this.g(30, 0);
+    this.g(30, z1);
     this.g(11, x2);
     this.g(21, y2);
-    this.g(31, 0);
-    this.grow(x1, y1);
-    this.grow(x2, y2);
+    this.g(31, z2);
+    this.grow(x1, y1, z1);
+    this.grow(x2, y2, z2);
   }
-  circle(layer: string, x: number, y: number, r: number): void {
+  circle(layer: string, x: number, y: number, r: number, z = 0): void {
     this.g(0, 'CIRCLE');
     this.g(8, layer);
     this.g(10, x);
     this.g(20, y);
-    this.g(30, 0);
+    this.g(30, z);
     this.g(40, r);
-    this.grow(x - r, y - r);
-    this.grow(x + r, y + r);
+    this.grow(x - r, y - r, z);
+    this.grow(x + r, y + r, z);
   }
   /** Text with its left end on the baseline at (x, y). `height` is the height of a capital letter. */
   text(layer: string, x: number, y: number, height: number, value: string, width = 0): void {
@@ -121,7 +129,7 @@ class Writer {
 /** The long dashes of an array box, in millimetres. */
 const DASH = { dashed: [300, 150], dashDot: [600, 200, 0, 200] } as const;
 
-function header(ext: { minX: number; minY: number; maxX: number; maxY: number }, note: string, layers: readonly Layer[]): string[] {
+function header(ext: { minX: number; minY: number; maxX: number; maxY: number; minZ: number; maxZ: number }, note: string, layers: readonly Layer[]): string[] {
   const h: string[] = [];
   const g = (code: number, value: string | number) => h.push(String(code), typeof value === 'number' ? num(value) : value);
   g(999, 'RigPoint Array Sheet rigging plot');
@@ -144,11 +152,11 @@ function header(ext: { minX: number; minY: number; maxX: number; maxY: number },
   g(9, '$EXTMIN');
   g(10, ext.minX);
   g(20, ext.minY);
-  g(30, 0);
+  g(30, ext.minZ);
   g(9, '$EXTMAX');
   g(10, ext.maxX);
   g(20, ext.maxY);
-  g(30, 0);
+  g(30, ext.maxZ);
   g(0, 'ENDSEC');
   g(0, 'SECTION');
   g(2, 'TABLES');
@@ -290,6 +298,25 @@ export function plotDxf(input: PlotInput, measure: Measure, options: { venue?: b
       else w.line(layer, mm(p.at.x) + m.x1, mm(p.at.y) + m.y1, mm(p.at.x) + m.x2, mm(p.at.y) + m.y2);
     }
   }
+  // Cable bridges at their real heights: the outline joins the two ends, which sit at the heights of the first and second end, and
+  // each pickup's symbol stands at its own height. The labels stay at 0.
+  for (const b of placedBridgesOf(input)) {
+    const [z1, z2] = b.heights;
+    b.corners.forEach((c, i) => {
+      const n = b.corners[(i + 1) % 4] as { x: number; y: number };
+      // The corners run first end left, first end right, second end right, second end left.
+      const zs = [z1, z1, z2, z2].map(mm);
+      w.line('CABLE_BRIDGES', mm(c.x), mm(c.y), mm(n.x), mm(n.y), undefined, zs[i], zs[(i + 1) % 4]);
+    });
+    for (const p of b.pickups) {
+      const at = p.at as { x: number; y: number };
+      const z = mm(p.z ?? 0);
+      for (const m of markerPrims(b.shape, half * 2)) {
+        if (m.kind === 'circle') w.circle('CABLE_BRIDGE_PICKUPS', mm(at.x) + m.cx, mm(at.y) + m.cy, m.r, z);
+        else w.line('CABLE_BRIDGE_PICKUPS', mm(at.x) + m.x1, mm(at.y) + m.y1, mm(at.x) + m.x2, mm(at.y) + m.y2, undefined, z);
+      }
+    }
+  }
   const byArray = new Map<number, typeof input.points[number][]>();
   for (const p of input.points) byArray.set(p.arrayIndex, [...(byArray.get(p.arrayIndex) ?? []), p]);
   for (const list of byArray.values()) {
@@ -317,7 +344,7 @@ export function plotDxf(input: PlotInput, measure: Measure, options: { venue?: b
   // Labels where the page put them, then their leaders.
   const layerOf = (t: PlotPlan['texts'][number]): string => {
     if (t.kind === 'axis') return t.text === '+X' ? 'AXIS_X' : 'AXIS_Y';
-    return { pickup: 'LABELS', array: 'LABELS', origin: 'ORIGIN', side: 'SIDES' }[t.kind];
+    return { pickup: 'LABELS', array: 'LABELS', bridge: 'LABELS', origin: 'ORIGIN', side: 'SIDES' }[t.kind];
   };
   for (const t of plan.texts) textAt(layerOf(t), t);
   for (const [a, b] of plan.leaders) w.line('LEADERS', wx(a.x), wy(a.y), wx(b.x), wy(b.y));
@@ -336,14 +363,15 @@ export function plotDxf(input: PlotInput, measure: Measure, options: { venue?: b
     `Pickup symbols, a guide only: ${SYMBOL_WORDS.map(([shape, word]) => `${word} ${symbolValue(input.symbolValues, shape)}`).join(', ')}.`,
     ...(input.notDrawn.length > 0 ? [`Not drawn, no position, size or azimuth in the report: ${input.notDrawn.join(', ')}`] : []),
     ...(input.showOutlines !== false && input.arrays.some((a) => a.corners === null) ? [`No outline, Pickup to max depth not typed: ${input.arrays.filter((a) => a.corners === null).map((a) => a.name).join(', ')}`] : []),
-    ...wrapChars(plotSmallPrint(input.typedValues === true), 110),
+    ...(bridgesOffPage(input).length > 0 ? [`Cable bridges left off, off the plot page at its smallest scale: ${bridgesOffPage(input).join(', ')}`] : []),
+    ...wrapChars(plotSmallPrint(input.typedValues === true, placedBridgesOf(input).length > 0), 110),
   ];
   for (const n of notes.flatMap((t) => wrapChars(t, 110))) {
     w.text('NOTES', left, y, noteH, n, n.length * noteH * 0.8);
     y -= pitch;
   }
 
-  const out = [...header({ minX: w.minX, minY: w.minY, maxX: w.maxX, maxY: w.maxY }, `Coordinates are the Soundvision report's metres times 1000.`, [...LAYERS, ...venueLayers])];
+  const out = [...header({ minX: w.minX, minY: w.minY, maxX: w.maxX, maxY: w.maxY, minZ: w.minZ, maxZ: w.maxZ }, `Coordinates are the Soundvision report's metres times 1000.`, [...LAYERS, ...venueLayers])];
   // Not spread into push: a big venue has more entries than a call can take.
   const body = out.concat(['0', 'SECTION', '2', 'ENTITIES'], w.lines(), ['0', 'ENDSEC', '0', 'EOF']);
   // Lines are written in pairs: a group code, then its value.

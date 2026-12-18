@@ -1,6 +1,7 @@
 // Turns Zod issues into plain-English messages that say which field is wrong.
 
 import type { z } from 'zod';
+import { BRIDGE_FIELD } from '../engine/cable-bridges';
 
 const FIELD_NAMES: Record<string, string> = {
   format: 'File format',
@@ -29,6 +30,7 @@ const FIELD_NAMES: Record<string, string> = {
   extra_weight: 'Additional weights',
   max_depth_m: 'Pickup to max depths',
   cart_sizes: 'Cart sizes',
+  cable_bridges: 'Cable bridges',
   carts: 'Carts',
   breaks: 'Cart breaks',
   shape: 'Symbol',
@@ -70,9 +72,13 @@ const FIELD_NAMES: Record<string, string> = {
   group: 'Group',
 };
 
+/** The fields of a cable bridge, named as its box names them, because x and y mean something else in the report. */
+const BRIDGE_FIELD_NAMES: Record<string, string> = BRIDGE_FIELD;
+
 /** Describe a Zod issue path, e.g. "Array 2, Enclosures, entry 3, Top height". */
 function describePath(path: readonly PropertyKey[]): string {
   const parts: string[] = [];
+  const inBridge = path[0] === 'cable_bridges';
   for (let i = 0; i < path.length; i++) {
     const key = path[i];
     const next = path[i + 1];
@@ -84,7 +90,7 @@ function describePath(path: readonly PropertyKey[]): string {
     } else if (typeof key === 'number') {
       parts.push(`entry ${key + 1}`);
     } else {
-      parts.push(FIELD_NAMES[String(key)] ?? String(key));
+      parts.push((inBridge ? BRIDGE_FIELD_NAMES[String(key)] : undefined) ?? FIELD_NAMES[String(key)] ?? String(key));
     }
   }
   return parts.join(', ');

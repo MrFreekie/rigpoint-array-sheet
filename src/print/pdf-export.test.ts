@@ -127,7 +127,7 @@ describe('renderPdf', () => {
     expect(t).toContain('Rigging plot');
     expect(t).toContain('PA1');
     expect(t).toContain('Soundvision origin: DSE');
-    expect(t).toContain('This plot is drawn only from the Soundvision report.');
+    expect(t).toContain('This plot is drawn from the Soundvision report and from what you type in the app.');
     expect(t).toContain('Created with RigPoint Array Sheet. Find it at https://arraysheet.freekieaudio.uk/');
     expect(t).toContain(`Page ${plot + 1} of ${pages.length}`);
     expect(text(plot + 2)).toContain('Rigging summary');

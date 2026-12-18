@@ -3,6 +3,7 @@
 
 import { isShowDate } from './show-date';
 import { cloudUrlOf } from './cloud-url';
+import { savedAzimuth, savedCoord, savedLength, savedWidth } from '../engine/cable-bridges';
 import { canonicalDepth } from '../engine/depth';
 import { canonicalExtra, type ExtraText } from '../engine/extra-weight';
 import { canonicalCoord } from '../engine/extra-points';
@@ -67,6 +68,19 @@ export function docToFile(doc: Doc, appVersion: string, now: Date): ArrayFile {
       : null,
     cable_picks: doc.cablePicks.map((p) => ({ a: p.a ? { ...p.a } : null, b: p.b ? { ...p.b } : null, shape: p.shape, weight: canonicalExtra(p.weight), mirror: p.mirror, notes: p.notes })),
     custom_points: doc.customPoints.map((p) => ({ name: p.name, x: canonicalCoord(p.x), y: canonicalCoord(p.y), shape: p.shape, weight: canonicalExtra(p.weight), notes: p.notes })),
+    cable_bridges: doc.cableBridges.map((b) => ({
+      x: savedCoord(b.x),
+      y: savedCoord(b.y),
+      z1: savedCoord(b.z1),
+      length: savedLength(b.length),
+      azimuth: savedAzimuth(b.azimuth),
+      width: savedWidth(b.width),
+      z2: savedCoord(b.z2),
+      weight: canonicalExtra(b.weight),
+      shape: b.shape,
+      mirror: b.mirror,
+      pickups: b.pickups.map((p) => ({ name: p.name, extra: canonicalExtra(p.extra) })),
+    })),
     report: doc.result.report,
     problems: doc.result.problems,
   };
@@ -207,6 +221,7 @@ export function openFileText(text: string, fileName: string | null): OpenedFile 
     carts,
     cablePicks: f.cable_picks.map((p) => ({ a: p.a ? { ...p.a } : null, b: p.b ? { ...p.b } : null, shape: p.shape, weight: p.weight, mirror: p.mirror, notes: p.notes })),
     customPoints: f.custom_points.map((p) => ({ ...p })),
+    cableBridges: f.cable_bridges.map((b) => ({ ...b, pickups: b.pickups.map((p) => ({ ...p })) })),
   };
   doc.savedKey = editKey(doc);
   const warning =

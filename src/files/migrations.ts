@@ -162,6 +162,9 @@ export const MIGRATIONS: Record<number, Migration> = {
     const underlay = file['underlay'];
     return typeof underlay === 'object' && underlay !== null && !Array.isArray(underlay) ? { ...file, underlay: { ...underlay, offset_y: '' } } : file;
   },
+  // Version 25 added cable bridges, typed for the rigging plot: two ends, pickups spread between them and a bridge weight shared over
+  // the pickups as a guide. Earlier files had none. An older copy of the app would drop them when it saved, so it refuses version 25 files.
+  24: (file) => ({ ...file, cable_bridges: [] }),
 };
 
 export function migrate(

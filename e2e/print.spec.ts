@@ -650,7 +650,7 @@ for (const name of ['a', 'c', 'e'] as const) {
     await expect(sheet).toContainText('Rigging plot');
     await expect(sheet).toContainText('Soundvision origin: DSE');
     await expect(sheet).toContainText('PA1');
-    await expect(sheet).toContainText('This plot is drawn only from the Soundvision report.');
+    await expect(sheet).toContainText('This plot is drawn from the Soundvision report and from what you type in the app.');
     await expect(sheet.locator('.as-footer')).toHaveCount(0);
 
     // The check bar is 100 mm long on the paper, whichever way the page is turned.
@@ -724,7 +724,7 @@ test('picking a pickup symbol and writing a value for the 1 t symbol in Settings
   // The choices are saved with the file, in the new format: the shapes on the pickups, the values for the job.
   const { json } = await save(page);
   const markers = json['markers'] as { front: { shape: string }; rear: { shape: string } }[];
-  expect(json['format']).toBe('arraysheet/24');
+  expect(json['format']).toBe('arraysheet/25');
   expect(markers.some((m) => m.front.shape === 'two')).toBe(true);
   expect(markers.every((m) => !('text' in m.front) && !('text' in m.rear))).toBe(true);
   expect(json['symbol_values']).toEqual({ two: '2 t', one: '1.5 t', half: '0.5 t', quarter: '0.25 t' });

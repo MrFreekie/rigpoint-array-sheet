@@ -30,7 +30,7 @@ test('a weight typed on a card is added on the plot and listed on its own on the
   await expect(page.getByText('● Unsaved changes')).toBeVisible();
   await expect(preview(page)).toContainText('Total 424.2* kg');
   await expect(preview(page)).toContainText('184.65* kg');
-  await expect(preview(page)).toContainText(/which is a value typed or changed in the app\./);
+  await expect(preview(page)).toContainText(/which is a value typed or\s*changed in the app\./);
   const extra = page.getByTestId('rigging-extra-weights');
   await expect(extra).toContainText('Rigging Point Static Loads');
   await expect(extra.locator('tbody tr', { hasText: MAIN })).toContainText('424.2');
@@ -58,7 +58,7 @@ test('the weights are saved with the file and come back, and a read-only file ca
   await openPdf(page, samplePdf('a'));
   await type(page, MAIN, '12.50');
   const saved = await save(page);
-  expect(saved.json['format']).toBe('arraysheet/24');
+  expect(saved.json['format']).toBe('arraysheet/25');
   const typed = (saved.json['extra_weight'] as { front: string; rear: string }[]).filter((e) => e.front !== '' || e.rear !== '');
   expect(typed).toHaveLength(1);
   expect(Object.values(typed[0] ?? {}).sort()).toEqual(['', '12.5']);
@@ -84,7 +84,7 @@ test.describe('printing', () => {
     await expect(sheet.getByTestId('print-array-weights')).toContainText('Soundvision Array Weight (kg)');
     await expect(sheet.getByTestId('print-pickups')).toContainText('414.2');
     const plotPage = page.getByTestId('print-page').filter({ hasText: 'Rigging plot' });
-    await expect(plotPage).toContainText(/which is a value typed or changed in the app\./);
+    await expect(plotPage).toContainText(/which is a value typed or\s*changed in the app\./);
   });
 
   test('with no weight typed the summary has only the array weights table, and the plot has no sentence', async ({ page }) => {

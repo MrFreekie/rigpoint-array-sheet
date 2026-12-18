@@ -7,6 +7,7 @@ import { autoBreaks, cartRows, defaultCartSizes, forcedBreaks, groupsOf, normali
 import { matchByName } from '../engine/compare';
 import { GRID_DEFAULT_M } from '../engine/grid';
 import { EMPTY_EXTRA, trackExtras, type ExtraText } from '../engine/extra-weight';
+import type { CableBridge } from '../engine/cable-bridges';
 import { trackCablePicks, type CablePick, type CustomPoint } from '../engine/extra-points';
 import { cleanSymbolValue, defaultPair, defaultSymbolValues, isDefaultPair, SHAPES, sameSymbolValues, symbolValue, trackMarkers, type Marker, type MarkerPair, type PickupSide, type Shape, type SymbolValues } from '../engine/markers';
 import { fitPatch, patchUsed, trackPatches, type PatchField, type PatchRow, type PatchValue } from '../engine/patch';
@@ -124,6 +125,8 @@ export interface Doc {
   cablePicks: CablePick[];
   /** Custom points typed for the rigging plot, in the order they were added. Content, so a read-only file cannot change them. Saved in the file. */
   customPoints: CustomPoint[];
+  /** Cable bridges typed for the rigging plot, in the order they were added. Content, so a read-only file cannot change them. Saved in the file. */
+  cableBridges: CableBridge[];
 }
 
 /** What the rigging plot draws besides the pickups: the Position dot of every array, and the outline of every array. */
@@ -170,6 +173,7 @@ export function newDoc(result: ParseResult, sourceName: string): Doc {
     carts: {},
     cablePicks: [],
     customPoints: [],
+    cableBridges: [],
   };
 }
 
@@ -222,7 +226,7 @@ export function editKey(doc: Doc): string {
     Object.entries(r)
       .filter(([, text]) => text.trim() !== '')
       .sort(([a], [b]) => Number(a) - Number(b));
-  return JSON.stringify([doc.job, offsets, doc.status, doc.revision, doc.sourceName, doc.result, skipped, typed(doc.titles), typed(doc.notes), deletedList(doc), savedMarkers(doc), SHAPES.map((shape) => symbolValue(doc.symbolValues, shape)), savedExtras(doc), typed(doc.depths), savedPatches(doc), doc.underlay, doc.cartSizes, savedCarts(doc), offPlot, doc.plotPrintOff, doc.plotShow.position, doc.plotShow.outlines, doc.cablePicks, doc.customPoints]);
+  return JSON.stringify([doc.job, offsets, doc.status, doc.revision, doc.sourceName, doc.result, skipped, typed(doc.titles), typed(doc.notes), deletedList(doc), savedMarkers(doc), SHAPES.map((shape) => symbolValue(doc.symbolValues, shape)), savedExtras(doc), typed(doc.depths), savedPatches(doc), doc.underlay, doc.cartSizes, savedCarts(doc), offPlot, doc.plotPrintOff, doc.plotShow.position, doc.plotShow.outlines, doc.cablePicks, doc.customPoints, doc.cableBridges]);
 }
 
 /** The plot symbols that are not the default, by position, in order. Only what is saved counts, not a read-only file's override. */
@@ -371,6 +375,11 @@ export function withCablePicks(doc: Doc, picks: CablePick[]): Doc {
 /** Replace the list of custom points. A read-only file cannot change. */
 export function withCustomPoints(doc: Doc, points: CustomPoint[]): Doc {
   return doc.locked ? doc : { ...doc, customPoints: points };
+}
+
+/** Replace the list of cable bridges. A read-only file cannot change. */
+export function withCableBridges(doc: Doc, bridges: CableBridge[]): Doc {
+  return doc.locked ? doc : { ...doc, cableBridges: bridges };
 }
 
 /** Import a venue, or remove it with null. Replacing one starts with every layer on. A read-only file cannot change. */

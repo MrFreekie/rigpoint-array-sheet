@@ -1,10 +1,11 @@
-// Zod schema for saved files (*.arraysheet.json, format "arraysheet/23").
+// Zod schema for saved files (*.arraysheet.json, format "arraysheet/25").
 // Every opened file is untrusted: it is validated here before anything reads it.
 
 import { z } from 'zod';
 import { CART_SIZE_MAX, CART_SIZES_MAX, CART_TYPE_MAX } from '../engine/carts';
 import { DEPTH_MAX_M, isValidDepth } from '../engine/depth';
 import { EXTRA_WEIGHT_MAX_KG, isValidExtra } from '../engine/extra-weight';
+import { BRIDGE_FIGURE_MAX, BRIDGE_NAME_MAX, BRIDGE_PICKUPS_MAX, BRIDGE_PICKUPS_MIN, CABLE_BRIDGES_MAX } from '../engine/cable-bridges';
 import { CABLE_PICKS_MAX, CUSTOM_POINTS_MAX, isValidCoord, POINT_COORD_MAX_M, POINT_NAME_MAX, POINT_NOTES_MAX } from '../engine/extra-points';
 import { GRID_MAX_M, GRID_MIN_M } from '../engine/grid';
 import { SHAPES, SYMBOL_VALUE_MAX } from '../engine/markers';
@@ -27,7 +28,7 @@ import { isValidLogo } from '../files/logo';
 import { ProblemSchema, ReportSchema } from './report';
 
 export const FORMAT_NAME = 'arraysheet';
-export const FORMAT_VERSION = 24;
+export const FORMAT_VERSION = 25;
 export const FORMAT = `${FORMAT_NAME}/${FORMAT_VERSION}`;
 
 /** The longest Origin (P0) note the file accepts. */
@@ -135,6 +136,32 @@ const CustomPointSchema = z.object({
   notes: PointNotesSchema,
 });
 
+// A bridge's figures are saved as typed. One that is not a number still opens, and the bridge is then not placed and says which
+// figure to check, as it did on screen when it was typed. The weights keep the strict rule of every other weight.
+const BridgeFigureSchema = z.string({ error: 'must be text' }).max(BRIDGE_FIGURE_MAX, { error: `is longer than ${BRIDGE_FIGURE_MAX} characters` });
+
+const BridgePickupSchema = z.object({
+  name: z.string({ error: 'must be text' }).max(BRIDGE_NAME_MAX, { error: `is longer than ${BRIDGE_NAME_MAX} characters` }),
+  extra: z.string({ error: 'must be text' }).refine(isValidExtra, { error: `must be blank or a number of kilograms from 0 to ${EXTRA_WEIGHT_MAX_KG} with at most 2 decimals` }),
+});
+
+const CableBridgeSchema = z.object({
+  x: BridgeFigureSchema,
+  y: BridgeFigureSchema,
+  z1: BridgeFigureSchema,
+  length: BridgeFigureSchema,
+  azimuth: BridgeFigureSchema,
+  width: BridgeFigureSchema,
+  z2: BridgeFigureSchema,
+  weight: z.string({ error: 'must be text' }).refine(isValidExtra, { error: `must be blank or a number of kilograms from 0 to ${EXTRA_WEIGHT_MAX_KG} with at most 2 decimals` }),
+  shape: z.enum(SHAPES, { error: 'must be one of the four shapes' }),
+  mirror: z.boolean({ error: 'must be true or false' }),
+  pickups: z
+    .array(BridgePickupSchema, { error: 'must be a list' })
+    .min(BRIDGE_PICKUPS_MIN, { error: `needs at least ${BRIDGE_PICKUPS_MIN}` })
+    .max(BRIDGE_PICKUPS_MAX, { error: `has more than ${BRIDGE_PICKUPS_MAX}` }),
+});
+
 const text = (what: string, max = 500) => z.string({ error: `${what} must be text` }).max(max, { error: `${what} is too long` });
 
 export const ArrayFileSchema = z
@@ -181,6 +208,7 @@ export const ArrayFileSchema = z
     underlay: UnderlaySchema,
     cable_picks: z.array(CablePickSchema, { error: 'Cable picks must be a list' }).max(CABLE_PICKS_MAX, { error: `There are more than ${CABLE_PICKS_MAX} cable picks` }),
     custom_points: z.array(CustomPointSchema, { error: 'Custom points must be a list' }).max(CUSTOM_POINTS_MAX, { error: `There are more than ${CUSTOM_POINTS_MAX} custom points` }),
+    cable_bridges: z.array(CableBridgeSchema, { error: 'Cable bridges must be a list' }).max(CABLE_BRIDGES_MAX, { error: `There are more than ${CABLE_BRIDGES_MAX} cable bridges` }),
     report: ReportSchema,
     problems: z.array(ProblemSchema, { error: 'Problems must be a list' }).max(MAX_PROBLEMS, { error: 'There are too many problems listed' }),
   })
@@ -271,6 +299,16 @@ export const ArrayFileSchema = z
     file.custom_points.forEach((p, i) => {
       // eslint-disable-next-line no-control-regex
       if (/[ -]/.test(p.name + p.notes)) ctx.addIssue({ code: 'custom', path: ['custom_points', i], message: 'The name and note of a custom point cannot hold line breaks or control characters' });
+    });
+    file.cable_bridges.forEach((b, i) => {
+      // eslint-disable-next-line no-control-regex
+      const control = /[\u0000-\u001f\u007f]/;
+      for (const key of ['x', 'y', 'z1', 'length', 'azimuth', 'width', 'z2'] as const) {
+        if (control.test(b[key])) ctx.addIssue({ code: 'custom', path: ['cable_bridges', i, key], message: 'cannot hold line breaks or control characters' });
+      }
+      b.pickups.forEach((p, k) => {
+        if (control.test(p.name)) ctx.addIssue({ code: 'custom', path: ['cable_bridges', i, 'pickups', k, 'name'], message: 'cannot hold line breaks or control characters' });
+      });
     });
     if (file.job.show_date !== '' && !isShowDate(file.job.show_date)) {
       ctx.addIssue({ code: 'custom', path: ['job', 'show_date'], message: 'The show date must be a real date or blank' });

@@ -8,7 +8,7 @@ import { CELL_H_MM, FULL_H_MM, LONG_H_MM, MIN_FULL_SCALE, PX_PER_MM, fitScale, p
 import { PT_PER_MM, RIGGING_CELL_PAD_PT, RIGGING_FIXATION_WIDTHS_MM, RIGGING_PICKUP_ARRAY_COLUMN, RIGGING_PICKUP_WIDTHS_MM, clipRiggingCell, layoutPocketCard, layoutRiggingPage, ptToPx, riggingFootnotes, riggingNotes, riggingSubtitle } from './pdf-layout';
 import { qrMatrix } from './qr';
 import { riggingFixations, riggingRows } from '../engine/sheet';
-import { SMALL_PRINT } from './small-print';
+import { smallPrintFor } from './small-print';
 
 const ctx = { show: 'Main stage', venue: 'Grand Hall', status: 'issued' as const, revision: 'B', zAxisZero: 'Arena floor' };
 const docA = newDoc(parseFixture('a'), 'a.pdf');
@@ -161,7 +161,7 @@ describe('layoutRiggingPage', () => {
 
   it('carries the approved small print, word for word', () => {
     const t = texts(layoutRiggingPage(input(), estimateWidth).ops).join(' ');
-    for (const p of SMALL_PRINT) {
+    for (const p of smallPrintFor(false)) {
       const words = p.text.split(' ');
       // Wrapped lines are joined with spaces, so the first and last words are enough to show it is there.
       expect(t).toContain(words[0]);
@@ -190,11 +190,11 @@ describe('layoutRiggingPage', () => {
       expect(t).not.toContain('Fixation');
     });
 
-    it('fits one A4 page with all 12 pickups and 32 fixations, shrunk only to 0.939 (the two footnotes cost a little; the QR code stands under the small print, the Rigging Points heading costs a line; fixation rows at a pocket card\'s 10.5 pt; 13 pt rows needed 0.88)', () => {
+    it('fits one A4 page with all 12 pickups and 32 fixations, shrunk only to 0.929 (the two footnotes cost a little, and the longer What it shows paragraph of the small print one line more than the 0.939 it was; the Cable bridges paragraph is left out of a page with no bridge; the QR code stands under the small print, the Rigging Points heading costs a line; fixation rows at a pocket card\'s 10.5 pt; 13 pt rows needed 0.88)', () => {
       const laid = layoutRiggingPage(withFixations(), estimateWidth);
       const fit = fitScale(pxHeight(laid.height), FULL_H_MM, MIN_FULL_SCALE);
       expect(fit.overflow).toBe(false);
-      expect(fit.scale).toBe(0.939);
+      expect(fit.scale).toBe(0.929);
     });
 
     it('sets every rigging table in 7 pt text', () => {

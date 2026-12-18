@@ -31,6 +31,7 @@ import {
 import { panelHeader, type PanelHeader } from './panel-header';
 import { PT_PER_MM, layoutPocketCard, layoutRiggingPage, ptToPx, riggingNotes, riggingSubtitle, typedValuesOnSummary, type Laid } from './pdf-layout';
 import { extraPointsOf, plotForPrint, pointLabelOf } from './plot-input';
+import { bridgeTable, cableBridges } from '../engine/cable-bridges';
 import { pointTableRows } from '../engine/extra-points';
 import { NOT_STATED } from '../ui/format';
 import { drawPlotOps, plotRect } from './plot-pdf';
@@ -263,14 +264,16 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
   // The rigging summary page, last.
   const summaryRows = riggingRows(model.sources, model.printedSources, extraKgFor(doc, model), pointLabelOf(model));
   const summaryPoints = pointTableRows(extraPointsOf(doc, model), doc.symbolValues, NOT_STATED);
+  const summaryBridges = bridgeTable(cableBridges(doc.cableBridges), NOT_STATED);
   const rigging = layoutRiggingPage(
     {
       rows: summaryRows,
       weights: riggingWeights(model.sources, model.printedSources, extraKgFor(doc, model)),
       fixations: riggingFixations(model.sources, model.printedSources),
       points: summaryPoints,
+      bridges: summaryBridges,
       subtitle: riggingSubtitle(doc.job, panelHeader(doc).status),
-      typedValues: typedValuesOnSummary(summaryRows, summaryPoints),
+      typedValues: typedValuesOnSummary(summaryRows, summaryPoints, summaryBridges.rows),
       notes: riggingNotes(doc.job),
       qr: qrMatrix(APP_URL),
       qrUrl: APP_URL,

@@ -25,18 +25,19 @@ import { takeSharedFile } from '../files/share-target';
 import { cardImageBlob } from '../print/array-image';
 import { cardContent } from '../print/card-content';
 import { printFooter } from '../print/footer';
-import { PrintSheet } from '../print/PrintSheet';
+import { PrintSheet, type PrintOverflow } from '../print/PrintSheet';
 import { ArrayCard } from './ArrayCard';
 import { CompareDialog } from './CompareDialog';
 import type { CartSize } from '../engine/carts';
 import type { Shape } from '../engine/markers';
 import type { Underlay } from '../engine/underlay';
-import { fileTitle, newDoc, showTitle, STATUS_LABELS, updatedDoc, visibleProblems, extraOf, markerOf, withCartBreak, withCartReset, withCartSizes, withDeleted, withDepth, depthOf, withExtra, withPatch, withLayerHidden, withMarker, withNote, plotShown, withOnPlot, withPlotPrinted, withPlotShow, withPrinted, withSymbolValue, withSymbolValuesReset, withTitle, withUnderlay, withCablePicks, withCustomPoints, type Doc, type Job, type PlotShow, type Status } from './document';
+import { fileTitle, newDoc, showTitle, STATUS_LABELS, updatedDoc, visibleProblems, extraOf, markerOf, withCartBreak, withCartReset, withCartSizes, withDeleted, withDepth, depthOf, withExtra, withPatch, withLayerHidden, withMarker, withNote, plotShown, withOnPlot, withPlotPrinted, withPlotShow, withPrinted, withSymbolValue, withSymbolValuesReset, withTitle, withUnderlay, withCablePicks, withCableBridges, withCustomPoints, type Doc, type Job, type PlotShow, type Status } from './document';
 import { JobForm } from './JobForm';
 import { NotesPanel } from './NotesPanel';
 import { reportFromFile } from './load-report';
 import { ProblemsPanel, ReadOkChip } from './ProblemsPanel';
 import { extraPointsOf, pointLabelOf } from '../print/plot-input';
+import { bridgeTable, cableBridges, type CableBridge } from '../engine/cable-bridges';
 import { cablePickChanges, pointTableRows, type CablePick, type CustomPoint } from '../engine/extra-points';
 import { NOT_STATED } from './format';
 import { RecentFilesDialog } from './RecentFilesDialog';
@@ -71,7 +72,7 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [tuningOpen, setTuningOpen] = useState(false);
   const [printedAt, setPrintedAt] = useState(() => new Date());
-  const [printOverflow, setPrintOverflow] = useState(false);
+  const [printOverflow, setPrintOverflow] = useState<PrintOverflow>({ arrays: false, summary: false });
   const [handle, setHandle] = useState<FileSystemFileHandle | null>(null);
   const [recent, setRecent] = useState<RecentFile[]>([]);
   const [recentOpen, setRecentOpen] = useState(false);
@@ -494,6 +495,7 @@ export function App() {
   const setUnderlay = (underlay: Underlay | null) => setDoc((d) => (d ? withUnderlay(d, underlay) : d));
   const setCablePicks = (picks: CablePick[]) => setDoc((d) => (d ? withCablePicks(d, picks) : d));
   const setCustomPoints = (points: CustomPoint[]) => setDoc((d) => (d ? withCustomPoints(d, points) : d));
+  const setCableBridges = (bridges: CableBridge[]) => setDoc((d) => (d ? withCableBridges(d, bridges) : d));
   const setLayerHidden = (name: string, hidden: boolean) => setDoc((d) => (d ? withLayerHidden(d, name, hidden) : d));
   const setDepth = (index: number, text: string) => setDoc((d) => (d ? withDepth(d, index, text) : d));
   const setExtra = (index: number, side: PickupSide, text: string) => setDoc((d) => (d ? withExtra(d, index, side, text) : d));
@@ -780,10 +782,16 @@ export function App() {
             {notice}
           </p>
         ) : null}
-        {printOverflow ? (
+        {printOverflow.arrays ? (
           <p className="banner banner-check" role="status">
             <span className="tag tag-check">CHECK</span> An array is too tall to print in full, even in a long column. Split it into shorter arrays, or
             check the PDF before relying on it.
+          </p>
+        ) : null}
+        {printOverflow.summary ? (
+          <p className="banner banner-check" role="status" data-testid="summary-overflow">
+            <span className="tag tag-check">CHECK</span> The rigging summary has too many rows to fit on its page, even at the smallest size. Cut the number of
+            pickups, cable bridges or other points it lists, or check the PDF before relying on it.
           </p>
         ) : null}
         {doc && locked ? (
@@ -798,7 +806,7 @@ export function App() {
             <h1 id="empty-heading">Open a Soundvision report</h1>
             <p>
               Choose the PDF report you exported from Soundvision, or drop it anywhere on this page. The app shows the array and rigging
-              information it states, exactly as printed. It does not calculate loads or check that a rig is safe.
+              information it states, exactly as printed. Apart from the positions, heights, tilt and pickup loads of cable bridges you type, it does not calculate loads or check that a rig is safe.
             </p>
             <p>You can also open a file you saved from this app. Files are read on this device only. Nothing is uploaded.</p>
             <p>
@@ -843,6 +851,7 @@ export function App() {
             onLayer={setLayerHidden}
             onCablePicks={setCablePicks}
             onCustomPoints={setCustomPoints}
+            onCableBridges={setCableBridges}
             onImage={(entry) => void saveImages([entry])}
             onShare={canShare ? (entry) => void saveImages([entry], true) : undefined}
           />
@@ -939,11 +948,12 @@ interface ReportProps {
   onLayer: (name: string, hidden: boolean) => void;
   onCablePicks: (picks: CablePick[]) => void;
   onCustomPoints: (points: CustomPoint[]) => void;
+  onCableBridges: (bridges: CableBridge[]) => void;
   onImage: (entry: SheetEntry) => void;
   onShare?: ((entry: SheetEntry) => void) | undefined;
 }
 
-function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo, onRestore, showMirrors, onShowMirrors, locked, onJob, onStatus, onRevision, onOffset, onTitle, onNote, onMarker, onExtra, onDepth, onPatch, onCartBreak, onCartReset, onPrinted, onOnPlot, onPlotPrinted, onPrintPlot, onDownloadPlotPdf, onPlotShow, onUnderlay, onLayer, onCablePicks, onCustomPoints, onImage, onShare }: ReportProps) {
+function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo, onRestore, showMirrors, onShowMirrors, locked, onJob, onStatus, onRevision, onOffset, onTitle, onNote, onMarker, onExtra, onDepth, onPatch, onCartBreak, onCartReset, onPrinted, onOnPlot, onPlotPrinted, onPrintPlot, onDownloadPlotPdf, onPlotShow, onUnderlay, onLayer, onCablePicks, onCustomPoints, onCableBridges, onImage, onShare }: ReportProps) {
   const { report, ok } = doc.result;
   const printCount = model ? model.entries.filter((e) => e.print).length : 0;
   return (
@@ -1042,8 +1052,8 @@ function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo,
               ))}
             </div>
           </section>
-          <RiggingPlotPreview doc={doc} model={model} locked={locked} onJob={onJob} onPlotPrinted={onPlotPrinted} onPlotShow={onPlotShow} onUnderlay={onUnderlay} onLayer={onLayer} onCablePicks={onCablePicks} onCustomPoints={onCustomPoints} onPrintPlot={onPrintPlot} onDownloadPlotPdf={onDownloadPlotPdf} />
-          <RiggingSummary rows={riggingRows(model.sources, model.live, extraKgFor(doc, model), pointLabelOf(model))} weights={riggingWeights(model.sources, model.live, extraKgFor(doc, model))} fixations={riggingFixations(model.sources, model.live)} points={pointTableRows(extraPointsOf(doc, model), doc.symbolValues, NOT_STATED)} />
+          <RiggingPlotPreview doc={doc} model={model} locked={locked} onJob={onJob} onPlotPrinted={onPlotPrinted} onPlotShow={onPlotShow} onUnderlay={onUnderlay} onLayer={onLayer} onCablePicks={onCablePicks} onCustomPoints={onCustomPoints} onCableBridges={onCableBridges} onPrintPlot={onPrintPlot} onDownloadPlotPdf={onDownloadPlotPdf} />
+          <RiggingSummary rows={riggingRows(model.sources, model.live, extraKgFor(doc, model), pointLabelOf(model))} weights={riggingWeights(model.sources, model.live, extraKgFor(doc, model))} fixations={riggingFixations(model.sources, model.live)} points={pointTableRows(extraPointsOf(doc, model), doc.symbolValues, NOT_STATED)} bridges={bridgeTable(cableBridges(doc.cableBridges), NOT_STATED)} />
           <NotesPanel doc={doc} locked={locked} onJob={onJob} />
         </>
       ) : null}

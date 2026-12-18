@@ -31,7 +31,7 @@ export const pointsButtonLabel = (name: string, count: number): string => (count
 
 const WEIGHT_HINT = 'Shown on the plot and the rigging summary only. Never added to any load or total.';
 
-function SymbolSelect({ label, value, values, disabled, onChange }: { label: string; value: Shape; values: Readonly<SymbolValues>; disabled: boolean; onChange: (s: Shape) => void }) {
+export function SymbolSelect({ label, value, values, disabled, onChange }: { label: string; value: Shape; values: Readonly<SymbolValues>; disabled: boolean; onChange: (s: Shape) => void }) {
   return (
     <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as Shape)}>
       {SHAPES.map((shape) => (

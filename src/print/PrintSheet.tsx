@@ -16,9 +16,10 @@ import { qrMatrix, qrPath, qrSize } from './qr';
 import { CLOUD_LINK_HEADING, CLOUD_LINK_LABEL, cloudUrlOf } from '../files/cloud-url';
 import { PlotSvg } from './PlotSvg';
 import { extraPointsOf, plotForPrint, pointLabelOf } from './plot-input';
+import { BRIDGE_TABLE_TITLE, bridgeTable, cableBridges } from '../engine/cable-bridges';
 import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE, POINT_TABLE_WIDTHS_MM, pointTableRows } from '../engine/extra-points';
 import { firstPageRows, layoutPlotPages, plotPageCount, plotRowCount, PRINT_PALETTE } from './plot-layout';
-import { SMALL_PRINT } from './small-print';
+import { smallPrintFor } from './small-print';
 import { canvasMeasurePt } from './array-image';
 import { CARD_W_MM, FULL_H_MM, MIN_FULL_SCALE, PAGE_W_MM, fitScale, planPages } from './layout';
 import {
@@ -156,8 +157,13 @@ interface Props {
   footer: string;
   /** Number of items to check against the PDF, added to each page footer when above zero. */
   checks: number;
-  /** Called when something is too tall for its page even at the smallest scale. */
-  onOverflow?: (overflow: boolean) => void;
+  /** Called when something is too tall for its page even at the smallest scale, saying which: an array in a long column, or the rigging summary. */
+  onOverflow?: (overflow: PrintOverflow) => void;
+}
+
+export interface PrintOverflow {
+  arrays: boolean;
+  summary: boolean;
 }
 
 export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
@@ -172,6 +178,7 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
   const extrasOn = extrasUsed(rigging);
   const fixations = useMemo(() => riggingFixations(model.sources, model.printedSources), [model.sources, model.printedSources]);
   const pointRows = useMemo(() => pointTableRows(extraPointsOf(doc, model), doc.symbolValues, NOT_STATED), [doc, model]);
+  const bridgeRows = useMemo(() => bridgeTable(cableBridges(doc.cableBridges), NOT_STATED), [doc.cableBridges]);
   const showNotes = riggingNotes(doc.job);
   // Names too long for their column are cut with an ellipsis, by the same rule as the PDF.
   const rigMeasure = useMemo(() => canvasMeasurePt(), []);
@@ -204,7 +211,7 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [rigging, fixations, pointRows]);
+  }, [rigging, fixations, pointRows, bridgeRows]);
 
   const sized = useMemo(() => {
     const measure = canvasMeasurePt();
@@ -212,8 +219,9 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
   }, [contents]);
   const plan = useMemo(() => planPages(sized), [sized]);
   const riggingFit = fitScale(riggingHeight, FULL_H_MM, MIN_FULL_SCALE);
-  const overflow = plan.some((p) => p.kind === 'long' && p.cards.some((c) => c.overflow)) || riggingFit.overflow;
-  useEffect(() => onOverflow?.(overflow), [overflow, onOverflow]);
+  const arraysOverflow = plan.some((p) => p.kind === 'long' && p.cards.some((c) => c.overflow));
+  const summaryOverflow = riggingFit.overflow;
+  useEffect(() => onOverflow?.({ arrays: arraysOverflow, summary: summaryOverflow }), [arraysOverflow, summaryOverflow, onOverflow]);
 
   const plotData = useMemo(() => plotForPrint(doc, model), [doc, model]);
   const plotCount = plotData ? plotPageCount(plotRowCount(plotData), firstPageRows(plotData, rigMeasure)) : 0;
@@ -367,6 +375,36 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
           </table>
         </>
       ) : null}
+      {bridgeRows.rows.length > 0 ? (
+        <>
+          <p className="as-rigging-heading">{BRIDGE_TABLE_TITLE}</p>
+          <table className="as-table as-table-second" data-testid="print-cable-bridges">
+            <colgroup>
+              {bridgeRows.widthsMm.map((w, i) => (
+                <col key={i} style={{ width: `${(w / 192) * 100}%` }} />
+              ))}
+            </colgroup>
+            <thead>
+              <tr>
+                {bridgeRows.columns.map((h, i) => (
+                  <th key={h} className={bridgeRows.leftColumns.includes(i) ? undefined : 'n'}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {bridgeRows.rows.map((r, i) => (
+                <tr key={i}>
+                  {r.map((v, k) => (
+                    <td key={k} className={bridgeRows.leftColumns.includes(k) ? undefined : 'n'}>
+                      {cell(v, k, bridgeRows.widthsMm, 7)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      ) : null}
       {weights.length > 0 ? (
         <>
           <p className="as-rigging-heading">Array weights</p>
@@ -426,7 +464,7 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
         </table>
       ) : null}
       <div className="as-rigging-foot" data-testid="print-footnotes">
-        {riggingFootnotes(typedValuesOnSummary(rigging, pointRows)).map((t) => (
+        {riggingFootnotes(typedValuesOnSummary(rigging, pointRows, bridgeRows.rows), bridgeRows.rows.length > 0).map((t) => (
           <p key={t}>{t}</p>
         ))}
       </div>
@@ -458,7 +496,7 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
         </div>
       ) : null}
       <div className="as-small-print" data-testid="print-small-print">
-        {SMALL_PRINT.map((p, i) => (
+        {smallPrintFor(bridgeRows.rows.length > 0).map((p, i) => (
           <p key={i}>
             {p.label ? <strong>{p.label} </strong> : null}
             {p.text}

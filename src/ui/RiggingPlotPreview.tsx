@@ -13,6 +13,8 @@ import type { SheetModel } from './sheet-model';
 import { VenueDialog, venueButtonLabel } from './VenueDialog';
 import { CablePicksDialog, CustomPointsDialog, pointsButtonLabel } from './PointsDialogs';
 import type { CablePick, CustomPoint } from '../engine/extra-points';
+import { cableBridges, type CableBridge } from '../engine/cable-bridges';
+import { CableBridgesDialog } from './CableBridgesDialog';
 
 export const PLOT_DEVELOPMENT_NOTE = 'The rigging plot is under development and may include errors. Check it against the Soundvision report.';
 
@@ -30,12 +32,13 @@ interface Props {
   onLayer: (name: string, hidden: boolean) => void;
   onCablePicks: (picks: CablePick[]) => void;
   onCustomPoints: (points: CustomPoint[]) => void;
+  onCableBridges: (bridges: CableBridge[]) => void;
   /** Print the rigging plot and the rigging summary without the array cards (the print window also saves as PDF). Null when nothing can be printed. */
   onPrintPlot: (() => void) | null;
   onDownloadPlotPdf: (() => void) | null;
 }
 
-export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, onPlotShow, onUnderlay, onLayer, onCablePicks, onCustomPoints, onPrintPlot, onDownloadPlotPdf }: Props) {
+export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, onPlotShow, onUnderlay, onLayer, onCablePicks, onCustomPoints, onCableBridges, onPrintPlot, onDownloadPlotPdf }: Props) {
   const framesRef = useRef<HTMLDivElement>(null);
   const hintId = useId();
   const badDefault = effectiveOffset({ ...doc, offsets: {} }, 0).value === null;
@@ -43,10 +46,13 @@ export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, o
   // Whether the DXF carries the venue. A choice for this download, not saved.
   const [venueInDxf, setVenueInDxf] = useState(false);
   const [venueOpen, setVenueOpen] = useState(false);
-  const [open, setOpen] = useState<'cable' | 'custom' | null>(null);
+  const [open, setOpen] = useState<'cable' | 'custom' | 'bridge' | null>(null);
   const content = useMemo(() => plotContent(doc, model), [doc, model]);
   const pages = useMemo(() => (content ? layoutPlotPages({ ...content, footer: () => '' }, measure()) : []), [content]);
   const placed = content?.extras ?? [];
+  // From the bridges alone, so they list and number even when no array is on the plot.
+  const bridgePlots = useMemo(() => cableBridges(doc.cableBridges), [doc.cableBridges]);
+  const otherLabels = useMemo(() => [...(content?.points ?? []).map((p) => p.label), ...(content?.extras ?? []).map((p) => p.label)], [content]);
 
   async function onSaveImage() {
     setError(null);
@@ -132,6 +138,9 @@ export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, o
           <button type="button" className="button" data-testid="custom-points-button" onClick={() => setOpen('custom')}>
             {pointsButtonLabel('Custom points', doc.customPoints.length)}
           </button>
+          <button type="button" className="button" data-testid="cable-bridges-button" onClick={() => setOpen('bridge')}>
+            {pointsButtonLabel('Cable bridges', doc.cableBridges.length)}
+          </button>
         </div>
         <label className="check-field">
           <input type="checkbox" checked={plotShown(doc).position} onChange={(e) => onPlotShow({ position: e.target.checked })} />
@@ -191,6 +200,9 @@ export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, o
       ) : null}
       {open === 'custom' ? (
         <CustomPointsDialog points={doc.customPoints} placed={placed} symbolValues={doc.symbolValues} locked={locked} onChange={onCustomPoints} onClose={() => setOpen(null)} />
+      ) : null}
+      {open === 'bridge' ? (
+        <CableBridgesDialog bridges={doc.cableBridges} placed={bridgePlots} symbolValues={doc.symbolValues} otherLabels={otherLabels} locked={locked} onChange={onCableBridges} onClose={() => setOpen(null)} />
       ) : null}
       {venueOpen ? <VenueDialog underlay={doc.underlay} locked={locked} onUnderlay={onUnderlay} onLayer={onLayer} onClose={() => setVenueOpen(false)} /> : null}
     </section>

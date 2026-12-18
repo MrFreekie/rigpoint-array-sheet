@@ -154,7 +154,7 @@ describe('the rigging summary with cable picks and custom points', () => {
 describe('the plot controls', () => {
   const preview = (d: Doc) =>
     renderToStaticMarkup(
-      <RiggingPlotPreview doc={d} model={sheetModel(d, false)} locked={false} onJob={() => {}} onPlotPrinted={() => {}} onPlotShow={() => {}} onUnderlay={() => {}} onLayer={() => {}} onCablePicks={() => {}} onCustomPoints={() => {}} onPrintPlot={null} onDownloadPlotPdf={null} />,
+      <RiggingPlotPreview doc={d} model={sheetModel(d, false)} locked={false} onJob={() => {}} onPlotPrinted={() => {}} onPlotShow={() => {}} onUnderlay={() => {}} onLayer={() => {}} onCablePicks={() => {}} onCustomPoints={() => {}} onCableBridges={() => {}} onPrintPlot={null} onDownloadPlotPdf={null} />,
     );
 
   it('have a Cable picks and a Custom points button beside Venue, with how many each holds', () => {

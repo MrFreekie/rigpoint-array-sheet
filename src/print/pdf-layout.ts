@@ -2,6 +2,7 @@
 // browser): one pocket card, and the rigging summary page. pdf-export.ts draws them with pdf-lib.
 // Sizes match the print stylesheet, so the downloaded PDF and the printed sheet look alike.
 
+import { BRIDGE_TABLE_TITLE, type BridgeTable } from '../engine/cable-bridges';
 import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE, POINT_TABLE_WIDTHS_MM } from '../engine/extra-points';
 import { EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, EXTRA_TABLE_WIDTHS_MM, extraTableRows, extrasUsed, weightTableColumns, weightTableRows, weightTableWidthsMm, type FixationRow, type RiggingRow, type RiggingWeight } from '../engine/sheet';
 import { CLOUD_LINK_HEADING, CLOUD_LINK_LABEL } from '../files/cloud-url';
@@ -12,7 +13,7 @@ import { CART_SHADE } from '../engine/carts';
 import { isPatchColumn } from '../engine/patch';
 import { CARD_TABLE_WIDTHS_MM, FIXATION_COLUMNS, FIXATION_NUMBER_MM, isLeftColumn, PATCH_CHIP, patchChip, warningText, type CardContent } from './card-content';
 import { CARD_W_MM, PX_PER_MM } from './layout';
-import { SMALL_PRINT, TYPED_MARK, TYPED_VALUES_SENTENCE } from './small-print';
+import { BRIDGE_GUIDE_SENTENCE, smallPrintFor, TYPED_MARK, TYPED_VALUES_SENTENCE } from './small-print';
 
 export const PT_PER_MM = 72 / 25.4;
 const mm = (n: number) => n * PT_PER_MM;
@@ -212,12 +213,18 @@ export function riggingSubtitle(job: { show: string; venue: string; zAxisZero: s
 }
 
 /** True when a value typed or changed in the app, which ends in a star, is on the rigging summary. */
-export const typedValuesOnSummary = (rows: readonly Pick<RiggingRow, 'extra'>[], points: readonly (readonly string[])[]): boolean =>
-  extrasUsed(rows) || points.some((r) => r.some((c) => c.endsWith(TYPED_MARK)));
+export const typedValuesOnSummary = (rows: readonly Pick<RiggingRow, 'extra'>[], points: readonly (readonly string[])[], bridges: readonly (readonly string[])[] = []): boolean =>
+  extrasUsed(rows) || points.some((r) => r.some((c) => c.endsWith(TYPED_MARK))) || bridges.some((r) => r.some((c) => c.endsWith(TYPED_MARK)));
 
 /** The footnotes under the tables of the rigging summary. The print preview and the PDF both use them. */
-export function riggingFootnotes(typedValues: boolean): string[] {
-  return ['X, Y and Z are as the report prints them, with no ground offset taken off.', ...(typedValues ? [TYPED_VALUES_SENTENCE] : [])];
+export function riggingFootnotes(typedValues: boolean, bridges = false): string[] {
+  // With a cable bridge table on the page the report's X, Y and Z are named as the Soundvision tables', and the bridge's are said to be the person's.
+  return [
+    bridges ? 'X, Y and Z in the Soundvision tables are as the report prints them, with no ground offset taken off.' : 'X, Y and Z are as the report prints them, with no ground offset taken off.',
+    ...(bridges ? ['X, Y and Z in the cable bridge table are typed, or worked out from what is typed.'] : []),
+    ...(typedValues ? [TYPED_VALUES_SENTENCE] : []),
+    ...(bridges ? [BRIDGE_GUIDE_SENTENCE] : []),
+  ];
 }
 
 /** The notes for the whole show as printed on the rigging summary: line breaks kept, nothing when there are none. The print preview and the PDF both use it. */
@@ -237,6 +244,8 @@ interface RiggingInput {
   fixations: readonly FixationRow[];
   /** The rows of the cable picks and custom points table (pointTableRows), or none. */
   points?: readonly string[][];
+  /** The table of cable bridges and their pickups (bridgeTable), or none. */
+  bridges?: BridgeTable;
   /** Show and venue line under the heading. */
   subtitle: string;
   /** Notes for the whole show, or blank. Printed at the end of the page content, above the small print. */
@@ -336,6 +345,11 @@ export function layoutRiggingPage(input: RiggingInput, measure: Measure, widthMm
     heading(POINT_TABLE_TITLE);
     table(POINT_TABLE_COLUMNS, POINT_TABLE_WIDTHS_MM, points.map((r) => [...r]), true, POINT_TABLE_LEFT_COLUMNS);
   }
+  const bridges = input.bridges;
+  if (bridges && bridges.rows.length > 0) {
+    heading(BRIDGE_TABLE_TITLE);
+    table(bridges.columns, bridges.widthsMm, bridges.rows.map((r) => [...r]), true, bridges.leftColumns);
+  }
   const weights = input.weights ?? [];
   if (weights.length > 0) {
     heading('Array weights');
@@ -352,7 +366,7 @@ export function layoutRiggingPage(input: RiggingInput, measure: Measure, widthMm
   }
   // The footnotes under the tables.
   y += mm(2);
-  for (const note of riggingFootnotes(input.typedValues === true)) {
+  for (const note of riggingFootnotes(input.typedValues === true, (input.bridges?.rows.length ?? 0) > 0)) {
     for (const line of wrap(note, 6.5, false, W, measure)) {
       ops.push(textOp(0, y, line, 6.5));
       y += 6.5 * 1.3;
@@ -399,7 +413,7 @@ export function layoutRiggingPage(input: RiggingInput, measure: Measure, widthMm
   y += mm(6);
   ops.push({ op: 'line', x1: 0, y1: y, x2: W, y2: y, width: 0.7, color: '#000000' });
   y += mm(2);
-  for (const p of SMALL_PRINT) {
+  for (const p of smallPrintFor((input.bridges?.rows.length ?? 0) > 0)) {
     const size = 6.5;
     const lead = p.label ? `${p.label} ` : '';
     const indent = lead ? measure(lead, size, true) : 0;

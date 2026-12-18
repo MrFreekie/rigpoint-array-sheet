@@ -15,6 +15,7 @@ import type { PlotInput } from './plot-layout';
 import { cloudUrlOf } from '../files/cloud-url';
 import { qrMatrix } from './qr';
 import { extraPoints, type ExtraPoint } from '../engine/extra-points';
+import { cableBridges, placedBridges } from '../engine/cable-bridges';
 
 type PlotContent = Omit<PlotInput, 'footer'>;
 
@@ -64,12 +65,14 @@ export function plotContent(doc: Doc, model: SheetModel): PlotContent | null {
     return extras.length === 0 || a.totalWeight === null ? a : { ...a, totalWeight: sumKg(a.totalWeight, ...extras), typedTotal: true };
   });
   const extras = extraPoints(doc.cablePicks, doc.customPoints, points, model.sources);
+  const bridges = cableBridges(doc.cableBridges);
   // Anything typed in the app, or worked out from what was typed, ends in a star on the page, so the page says so.
-  const typedValues = drawn.some((a) => a.pickups.some((p) => extraOf(a.index, p.which) !== null)) || extras.some((e) => e.at !== null);
+  const typedValues = drawn.some((a) => a.pickups.some((p) => extraOf(a.index, p.which) !== null)) || extras.some((e) => e.at !== null) || placedBridges(bridges).length > 0;
   return {
     arrays,
     points,
     extras,
+    bridges,
     typedValues,
     notDrawn,
     origin: doc.job.origin,
