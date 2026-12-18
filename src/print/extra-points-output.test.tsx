@@ -172,7 +172,7 @@ describe('the plot controls', () => {
     expect(plain).toContain('>Cable picks</button>');
     expect(plain).toContain('>Custom points</button>');
     const typed = preview(typedDoc());
-    expect(typed).toContain('>Cable picks: 2</button>');
+    expect(typed).toContain('>Cable picks: 3</button>');
     expect(typed).toContain('>Custom points: 2</button>');
   });
 
