@@ -4,14 +4,14 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { APP_URL } from '../app-info';
-import { EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, EXTRA_TABLE_WIDTHS_MM, extraTableRows, extrasUsed, riggingFixations, riggingRows, riggingWeights, weightTableColumns, weightTableRows, weightTableWidthsMm } from '../engine/sheet';
+import { EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, EXTRA_TABLE_WIDTHS_MM, extraTableRows, extrasUsed, mirrorWeightNotes, riggingFixations, riggingRows, riggingWeights, weightTableColumns, weightTableRows, weightTableWidthsMm } from '../engine/sheet';
 import type { Doc } from '../files/doc';
 import { NOT_STATED, num } from '../ui/format';
-import { extraKgFor, type SheetModel } from '../ui/sheet-model';
+import { extraFromFor, extraKgFor, type SheetModel } from '../ui/sheet-model';
 import { isPatchColumn } from '../engine/patch';
-import { CARD_TABLE_WIDTHS_MM, cardContent, FIXATION_COLUMNS, FIXATION_NUMBER_MM, isLeftColumn, patchChip, warningText, type CardContent } from './card-content';
+import { CARD_TABLE_WIDTHS_MM, cardContent, cardContext, FIXATION_COLUMNS, FIXATION_NUMBER_MM, isLeftColumn, patchChip, warningText, type CardContent } from './card-content';
 import { CREDIT_TEXT, pageFooterText } from './footer';
-import { panelHeader, type PanelHeader } from './panel-header';
+import { fitApproval, panelHeader, statusWithApproval, type PanelHeader } from './panel-header';
 import { qrMatrix, qrPath, qrSize } from './qr';
 import { CLOUD_LINK_HEADING, CLOUD_LINK_LABEL, cloudUrlOf } from '../files/cloud-url';
 import { PlotSvg } from './PlotSvg';
@@ -21,7 +21,7 @@ import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE, POINT
 import { firstPageRows, layoutPlotPages, plotPageCount, plotRowCount, PRINT_PALETTE } from './plot-layout';
 import { smallPrintFor } from './small-print';
 import { canvasMeasurePt } from './array-image';
-import { CARD_W_MM, FULL_H_MM, MIN_FULL_SCALE, PAGE_W_MM, fitScale, planPages } from './layout';
+import { CARD_W_MM, FULL_H_MM, MIN_FULL_SCALE, PAGE_W_MM, PANEL_LOGO_MM, fitScale, planPages } from './layout';
 import {
   RIGGING_FIXATION_COLUMNS,
   RIGGING_FIXATION_WIDTHS_MM,
@@ -36,6 +36,7 @@ import {
   typedValuesOnSummary,
   layoutPocketCard,
   ptToPx,
+  PT_PER_MM,
 } from './pdf-layout';
 
 function CardView({ content }: { content: CardContent }) {
@@ -45,6 +46,7 @@ function CardView({ content }: { content: CardContent }) {
       <p className="pc-sub">{content.subtitle}</p>
       {content.mirrorNote ? <p className="pc-mirror">{content.mirrorNote}</p> : null}
       {content.reportNameNote ? <p className="pc-mirror">{content.reportNameNote}</p> : null}
+      {content.zAxisZero ? <p className="pc-mirror">{content.zAxisZero}</p> : null}
       {content.note ? (
         <p className="pc-note">
           <strong>Note:</strong> {content.note}
@@ -138,6 +140,9 @@ function CardView({ content }: { content: CardContent }) {
 
 /** Who this panel is for. On every pocket panel, so a folded card still says whose it is. */
 function PanelHead({ header, logo }: { header: PanelHeader; logo: string }) {
+  // The approval is cut to its share of the line with the date kept, here and not by the stylesheet, as the PDF does.
+  const measure = canvasMeasurePt();
+  const approval = fitApproval(header.approval, (CARD_W_MM - (logo ? PANEL_LOGO_MM.w + 2 : 0)) * PT_PER_MM, (t) => measure(t, 6, false));
   return (
     <div className={logo ? 'as-panel-head as-panel-head-logo' : 'as-panel-head'}>
       {logo ? <img className="as-panel-logo" src={logo} alt="" /> : null}
@@ -145,7 +150,12 @@ function PanelHead({ header, logo }: { header: PanelHeader; logo: string }) {
         <span className="as-panel-title">{header.title}</span>
         <span className="as-panel-status">{header.status}</span>
       </p>
-      {header.details ? <p className="as-panel-details">{header.details}</p> : null}
+      {header.details || header.approval ? (
+        <p className="as-panel-meta">
+          <span className="as-panel-details">{header.details}</span>
+          {approval ? <span className="as-panel-approval">{approval}</span> : null}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -167,14 +177,12 @@ export interface PrintOverflow {
 }
 
 export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
-  const ctx = useMemo(
-    () => ({ show: doc.job.show, venue: doc.job.venue, status: doc.status, revision: doc.revision, zAxisZero: doc.job.zAxisZero, showDate: doc.job.showDate }),
-    [doc.job.show, doc.job.venue, doc.status, doc.revision, doc.job.zAxisZero, doc.job.showDate],
-  );
+  const { job, status, revision, approvedBy, approvedOn } = doc;
+  const ctx = useMemo(() => cardContext({ job, status, revision, approvedBy, approvedOn }), [job, status, revision, approvedBy, approvedOn]);
   const contents = useMemo(() => model.printedCards.map((e) => ({ index: e.index, content: cardContent(e, ctx) })), [model, ctx]);
   const extraOf = useMemo(() => extraKgFor(doc, model), [doc, model]);
-  const rigging = useMemo(() => riggingRows(model.sources, model.printedSources, extraOf, pointLabelOf(model, doc.job.prefixPa)), [model, extraOf, doc.job.prefixPa]);
-  const weights = useMemo(() => riggingWeights(model.sources, model.printedSources, extraOf), [model.sources, model.printedSources, extraOf]);
+  const rigging = useMemo(() => riggingRows(model.sources, model.printedSources, extraOf, pointLabelOf(model, doc.job.prefixPa), extraFromFor(model)), [model, extraOf, doc.job.prefixPa]);
+  const weights = useMemo(() => riggingWeights(model.sources, model.printedSources, extraOf, extraFromFor(model)), [model, extraOf]);
   const extrasOn = extrasUsed(rigging);
   const fixations = useMemo(() => riggingFixations(model.sources, model.printedSources), [model.sources, model.printedSources]);
   const pointRows = useMemo(() => pointRowsOf(doc, model), [doc, model]);
@@ -275,7 +283,7 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
         <div>
           <h2>Rigging summary</h2>
           <p className="as-rigging-sub">
-            {riggingSubtitle(doc.job, panelHeader(doc).status)}
+            {riggingSubtitle(doc.job, statusWithApproval(header))}
           </p>
         </div>
       </div>
@@ -496,7 +504,7 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
         </table>
       ) : null}
       <div className="as-rigging-foot" data-testid="print-footnotes">
-        {riggingFootnotes(typedValuesOnSummary(rigging, pointRows, bridgeRows.rows), bridgeRows.rows.length > 0).map((t) => (
+        {riggingFootnotes(typedValuesOnSummary(rigging, pointRows, bridgeRows.rows), bridgeRows.rows.length > 0, mirrorWeightNotes(rigging)).map((t) => (
           <p key={t}>{t}</p>
         ))}
       </div>

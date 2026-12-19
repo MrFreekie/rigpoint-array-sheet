@@ -183,6 +183,9 @@ export const MIGRATIONS: Record<number, Migration> = {
       ...(Array.isArray(points) ? { custom_points: points.map((p: unknown) => (isObject(p) ? { ...p, z: '' } : p)) } : {}),
     };
   },
+  // Version 27 added a name and a date for "Approved by", typed beside the status. Earlier files had none. An older copy of the app
+  // would drop them when it saved, so it refuses version 27 files.
+  26: (file) => ({ ...file, approved_by: '', approved_on: '' }),
 };
 
 export function migrate(

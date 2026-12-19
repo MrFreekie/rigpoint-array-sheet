@@ -4,7 +4,7 @@
 
 import { CREDIT_TEXT } from './footer';
 import { clipToWidth, wrap, type DrawOp, type ImageLayout, type Measure } from './array-image';
-import type { PanelHeader } from './panel-header';
+import { fitApproval, type PanelHeader } from './panel-header';
 import { TUNING_COLUMNS, type TuningRow } from '../ui/tuning-rows';
 
 export const TUNING_TITLE = 'Tuning sheet';
@@ -93,7 +93,9 @@ export function layoutTuningPages(input: TuningSheetInput, measure: Measure, geo
   });
 
   const headerH = lineH(font) + 2 * padY;
-  const topBlockH = lineH(font * 1.6) + lineH(font) + (input.header.details ? lineH(small) : 0) + font * 0.8;
+  // The Z-axis zero has its own lines and wraps, so it is shown in full.
+  const zeroLines = input.header.zero ? wrap(input.header.zero, small, false, inner, measure) : [];
+  const topBlockH = lineH(font * 1.6) + lineH(font) + (input.header.details || input.header.approval ? lineH(small) : 0) + zeroLines.length * lineH(small) + font * 0.8;
   const footerH = 2 * lineH(foot) + font * 0.5;
   const noteH = lineH(small) + font * 0.5;
   const limit = geometry.height === null ? Infinity : geometry.height - margin - footerH;
@@ -124,8 +126,16 @@ export function layoutTuningPages(input: TuningSheetInput, measure: Measure, geo
     top += lineH(font * 1.6);
     text(clipToWidth(input.header.title, font, false, inner, measure), margin, top, font);
     top += lineH(font);
-    if (input.header.details) {
-      text(clipToWidth(input.header.details, small, false, inner, measure), margin, top, small, { color: GREY });
+    if (input.header.details || input.header.approval) {
+      // The approval stands at the right of the details line, and the details are cut to the room it leaves.
+      const approval = fitApproval(input.header.approval, inner, (t) => measure(t, small, false));
+      const room = approval ? inner - measure(approval, small, false) - small : inner;
+      if (input.header.details) text(clipToWidth(input.header.details, small, false, room, measure), margin, top, small, { color: GREY });
+      if (approval) text(approval, width - margin, top, small, { color: GREY, align: 'right' });
+      top += lineH(small);
+    }
+    for (const line of zeroLines) {
+      text(line, margin, top, small, { color: GREY });
       top += lineH(small);
     }
     top += font * 0.8;

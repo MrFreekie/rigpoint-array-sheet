@@ -46,7 +46,7 @@ test('a cable bridge with four pickups lands on the plot with its loads, mirrors
   await expect(weights).toContainText('300');
   await expect(weights).toContainText('A bridge weight is never added to an array weight or total.');
   const saved = await save(page);
-  expect(saved.json['format']).toBe('arraysheet/26');
+  expect(saved.json['format']).toBe('arraysheet/27');
   const [saved1] = saved.json['cable_bridges'] as { weight: string; mirror: boolean; x: string; pickups: unknown[] }[];
   expect(saved1).toMatchObject({ x: '-10', weight: '300', mirror: true });
   expect(saved1?.pickups).toHaveLength(4);

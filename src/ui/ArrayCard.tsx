@@ -10,6 +10,7 @@ import type { CartsOf } from '../files/doc';
 import { FIXATION_COLUMNS, fixationName, frameFacts, motorLoadLabels, warningText } from '../print/card-content';
 import { NOTES_MAX, TITLE_MAX } from '../schema/array-file';
 import { Dialog } from './Dialog';
+import { TypedInput } from './TypedInput';
 import { plain } from './plain';
 import { degrees, kg, metres, NOT_STATED, num } from './format';
 
@@ -41,6 +42,8 @@ interface Props {
   titleText: string;
   /** The name the report gives the array. */
   reportName: string;
+  /** The Z-axis zero typed for the show, as "Z-axis zero: ..." for a line of its own, or blank. */
+  zAxisZero?: string | undefined;
   onTitle: (text: string) => void;
   /** What the person wrote for the crew. */
   note: string;
@@ -71,7 +74,7 @@ interface Props {
   startEditing?: boolean | undefined;
 }
 
-export function ArrayCard({ column: c, offsetText, offsetBad, defaultBad, onOffset, usingDefault, coversMirror, mirrorOf, locked, onImage, onShare, printed, onPrinted, onPlot, onOnPlot, onDelete, titleText, reportName, onTitle, note, onNote, markers, onMarker, extras, onExtra, depth, onDepth, symbolValues, patch, onPatch, carts, onCartBreak, onCartReset, startEditing }: Props) {
+export function ArrayCard({ column: c, offsetText, offsetBad, defaultBad, onOffset, usingDefault, coversMirror, mirrorOf, zAxisZero, locked, onImage, onShare, printed, onPrinted, onPlot, onOnPlot, onDelete, titleText, reportName, onTitle, note, onNote, markers, onMarker, extras, onExtra, depth, onDepth, symbolValues, patch, onPatch, carts, onCartBreak, onCartReset, startEditing }: Props) {
   const id = useId();
   const [editing, setEditing] = useState(startEditing === true);
   const hasColumns = c.rows.some((r) => r.column !== null);
@@ -115,6 +118,11 @@ export function ArrayCard({ column: c, offsetText, offsetBad, defaultBad, onOffs
         {titleText.trim() !== '' ? (
           <p className="mirror-note" data-testid="report-name-note">
             {`Soundvision name: ${reportName}`}
+          </p>
+        ) : null}
+        {zAxisZero ? (
+          <p className="mirror-note" data-testid="z-axis-zero-note">
+            {zAxisZero}
           </p>
         ) : null}
       </header>
@@ -338,6 +346,7 @@ export function ArrayCard({ column: c, offsetText, offsetBad, defaultBad, onOffs
             <ExtraWeightField
               key={p.which}
               hint={k === 0}
+              mirror={coversMirror}
               label={c.pickups.length > 1 ? `Additional weight, ${pickupWord(p)} pickup (kg)` : 'Additional weight (kg)'}
               value={extras[p.which]}
               disabled={locked === true}
@@ -382,26 +391,31 @@ export function ArrayCard({ column: c, offsetText, offsetBad, defaultBad, onOffs
 }
 
 /** The additional weight of one pickup, typed in kilograms. It is added to the pickup's load and the array's total, and shown as its own item. */
-function ExtraWeightField({ label, value, disabled, onChange, hint }: { label: string; value: string; disabled: boolean; onChange: (text: string) => void; hint: boolean }) {
+function ExtraWeightField({ label, value, disabled, onChange, hint, mirror }: { label: string; value: string; disabled: boolean; onChange: (text: string) => void; hint: boolean; mirror: string | undefined }) {
   const id = useId();
   return (
     <label className="field extra-field" htmlFor={id}>
       <span>{label}</span>
-      <input
+      <TypedInput
         id={id}
-        type="text"
         inputMode="decimal"
         value={value}
         disabled={disabled}
-        // Only a weight can be typed: digits, then a point and at most two decimals.
-        onChange={(e) => {
-          if (isTypingExtra(e.target.value)) onChange(e.target.value);
-        }}
-        aria-describedby={hint ? `${id}-help` : undefined}
+        // Only a weight can be typed: digits, then a point or comma and at most two decimals.
+        unit="kg"
+        typing={isTypingExtra}
+        example="12.5"
+        onText={onChange}
+        aria-describedby={[hint ? `${id}-help` : '', mirror ? `${id}-mirror` : ''].filter(Boolean).join(' ') || undefined}
       />
       {hint ? (
         <span id={`${id}-help`} className="muted">
           Optional. Added to this pickup's load and the array's total on the plot, and listed on its own on the rigging summary.
+        </span>
+      ) : null}
+      {mirror ? (
+        <span id={`${id}-mirror`} className="muted" data-testid="extra-mirror-hint">
+          {`Also applies to the mirrored array: ${mirror}`}
         </span>
       ) : null}
     </label>
@@ -418,18 +432,17 @@ function DepthField({ label, value, disabled, onChange }: { label: string; value
   return (
     <label className="field depth-field" htmlFor={id}>
       <span>{label}</span>
-      <input
+      <TypedInput
         id={id}
-        type="text"
         inputMode="decimal"
         value={value}
         disabled={disabled}
-        maxLength={5}
         autoComplete="off"
         aria-invalid={bad}
-        onChange={(e) => {
-          if (isTypingDepth(e.target.value)) onChange(e.target.value);
-        }}
+        unit="m"
+        typing={isTypingDepth}
+        example="1.25"
+        onText={onChange}
         aria-describedby={`${id}-help`}
       />
       <span id={`${id}-help`} className={bad ? 'field-error' : 'muted'}>

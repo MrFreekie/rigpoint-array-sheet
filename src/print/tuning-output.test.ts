@@ -79,7 +79,7 @@ describe('a table wider than the page', () => {
       [line('1.1')],
     ],
   };
-  const header = { status: 'Draft', title: 'Show', details: '' };
+  const header = { status: 'Draft', approval: '', title: 'Show', details: '', zero: '' };
   const page = layoutTuningPages({ header, rows: [row], footer: () => 'footer' }, estimateWidth, { width: 640, height: null, font: 9, margin: 28 })[0]!;
   /** The lines under a heading, from the column that starts where the heading does. */
   const column = (heading: string) => {
@@ -101,6 +101,24 @@ describe('a table wider than the page', () => {
   it('lets the Array and Autofilter columns wrap instead', () => {
     expect(column('Array')).toEqual(['KARA II L', 'Main']);
     expect(column('Autofilter')).toEqual(['Reduced latency', '(Disabled LF filters)']);
+  });
+
+  it('gives the Z-axis zero a line of its own, whole, under the details', () => {
+    const zero = 'Z-axis zero: ' + 'Arena floor at the front of house, '.repeat(2).trim();
+    const sheet = layoutTuningPages({ header: { ...header, details: 'Example Arena', zero }, rows: [row], footer: () => 'footer' }, estimateWidth, { width: 640, height: null, font: 9, margin: 28 })[0]!;
+    const lines = texts(sheet.ops);
+    expect(lines).toContain(zero);
+    expect(lines.indexOf('Example Arena')).toBeLessThan(lines.indexOf(zero));
+    expect(lines.join(' ')).not.toContain('…');
+  });
+
+  it('wraps a Z-axis zero that is longer than the line, and never cuts it', () => {
+    const zero = 'Z-axis zero: ' + 'Arena floor at the front of house, '.repeat(12).trim();
+    const sheet = layoutTuningPages({ header: { ...header, details: 'Example Arena', zero }, rows: [row], footer: () => 'footer' }, estimateWidth, { width: 640, height: null, font: 9, margin: 28 })[0]!;
+    const lines = texts(sheet.ops).filter((t) => zero.includes(t) && t.length > 10);
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.join(' ')).toBe(zero);
+    expect(texts(sheet.ops).join(' ')).not.toContain('…');
   });
 
   it('keeps every line inside the page', () => {

@@ -357,8 +357,10 @@
 }
 
 .as-rigging-sub {
-  margin: 0 0 3mm;
+  /* The PDF sets this line at 8 pt with 1.25 spacing and 2 pt more under it, and wraps it the same way. */
+  margin: 0 0 calc(3mm + 2pt);
   font-size: 8pt;
+  line-height: 1.25;
 }
 
 .as-rigging-note {
@@ -571,8 +573,24 @@
   text-transform: uppercase;
 }
 
-.as-panel-details {
+/* The details at the left, cut with an ellipsis when long, and the approval at the right, which is never cut short by them. */
+.as-panel-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2mm;
   font-size: 6pt;
+}
+
+.as-panel-details {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.as-panel-approval {
+  flex: none;
+  text-align: right;
 }
 
 /* Which version, which file and when: on every pocket panel as well as on the page. */

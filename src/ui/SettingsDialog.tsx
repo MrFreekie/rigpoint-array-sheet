@@ -4,6 +4,7 @@
 
 import { useId, useState } from 'react';
 import { CART_SIZE_MAX, defaultCartSizes, sizeFor, type CartSize } from '../engine/carts';
+import { readTyped } from '../engine/typed-number';
 import { GRID_DEFAULT_M, GRID_MAX_M, GRID_MIN_M, gridText, parseGridM } from '../engine/grid';
 import { isTypingPrefix, isValidPrefix, PREFIX_MAX, PREFIXES_DEFAULT, prefixesOf, sharedPrefixes } from '../engine/prefixes';
 import { cleanSymbolValue, DEFAULT_SYMBOL_VALUES, SHAPE_NAME, SHAPES, SYMBOL_VALUE_MAX, symbolValue, type Shape } from '../engine/markers';
@@ -54,7 +55,7 @@ function SizeField({ type, size, disabled, onSize }: { type: string; size: numbe
     setSeen(size);
     setText(size === undefined ? '' : String(size));
   }
-  const n = Number(text.trim());
+  const n = /^\d+$/.test(text.trim()) ? Number(text.trim()) : NaN;
   const bad = text.trim() !== '' && !(Number.isInteger(n) && n >= 1 && n <= CART_SIZE_MAX);
   return (
     <div className="settings-size">
@@ -67,18 +68,19 @@ function SizeField({ type, size, disabled, onSize }: { type: string; size: numbe
         inputMode="numeric"
         value={text}
         disabled={disabled}
-        maxLength={2}
+        maxLength={12}
         placeholder="one block"
         aria-invalid={bad}
         aria-describedby={bad ? `${id}-error` : undefined}
         autoComplete="off"
         onChange={(e) => {
-          const next = e.target.value.replace(/[^0-9]/g, '');
+          // What is not a whole number is kept in the box, with the message, and not turned into another figure.
+          const next = e.target.value;
           setText(next);
-          if (next === '') onSize(undefined);
-          else {
-            const k = Number(next);
-            if (Number.isInteger(k) && k >= 1 && k <= CART_SIZE_MAX) onSize(k);
+          if (next.trim() === '') onSize(undefined);
+          else if (/^\d+$/.test(next.trim())) {
+            const k = Number(next.trim());
+            if (k >= 1 && k <= CART_SIZE_MAX) onSize(k);
           }
         }}
       />
@@ -192,12 +194,13 @@ function GridField({ value, disabled, onValue }: { value: number; disabled: bool
         inputMode="decimal"
         value={text}
         disabled={disabled}
-        maxLength={6}
+        maxLength={20}
         aria-invalid={bad}
         aria-describedby={`${id}-hint`}
         autoComplete="off"
         onChange={(e) => {
-          const next = e.target.value.replace(/[^0-9.,]/g, '');
+          // A comma is a decimal point and "m" may follow. Anything else stays in the box, with the message.
+          const next = readTyped(e.target.value, 'm');
           setText(next);
           const m = parseGridM(next);
           if (m !== null) onValue(m);

@@ -101,6 +101,16 @@ describe('layoutRiggingPage', () => {
     qrUrl: 'https://example.com/',
   });
 
+  it('wraps a long line under the heading, so the approval and the Z-axis zero stay on the page', () => {
+    const subtitle = `Issued Rev B · Approved by ${'N'.repeat(60)}, 23/10/2026 · Main stage · Grand Hall · Z-axis zero: Arena floor, stage deck level`;
+    const one = layoutRiggingPage(input(), estimateWidth);
+    const laid = layoutRiggingPage({ ...input(), subtitle }, estimateWidth);
+    const lines = texts(laid.ops).filter((t) => subtitle.includes(t) && t.length > 20);
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.join(' ')).toBe(subtitle);
+    expect(laid.height).toBeGreaterThan(one.height);
+  });
+
   it('lists every pickup with its position and load', () => {
     const t = texts(layoutRiggingPage(input(), estimateWidth).ops);
     expect(t).toContain('Rigging summary');
@@ -338,8 +348,9 @@ describe('which panel a typical mirrored main goes in', () => {
     }
     return newDoc(result, 'a.pdf');
   };
-  const kindOf = (doc: typeof docA) => {
-    const c = content(doc, 'KARA II L Main', false);
+  // With the Z-axis zero left out, which takes a line of the card when it is typed.
+  const kindOf = (doc: typeof docA, zero = false) => {
+    const c = { ...content(doc, 'KARA II L Main', false), ...(zero ? {} : { zAxisZero: null }) };
     expect(c.mirrorNote).toBe('Also mirrored with: KARA II R Main');
     expect(c.facts.map((f) => f[0])).toContain('Front motor load');
     return planPages([{ item: 0, heightPx: ptToPx(layoutPocketCard(c, estimateWidth).height) }])[0]?.kind;
@@ -352,6 +363,12 @@ describe('which panel a typical mirrored main goes in', () => {
 
   it('puts 21 rows in a long column', () => {
     expect(kindOf(docWithMainRows(21))).toBe('long');
+  });
+
+  it('gives the Z-axis zero a line of the card, which the panel has room for up to 19 rows', () => {
+    expect(content(docA, 'KARA II L Main').zAxisZero).toBe('Z-axis zero: Arena floor');
+    expect(kindOf(docWithMainRows(19), true)).toBe('grid');
+    expect(kindOf(docWithMainRows(20), true)).toBe('long');
   });
 });
 
@@ -382,7 +399,7 @@ describe('a long fact value', () => {
 describe('a warning that runs to several lines', () => {
   const message = 'This is a long message from the report that goes on for a good while so that the box needs at least three lines at the width of a pocket panel. '.repeat(2).trim();
   const warn = { severity: 'WARNING', title: 'Long', message };
-  const laid = layoutPocketCard({ ...content(docA, 'X8 2'), warnings: [warn] }, estimateWidth);
+  const laid = layoutPocketCard({ ...content(docA, 'X8 2'), zAxisZero: null, warnings: [warn] }, estimateWidth);
   const inBox = laid.ops.filter((o): o is Extract<DrawOp, { op: 'text' }> => o.op === 'text' && o.size === 6.5);
 
   it('indents only the first line past the bold word', () => {

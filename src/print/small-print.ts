@@ -56,6 +56,6 @@ export const smallPrintFor = (bridgeListed: boolean): typeof SMALL_PRINT => SMAL
 
 export { TYPED_MARK } from '../engine/extra-weight';
 
-/** The small print of the plot page: the approved words, then the sentence about stars when a starred value is on the page. */
-export const plotSmallPrint = (typedValuesUsed: boolean, bridgeOnPage = false): string =>
-  [PLOT_SMALL_PRINT, ...(typedValuesUsed ? [TYPED_VALUES_SENTENCE] : []), ...(bridgeOnPage ? [BRIDGE_GUIDE_SENTENCE] : [])].join(' ');
+/** The small print of the plot page: the approved words, then the sentence about stars when a starred value is on the page, then a sentence for each mirror image that takes the weight typed for its partner. */
+export const plotSmallPrint = (typedValuesUsed: boolean, bridgeOnPage = false, mirrorWeights: readonly string[] = []): string =>
+  [PLOT_SMALL_PRINT, ...(typedValuesUsed ? [TYPED_VALUES_SENTENCE] : []), ...mirrorWeights, ...(bridgeOnPage ? [BRIDGE_GUIDE_SENTENCE] : [])].join(' ');

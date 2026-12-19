@@ -5,6 +5,7 @@
 
 import { addKg, kgText, sumKg, TYPED_MARK } from './extra-weight';
 import { panflexLabel, type PanflexLabel } from './panflex';
+import { readTyped } from './typed-number';
 import { pickupName, type ArraySource, type Fixation, type Pickup, type PickupWord, type SoundvisionWarning } from './types';
 
 interface SheetRow {
@@ -106,6 +107,8 @@ export interface RiggingRow {
   extra: number | null;
   /** True when any pickup of this pickup's array has an additional weight typed, so its rows are listed with the additions. */
   arrayHasExtra: boolean;
+  /** The name of the array whose typed weight this array takes, when it is a mirror image that a card stands for. Null otherwise. */
+  extraFrom: string | null;
 }
 
 /**
@@ -117,11 +120,13 @@ export function riggingRows(
   include?: ReadonlySet<number>,
   extraOf: ExtraKg = () => null,
   pointOf: PointLabel = () => '',
+  extraFromOf: ExtraFrom = () => null,
 ): RiggingRow[] {
   const rows: RiggingRow[] = [];
   for (const [index, s] of sources.entries()) {
     if (include && !include.has(index)) continue;
     const arrayHasExtra = s.pickups.some((p) => extraOf(index, p.which) !== null);
+    const extraFrom = arrayHasExtra ? extraFromOf(index) : null;
     for (const p of s.pickups) {
       const single = s.pickups.length === 1;
       rows.push({
@@ -135,6 +140,7 @@ export function riggingRows(
         load: p.which === 'front' ? s.weights.frontMotorLoad : s.weights.rearMotorLoad,
         extra: extraOf(index, p.which),
         arrayHasExtra,
+        extraFrom,
       });
     }
   }
@@ -147,6 +153,9 @@ export type PointLabel = (arrayIndex: number, side: 'front' | 'rear') => string;
 /** The additional weight typed for a pickup of the array at this position in the report, or null for none. */
 type ExtraKg = (arrayIndex: number, side: 'front' | 'rear') => number | null;
 
+/** The name of the array whose typed weight the array at this position in the report takes as its own, or null when it has its own. */
+export type ExtraFrom = (arrayIndex: number) => string | null;
+
 /** The weights of one array on the rigging summary: what the report states, what was typed, and what they make together. */
 export interface RiggingWeight {
   source: string;
@@ -156,13 +165,15 @@ export interface RiggingWeight {
   extra: number | null;
   /** The motor loads of its pickups plus the additional weights, or null when none was typed or a pickup has no load stated. */
   pickupSum: number | null;
+  /** The name of the array whose typed weight this array takes, when it is a mirror image that a card stands for. Null otherwise. */
+  extraFrom: string | null;
 }
 
 /**
  * One entry for each array that has a pickup, in report order: its stated total weight and, when additional weights were
  * typed, their sum and the pickups' loads plus that sum. `include` works as for riggingRows.
  */
-export function riggingWeights(sources: readonly ArraySource[], include?: ReadonlySet<number>, extraOf: ExtraKg = () => null): RiggingWeight[] {
+export function riggingWeights(sources: readonly ArraySource[], include?: ReadonlySet<number>, extraOf: ExtraKg = () => null, extraFromOf: ExtraFrom = () => null): RiggingWeight[] {
   const out: RiggingWeight[] = [];
   for (const [index, s] of sources.entries()) {
     if (include && !include.has(index)) continue;
@@ -171,7 +182,7 @@ export function riggingWeights(sources: readonly ArraySource[], include?: Readon
     const loads = s.pickups.map((p) => (p.which === 'front' ? s.weights.frontMotorLoad : s.weights.rearMotorLoad));
     const extra = extras.length > 0 ? sumKg(...extras) : null;
     const pickupSum = extra === null || loads.some((l) => l === null) ? null : addKg(sumKg(...(loads as number[])), extra);
-    out.push({ source: s.name, total: s.weights.total, extra, pickupSum });
+    out.push({ source: s.name, total: s.weights.total, extra, pickupSum, extraFrom: extra === null ? null : extraFromOf(index) });
   }
   return out;
 }
@@ -185,6 +196,23 @@ export const EXTRA_TABLE_LEFT_COLUMNS = [1, 2];
 /** Column widths in mm on the 192 mm rigging page, for the table above. */
 export const EXTRA_TABLE_WIDTHS_MM = [14, 60, 20, 30, 30, 38];
 
+/** What follows the name of an array whose row carries a weight typed for the array it mirrors. */
+export const MIRROR_WEIGHT_MARK = ' (mirror)';
+
+/** The name of an array in a table of weights: with the mark when its additional weight was typed for the array it mirrors. */
+export const weightArrayName = (source: string, extraFrom: string | null): string => (extraFrom === null ? source : `${source}${MIRROR_WEIGHT_MARK}`);
+
+/** The one sentence for a mirror image that takes the weight of its card, under the tables and in the small print of the plot. It stays short however many arrays have it. */
+export const MIRROR_WEIGHT_SENTENCE = 'An array that mirrors another takes the additional weight typed for that array.';
+
+/**
+ * The sentence for a page where any array takes the additional weight typed for the array it mirrors, or none. A weight typed on
+ * a card also applies to the mirror image the card stands for, and nobody should be surprised to find it there.
+ */
+export function mirrorWeightNotes(arrays: readonly { source: string; extraFrom: string | null }[]): string[] {
+  return arrays.some((a) => a.extraFrom !== null) ? [MIRROR_WEIGHT_SENTENCE] : [];
+}
+
 /**
  * The rows of the additional weight table: every pickup of an array that has an additional weight, with the report's load,
  * the weight typed (0 for a pickup with none) and the two added together. `dash` stands for a load the report does not state.
@@ -192,7 +220,7 @@ export const EXTRA_TABLE_WIDTHS_MM = [14, 60, 20, 30, 30, 38];
 export function extraTableRows(rows: readonly RiggingRow[], dash: string): string[][] {
   return rows
     .filter((r) => r.arrayHasExtra)
-    .map((r) => [r.point, r.source, r.location, r.load === null ? dash : kgText(r.load), `${kgText(r.extra ?? 0)}${TYPED_MARK}`, r.load === null ? dash : `${kgText(sumKg(r.load, r.extra ?? 0))}${TYPED_MARK}`]);
+    .map((r) => [r.point, weightArrayName(r.source, r.extraFrom), r.location, r.load === null ? dash : kgText(r.load), `${kgText(r.extra ?? 0)}${TYPED_MARK}`, r.load === null ? dash : `${kgText(sumKg(r.load, r.extra ?? 0))}${TYPED_MARK}`]);
 }
 
 /** The columns of the array weights table. The typed and summed columns appear only when an additional weight is in use. */
@@ -206,7 +234,7 @@ export function weightTableRows(weights: readonly RiggingWeight[], used: boolean
     const total = w.total === null ? dash : kgText(w.total);
     if (!used) return [w.source, total];
     if (w.extra === null) return [w.source, total, 'none', total];
-    return [w.source, total, `${kgText(w.extra)}${TYPED_MARK}`, w.pickupSum === null ? dash : `${kgText(w.pickupSum)}${TYPED_MARK}`];
+    return [weightArrayName(w.source, w.extraFrom), total, `${kgText(w.extra)}${TYPED_MARK}`, w.pickupSum === null ? dash : `${kgText(w.pickupSum)}${TYPED_MARK}`];
   });
 }
 
@@ -235,9 +263,9 @@ export function riggingFixations(sources: readonly ArraySource[], include?: Read
   return rows;
 }
 
-/** A ground offset typed by the user: blank means 0, anything that is not a number is rejected. */
+/** A ground offset typed by the user: blank means 0, anything that is not a number is rejected. A comma is a decimal point, and "m" may follow. */
 export function parseOffset(text: string): number | null {
-  const t = text.trim().replace(/−/g, '-');
+  const t = readTyped(text, 'm');
   if (t === '') return 0;
   return /^-?\d+(?:\.\d+)?$/.test(t) ? Number(t) : null;
 }

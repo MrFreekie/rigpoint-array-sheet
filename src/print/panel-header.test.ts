@@ -9,20 +9,24 @@ describe('panelHeader', () => {
   it('names the status and the Soundvision project when no show is typed', () => {
     expect(panelHeader(doc())).toEqual({
       status: 'Draft',
+      approval: '',
       title: 'Example Arena - Example Show',
       details: '',
+      zero: '',
     });
   });
 
-  it('puts the show first and keeps the project, engineer, company and Z-axis zero beneath it', () => {
+  it('puts the show first and keeps the project, engineer and company beneath it, and the Z-axis zero on a line of its own', () => {
     const d = doc();
     d.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme Audio', zAxisZero: 'Arena floor', defaultOffset: '', origin: 'DSE', sideLabels: true, gridM: 10, notes: '', showDate: '', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', logo: '' };
     d.status = 'issued';
     d.revision = 'B';
     expect(panelHeader(d)).toEqual({
       status: 'Issued Rev B',
+      approval: '',
       title: 'Main stage · Grand Hall',
-      details: 'Example Arena - Example Show · Sam · Acme Audio · Z-axis zero: Arena floor',
+      details: 'Example Arena - Example Show · Sam · Acme Audio',
+      zero: 'Z-axis zero: Arena floor',
     });
   });
 

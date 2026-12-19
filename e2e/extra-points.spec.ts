@@ -27,7 +27,7 @@ test('an auto cable pick from two single pickups lands on the plot and in the ri
   await expect(table).toContainText('Mirror of CP1');
   await expect(table).toContainText('Auto cable picks and custom points');
   const saved = await save(page);
-  expect(saved.json['format']).toBe('arraysheet/26');
+  expect(saved.json['format']).toBe('arraysheet/27');
   expect(saved.json['cable_picks']).toEqual([expect.objectContaining({ weight: '150', mirror: true, shape: 'half' })]);
 });
 

@@ -10,6 +10,7 @@
 
 import type { Change } from './compare';
 import { canonicalCoord, isTypingCoord, parseCoord } from './extra-points';
+import { readTyped } from './typed-number';
 import { kgText, parseExtra, sumKg, TYPED_MARK } from './extra-weight';
 import type { Shape } from './markers';
 import type { Pt2 } from './plot';
@@ -95,7 +96,7 @@ export const newCableBridge = (): CableBridge => ({
   pickups: [newBridgePickup(), newBridgePickup()],
 });
 
-const plain = (text: string): string => text.trim().replace(/−/g, '-').replace(',', '.');
+const plain = (text: string): string => readTyped(text);
 
 function parseIn(text: string, shape: RegExp, ok: (n: number) => boolean): number | null {
   const t = plain(text);

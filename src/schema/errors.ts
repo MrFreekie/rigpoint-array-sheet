@@ -9,6 +9,8 @@ const FIELD_NAMES: Record<string, string> = {
   saved_at: 'Saved at',
   status: 'Status',
   revision: 'Revision',
+  approved_by: 'Approved by',
+  approved_on: 'Approval date',
   source_name: 'Source name',
   job: 'Show details',
   show: 'Show',

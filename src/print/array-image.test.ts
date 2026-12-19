@@ -50,7 +50,8 @@ describe('layoutCardImage', () => {
     expect(layout.width).toBe(IMAGE_W);
     expect(t).toContain('KARA II L Main');
     expect(t).toContain('MAINS · vertical, flown array');
-    expect(t).toContain('Main stage · Grand Hall · Issued Rev B · Z-axis zero: Arena floor');
+    expect(t).toContain('Main stage · Grand Hall · Issued Rev B');
+    expect(t).toContain('Z-axis zero: Arena floor');
     for (const [label, value] of c.facts) {
       expect(t).toContain(label);
       expect(t).toContain(value);

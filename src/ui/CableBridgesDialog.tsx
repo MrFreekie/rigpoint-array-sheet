@@ -33,6 +33,7 @@ import { isValidCoord } from '../engine/extra-points';
 import { isTypingExtra, isValidExtra, parseExtra, TYPED_MARK } from '../engine/extra-weight';
 import type { SymbolValues } from '../engine/markers';
 import { Dialog } from './Dialog';
+import { TypedInput } from './TypedInput';
 import { SymbolSelect } from './PointsDialogs';
 
 /** The words under each bridge's pickups: the loads are a guide, not a rating, and the person checks them. */
@@ -117,16 +118,16 @@ export function CableBridgesDialog({ bridges, placed, symbolValues, otherLabels 
           const coord = (key: 'x' | 'y' | 'z1' | 'z2', name: string) => (
             <label className="field" htmlFor={`${id}-${key}${i}`}>
               <span>{name}</span>
-              <input
+              <TypedInput
                 id={`${id}-${key}${i}`}
-                type="text"
                 inputMode="decimal"
                 value={b[key]}
                 disabled={locked}
                 aria-invalid={!isValidCoord(b[key])}
-                onChange={(e) => {
-                  if (isTypingBridgeCoord(e.target.value)) set(i, { [key]: e.target.value });
-                }}
+                unit="m"
+                typing={isTypingBridgeCoord}
+                example="12.5"
+                onText={(text) => set(i, { [key]: text })}
               />
             </label>
           );
@@ -135,16 +136,16 @@ export function CableBridgesDialog({ bridges, placed, symbolValues, otherLabels 
               <span>
                 {name} <span className="muted">{blank}</span>
               </span>
-              <input
+              <TypedInput
                 id={`${id}-${key}${i}`}
-                type="text"
                 inputMode="decimal"
                 value={b[key]}
                 disabled={locked}
                 aria-invalid={!valid(b[key])}
-                onChange={(e) => {
-                  if (typing(e.target.value)) set(i, { [key]: e.target.value });
-                }}
+                unit={key === 'azimuth' ? 'deg' : 'm'}
+                typing={typing}
+                example={key === 'azimuth' ? '90' : '2.5'}
+                onText={(text) => set(i, { [key]: text })}
                 onBlur={key === 'length' ? () => fit(i) : undefined}
               />
             </label>
@@ -172,16 +173,16 @@ export function CableBridgesDialog({ bridges, placed, symbolValues, otherLabels 
                 {figure('width', BRIDGE_FIELD.width, isTypingWidth, isValidWidth, `(blank means ${BRIDGE_WIDTH_DEFAULT})`)}
                 <label className="field" htmlFor={`${id}-w${i}`}>
                   <span>{BRIDGE_FIELD.weight}</span>
-                  <input
+                  <TypedInput
                     id={`${id}-w${i}`}
-                    type="text"
                     inputMode="decimal"
                     value={b.weight}
                     disabled={locked}
                     aria-invalid={!isValidExtra(b.weight)}
-                    onChange={(e) => {
-                      if (isTypingExtra(e.target.value)) set(i, { weight: e.target.value });
-                    }}
+                    unit="kg"
+                    typing={isTypingExtra}
+                    example="12.5"
+                    onText={(text) => set(i, { weight: text })}
                   />
                 </label>
                 <label className="field">
@@ -206,16 +207,16 @@ export function CableBridgesDialog({ bridges, placed, symbolValues, otherLabels 
                         <tr key={k}>
                           <td data-testid="bridge-label">{shown?.label ?? ''}</td>
                           <td>
-                            <input
-                              type="text"
+                            <TypedInput
                               inputMode="decimal"
                               aria-label={`${BRIDGE_FIELD.extra}, pickup ${k + 1}`}
                               value={p.extra}
                               disabled={locked}
                               aria-invalid={!isValidExtra(p.extra)}
-                              onChange={(e) => {
-                                if (isTypingExtra(e.target.value)) setPickup(i, k, { extra: e.target.value });
-                              }}
+                              unit="kg"
+                              typing={isTypingExtra}
+                              example="12.5"
+                              onText={(text) => setPickup(i, k, { extra: text })}
                             />
                           </td>
                           <td data-testid="bridge-share">{shown ? shareText(shown.share) : ''}</td>

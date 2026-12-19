@@ -185,7 +185,10 @@ test('approved: no watermark; ground offsets show in the printed heights', async
   const head = first.locator('.as-panel-head').first();
   await expect(head).toContainText('Approved');
   await expect(head).toContainText('Main stage · Grand Hall');
-  await expect(head).toContainText('Z-axis zero: Arena floor');
+  // The Z-axis zero is a line of the card, never the cut end of the header.
+  await expect(head).not.toContainText('Z-axis zero');
+  await expect(first.locator('.pc').first().locator('.pc-mirror', { hasText: 'Z-axis zero: Arena floor' })).toHaveCount(1);
+  await expect(page.getByTestId('z-axis-zero-note').first()).toHaveText('Z-axis zero: Arena floor');
   await expect(first).toContainText('Ground offset0.4 m');
   await expect(first).toContainText('Top height9 m'); // 9.4 - 0.4
   await expect(first).toContainText('Bottom height5.35 m'); // 5.75 - 0.4
@@ -724,7 +727,7 @@ test('picking a pickup symbol and writing a value for the 1 t symbol in Settings
   // The choices are saved with the file, in the new format: the shapes on the pickups, the values for the job.
   const { json } = await save(page);
   const markers = json['markers'] as { front: { shape: string }; rear: { shape: string } }[];
-  expect(json['format']).toBe('arraysheet/26');
+  expect(json['format']).toBe('arraysheet/27');
   expect(markers.some((m) => m.front.shape === 'two')).toBe(true);
   expect(markers.every((m) => !('text' in m.front) && !('text' in m.rear))).toBe(true);
   expect(json['symbol_values']).toEqual({ two: '2 t', one: '1.5 t', half: '0.5 t', quarter: '0.25 t' });
@@ -855,4 +858,21 @@ test('the Rigging Points table starts with the plot numbers, on screen, in the p
   expect(texts).toContain('Soundvision Array Pickup Points');
   expect(texts).toContain('Point');
   for (const n of numbers) expect(texts).toContain(n);
+});
+
+test('a long line under the rigging summary heading wraps at 8 pt with the spacing of the PDF, and nothing is cut', async ({ page }) => {
+  await start(page);
+  await openPdf(page, samplePdf('a'));
+  const zero = 'Arena floor at the front of house, stage deck level at 1.2 m above it, measured on the day, '.repeat(3).trim();
+  await page.getByLabel('Z-axis zero').fill(zero);
+  await page.getByLabel('Approved by').fill('Sam Example');
+  await page.getByLabel('Status').selectOption('issued');
+  await page.emulateMedia({ media: 'print' });
+  const sub = page.getByTestId('print-page').last().locator('.as-rigging-sub');
+  await expect(sub).toContainText(zero);
+  const box = await sub.evaluate((el) => ({ line: getComputedStyle(el).lineHeight, size: getComputedStyle(el).fontSize, height: el.getBoundingClientRect().height }));
+  // 8 pt is 10.67 px and 1.25 times that is 13.33 px, the line pitch the PDF draws.
+  expect(Math.round(parseFloat(box.size) * 100) / 100).toBe(10.67);
+  expect(Math.round(parseFloat(box.line) * 100) / 100).toBe(13.33);
+  expect(box.height).toBeGreaterThan(2 * 13.33);
 });

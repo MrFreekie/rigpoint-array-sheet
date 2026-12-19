@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { isTypingCoord, isValidCoord } from '../engine/extra-points';
 import { parseVenue, underlayEdgeCount, VENUE_MAX_BYTES, type Underlay } from '../engine/underlay';
+import { TypedInput } from './TypedInput';
 
 interface Props {
   underlay: Underlay | null;
@@ -71,16 +72,16 @@ export function VenuePanel({ underlay, locked, onUnderlay, onLayer }: Props) {
       {underlay ? (
         <label className="field">
           <span>Move venue along Y (m)</span>
-          <input
-            type="text"
+          <TypedInput
             inputMode="text"
             value={underlay.offsetY}
             disabled={locked}
             aria-invalid={!isValidCoord(underlay.offsetY)}
             aria-describedby="venue-offset-hint"
-            onChange={(e) => {
-              if (isTypingCoord(e.target.value)) onUnderlay({ ...underlay, offsetY: e.target.value });
-            }}
+            unit="m"
+            typing={isTypingCoord}
+            example="-2.5"
+            onText={(text) => onUnderlay({ ...underlay, offsetY: text })}
           />
           <span id="venue-offset-hint" className="field-hint">
             A positive figure moves the venue up the plot, towards the audience, and a negative one towards the stage. Nothing else moves.

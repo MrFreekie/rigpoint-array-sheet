@@ -1,10 +1,10 @@
 // An additional weight on the rigging plot, the rigging summary and the small print.
 
 import { describe, expect, it } from 'vitest';
-import { EXTRA_TABLE_COLUMNS, extraTableRows, extrasUsed, riggingRows, riggingWeights, weightTableColumns, weightTableRows } from '../engine/sheet';
+import { EXTRA_TABLE_COLUMNS, extraTableRows, extrasUsed, mirrorWeightNotes, riggingRows, riggingWeights, weightTableColumns, weightTableRows } from '../engine/sheet';
 import { parseFixture } from '../testing/fixtures';
 import { NOT_STATED } from '../ui/format';
-import { extraKgFor, sheetModel } from '../ui/sheet-model';
+import { extraFromFor, extraKgFor, sheetModel } from '../ui/sheet-model';
 import { newDoc, withExtra } from '../ui/document';
 import { estimateWidth, type DrawOp } from './array-image';
 import { layoutRiggingPage } from './pdf-layout';
@@ -166,5 +166,55 @@ describe('the rigging summary with an additional weight', () => {
     expect(plain).toContain('Soundvision Array Weight (kg)');
     expect(plain).not.toContain('Rigging Point Static Loads');
     expect(plain).not.toContain('Additional (kg)');
+  });
+});
+
+describe('a weight that also applies to a mirrored array', () => {
+  const MIRROR_NOTE = 'An array that mirrors another takes the additional weight typed for that array.';
+
+  it('marks the mirror image that a card stands for, in both tables, and says so once', () => {
+    const { doc } = typedDoc();
+    const model = sheetModel(doc, false);
+    const extraOf = extraKgFor(doc, model);
+    const rows = riggingRows(model.sources, model.live, extraOf, undefined, extraFromFor(model));
+    const lines = extraTableRows(rows, NOT_STATED);
+    expect(lines.map((l) => l[1])).toContain('KARA II R Main (mirror)');
+    expect(lines.map((l) => l[1])).toContain('KARA II L Main');
+    expect(lines.map((l) => l[1])).not.toContain('KARA II L Main (mirror)');
+    // The arithmetic is unchanged: the mirror image takes the same weight.
+    expect(lines).toContainEqual(['', 'KARA II R Main (mirror)', 'Single', '414.2', '10*', '424.2*']);
+    const weights = riggingWeights(model.sources, model.live, extraOf, extraFromFor(model));
+    expect(weightTableRows(weights, true, NOT_STATED)).toContainEqual(['KARA II R Main (mirror)', '414.2', '10*', '424.2*']);
+    expect(mirrorWeightNotes(rows)).toEqual([MIRROR_NOTE]);
+  });
+
+  it('marks nothing when the mirror images are shown, because each array then has its own weight', () => {
+    const { doc } = typedDoc();
+    const model = sheetModel(doc, true);
+    const rows = riggingRows(model.sources, model.live, extraKgFor(doc, model), undefined, extraFromFor(model));
+    expect(rows.every((r) => r.extraFrom === null)).toBe(true);
+    expect(mirrorWeightNotes(rows)).toEqual([]);
+  });
+
+  it('marks nothing for a mirror image whose card has no weight typed', () => {
+    const doc = newDoc(parseFixture('a'), 'a.pdf');
+    const model = sheetModel(doc, false);
+    const rows = riggingRows(model.sources, model.live, extraKgFor(doc, model), undefined, extraFromFor(model));
+    expect(rows.every((r) => r.extraFrom === null)).toBe(true);
+  });
+
+  it('says so under the tables of the rigging page and in the small print of the plot and its DXF notes', () => {
+    const { doc } = typedDoc();
+    const model = sheetModel(doc, false);
+    const extraOf = extraKgFor(doc, model);
+    const rows = riggingRows(model.sources, model.live, extraOf, undefined, extraFromFor(model));
+    const page = drawTexts(layoutRiggingPage({ rows, weights: riggingWeights(model.sources, model.live, extraOf, extraFromFor(model)), fixations: [], subtitle: '', notes: '', qr: qrMatrix('https://example.com/'), qrUrl: 'https://example.com/' }, estimateWidth).ops);
+    expect(page).toContain('KARA II R Main (mirror)');
+    expect(page.join(' ').replace(/\s+/g, ' ')).toContain(MIRROR_NOTE);
+    const { content, pages } = plotOf(doc);
+    expect(content.mirrorWeights).toEqual([MIRROR_NOTE]);
+    expect(plotTexts(pages[0]!.ops).join(' ').replace(/\s+/g, ' ')).toContain(MIRROR_NOTE);
+    expect(plotSmallPrint(true, false, [MIRROR_NOTE])).toBe(`${PLOT_SMALL_PRINT} ${TYPED_VALUES_SENTENCE} ${MIRROR_NOTE}`);
+    expect(plotDxf({ ...content, footer: () => '' }, estimateWidth, { venue: false })).toContain('mirrors another');
   });
 });

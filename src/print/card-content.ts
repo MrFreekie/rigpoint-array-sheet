@@ -3,8 +3,10 @@
 
 import { isPatchColumn, PATCH_COLOURS, PATCH_COLUMNS, type PatchColour, type PatchDigit } from '../engine/patch';
 import { enclosureLabel, pickupName } from '../engine/types';
-import { STATUS_LABELS, type Status } from '../files/doc';
+import { approvalOf } from '../files/approval';
+import type { Doc, Status } from '../files/doc';
 import { showDateText } from '../files/show-date';
+import { statusText, zAxisZeroLine } from './panel-header';
 import { degrees, kg, metres, NOT_STATED, num } from '../ui/format';
 import type { SheetEntry } from '../ui/sheet-model';
 
@@ -19,14 +21,29 @@ export interface CardContext {
   zAxisZero: string;
   /** The show date as YYYY-MM-DD, or blank. */
   showDate?: string;
+  /** "Approved by ..." as typed, or blank. Printed after the status. */
+  approval?: string;
 }
+
+/** What every card of a sheet is given of the show, the same for the screen, the print view, the PDF and the images. */
+export const cardContext = (doc: Pick<Doc, 'job' | 'status' | 'revision' | 'approvedBy' | 'approvedOn'>): CardContext => ({
+  show: doc.job.show,
+  venue: doc.job.venue,
+  status: doc.status,
+  revision: doc.revision,
+  zAxisZero: doc.job.zAxisZero,
+  showDate: doc.job.showDate,
+  approval: approvalOf(doc),
+});
 
 export interface CardContent {
   title: string;
   /** Group and configuration. */
   subtitle: string;
-  /** Show, status and Z-axis zero, so a card on its own is still traceable. */
+  /** Show, venue, date and status, so a card on its own is still traceable. */
   context: string;
+  /** "Z-axis zero: " and the typed text, on a line of its own so it is shown in full, or null when none is typed. */
+  zAxisZero: string | null;
   /** "Also mirrored with: " and the name of the other array, when this card stands for a mirror image or is one. */
   mirrorNote: string | null;
   /** "Soundvision name: " and the name in the report, only when the person gave the array a title of their own. */
@@ -150,11 +167,12 @@ export function cardContent(entry: SheetEntry, ctx: CardContext): CardContent {
     entry.patch[i]?.way ?? '',
   ]);
 
-  const status = `${STATUS_LABELS[ctx.status]}${ctx.revision ? ` Rev ${ctx.revision}` : ''}`;
+  const status = statusText(ctx.status, ctx.revision);
   return {
     title: c.name,
     subtitle: [c.group, c.configuration ?? 'configuration not stated'].filter(Boolean).join(' · '),
-    context: [ctx.show.trim(), ctx.venue.trim(), showDateText(ctx.showDate ?? ''), status, ctx.zAxisZero.trim() ? `Z-axis zero: ${ctx.zAxisZero.trim()}` : ''].filter(Boolean).join(' · '),
+    context: [ctx.show.trim(), ctx.venue.trim(), showDateText(ctx.showDate ?? ''), status, ctx.approval?.trim() ?? ''].filter(Boolean).join(' · '),
+    zAxisZero: zAxisZeroLine(ctx.zAxisZero) || null,
     reportNameNote: entry.renamed ? `Soundvision name: ${entry.reportName}` : null,
     note: entry.note.trim() === '' ? null : entry.note.trim(),
     mirrorNote: entry.coversMirror ? `Also mirrored with: ${entry.coversMirror}` : entry.mirrorOf ? `Also mirrored with: ${entry.mirrorOf}` : null,

@@ -14,6 +14,7 @@ import { symbolValue, type Shape } from './markers';
 import type { PlotPoint, Pt2 } from './plot';
 import { PREFIXES_DEFAULT, type Prefixes } from './prefixes';
 import type { ArraySource, Report } from './types';
+import { readTyped } from './typed-number';
 
 /** The most cable picks and custom points a file may hold. */
 export const CABLE_PICKS_MAX = 40;
@@ -67,7 +68,7 @@ export const newCustomPoint = (): CustomPoint => ({ name: '', x: '', y: '', z: '
 
 /** A coordinate as typed: a number of metres, with a minus for the other side, at most 2 decimals. Null for blank or anything else. */
 export function parseCoord(text: string): number | null {
-  const t = text.trim().replace(/−/g, '-').replace(',', '.');
+  const t = readTyped(text);
   if (!/^-?\d{1,4}(\.\d{1,2})?$/.test(t)) return null;
   const n = Number(t);
   return Math.abs(n) <= POINT_COORD_MAX_M ? (Object.is(n, -0) ? 0 : n) : null;

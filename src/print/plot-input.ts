@@ -5,15 +5,16 @@ import { SHAPES, symbolValue, type PickupSide, type SymbolValues } from '../engi
 import { numberPickups, plotArrays } from '../engine/plot';
 import { prefixesOf } from '../engine/prefixes';
 import { depthOf, markerOf, plotShown, type Doc } from '../files/doc';
-import { choicesFrom, extraKgFor, type SheetModel } from '../ui/sheet-model';
+import { choicesFrom, extraFromFor, extraKgFor, type SheetModel } from '../ui/sheet-model';
 import { addKg, sumKg } from '../engine/extra-weight';
-import type { PointLabel } from '../engine/sheet';
+import { mirrorWeightNotes, type PointLabel } from '../engine/sheet';
 import { panelHeader } from './panel-header';
 import { riggingSubtitle } from './pdf-layout';
 import { placedLayers } from '../engine/underlay';
 import { parseCoord, pointTableRows } from '../engine/extra-points';
 import { NOT_STATED } from '../ui/format';
 import type { PlotInput } from './plot-layout';
+import { approvalOf } from '../files/approval';
 import { cloudUrlOf } from '../files/cloud-url';
 import { qrMatrix } from './qr';
 import { extraPoints, type ExtraPoint } from '../engine/extra-points';
@@ -78,6 +79,8 @@ export function plotContent(doc: Doc, model: SheetModel): PlotContent | null {
     const extras = a.pickups.map((p) => extraOf(a.index, p.which)).filter((v): v is number => v !== null);
     return extras.length === 0 || a.totalWeight === null ? a : { ...a, totalWeight: sumKg(a.totalWeight, ...extras), typedTotal: true };
   });
+  const extraFrom = extraFromFor(model);
+  const mirrorWeights = mirrorWeightNotes(arrays.map((a) => ({ source: a.name, extraFrom: a.pickups.some((p) => extraOf(a.index, p.which) !== null) ? extraFrom(a.index) : null })));
   const extras = extraPoints(doc.cablePicks, doc.customPoints, points, model.sources, prefixesOf(doc.job));
   const bridges = cableBridges(doc.cableBridges, doc.job.prefixCb);
   // Anything typed in the app, or worked out from what was typed, ends in a star on the page, so the page says so.
@@ -88,6 +91,7 @@ export function plotContent(doc: Doc, model: SheetModel): PlotContent | null {
     extras,
     bridges,
     typedValues,
+    mirrorWeights,
     notDrawn,
     origin: doc.job.origin,
     sideLabels: doc.job.sideLabels,
@@ -99,6 +103,7 @@ export function plotContent(doc: Doc, model: SheetModel): PlotContent | null {
     venueMoveY: parseCoord(doc.underlay?.offsetY ?? '') ?? 0,
     subtitle: riggingSubtitle(doc.job),
     details: plotDetails(doc),
+    approval: approvalOf(doc),
     logo: doc.job.logo,
     ...cloudOf(doc),
     status: panelHeader(doc).status,

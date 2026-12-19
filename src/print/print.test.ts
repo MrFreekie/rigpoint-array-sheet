@@ -162,7 +162,8 @@ describe('cardContent', () => {
     const c = card(docA, 'KARA II L Main');
     expect(c.title).toBe('KARA II L Main');
     expect(c.subtitle).toBe('MAINS · vertical, flown array');
-    expect(c.context).toBe('Main stage · Grand Hall · Issued Rev B · Z-axis zero: Arena floor');
+    expect(c.context).toBe('Main stage · Grand Hall · Issued Rev B');
+    expect(c.zAxisZero).toBe('Z-axis zero: Arena floor');
     expect(c.facts).toEqual([
       ['Total weight', '414.2 kg'], ['Front motor load', '414.2 kg'], ['Top height', '9.4 m'],
       ['Bottom height', '5.75 m'], ['Top site', '3.8°'], ['Azimuth', '0°'],
@@ -202,13 +203,14 @@ describe('cardContent', () => {
 
   it('puts the show date, UK style, after the venue in the context, and nothing when there is none', () => {
     const entry = sheetModel(docA, false).entries[0]!;
-    expect(cardContent(entry, { ...ctx, showDate: '2026-10-23' }).context).toBe('Main stage · Grand Hall · 23/10/2026 · Issued Rev B · Z-axis zero: Arena floor');
-    expect(cardContent(entry, { ...ctx, showDate: '' }).context).toBe('Main stage · Grand Hall · Issued Rev B · Z-axis zero: Arena floor');
+    expect(cardContent(entry, { ...ctx, showDate: '2026-10-23' }).context).toBe('Main stage · Grand Hall · 23/10/2026 · Issued Rev B');
+    expect(cardContent(entry, { ...ctx, showDate: '' }).context).toBe('Main stage · Grand Hall · Issued Rev B');
   });
 
   it('drops empty context parts', () => {
     const entry = sheetModel(docA, false).entries[0]!;
     expect(cardContent(entry, { show: '', venue: '', status: 'draft', revision: '', zAxisZero: '' }).context).toBe('Draft');
+    expect(cardContent(entry, { show: '', venue: '', status: 'draft', revision: '', zAxisZero: '  ' }).zAxisZero).toBeNull();
   });
 
   it('a bad offset shows dashes, not zero', () => {

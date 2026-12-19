@@ -32,6 +32,8 @@ export function docToFile(doc: Doc, appVersion: string, now: Date): ArrayFile {
     saved_at: now.toISOString(),
     status: doc.status,
     revision: doc.revision,
+    approved_by: oneLine(doc.approvedBy),
+    approved_on: doc.approvedOn,
     source_name: oneLine(doc.sourceName),
     job: {
       show: oneLine(doc.job.show),
@@ -107,9 +109,10 @@ export function saveProblem(doc: Doc, appVersion: string, now: Date = new Date()
   return problem === null ? null : `It would not open again. ${problem}`;
 }
 
-/** The first problems the schema finds in a file about to be written, or null. A show date that is not real is dropped when a file is opened, so it is not one. */
+/** The first problems the schema finds in a file about to be written, or null. A show date or approval date that is not real is dropped when a file is opened, so it is not one. */
 function fileProblem(file: ArrayFile): string | null {
-  const opened = file.job.show_date !== '' && !isShowDate(file.job.show_date) ? { ...file, job: { ...file.job, show_date: '' } } : file;
+  const dated = file.job.show_date !== '' && !isShowDate(file.job.show_date) ? { ...file, job: { ...file.job, show_date: '' } } : file;
+  const opened = dated.approved_on !== '' && !isShowDate(dated.approved_on) ? { ...dated, approved_on: '' } : dated;
   const checked = ArrayFileSchema.safeParse(opened);
   return checked.success ? null : formatIssues(checked.error).join(' ');
 }
@@ -132,14 +135,24 @@ interface OpenedFile {
 
 /**
  * Earlier copies of the app could save a show date that is not a date, such as one with a five digit year. Such a file
- * opens with the date left blank rather than not at all. Returns the text that was taken out, or null.
+ * opens with the date left blank rather than not at all. The date of an approval is treated the same way. Returns the text
+ * that was taken out of each, or null.
  */
-function dropBadShowDate(file: unknown): string | null {
-  const job = (file as { job?: { show_date?: unknown } } | null)?.job;
-  const date = job?.show_date;
-  if (!job || typeof date !== 'string' || date === '' || isShowDate(date)) return null;
-  job.show_date = '';
-  return date;
+function dropBadDates(file: unknown): { show: string | null; approved: string | null } {
+  const top = file as { job?: { show_date?: unknown }; approved_on?: unknown } | null;
+  const job = top?.job;
+  const show = job?.show_date;
+  const approved = top?.approved_on;
+  const out = { show: null as string | null, approved: null as string | null };
+  if (job && typeof show === 'string' && show !== '' && !isShowDate(show)) {
+    job.show_date = '';
+    out.show = show;
+  }
+  if (top && typeof approved === 'string' && approved !== '' && !isShowDate(approved)) {
+    top.approved_on = '';
+    out.approved = approved;
+  }
+  return out;
 }
 
 /** @param fileName the name to show as the file this was opened from, or null when there is none. */
@@ -156,7 +169,7 @@ export function openFileText(text: string, fileName: string | null): OpenedFile 
   // A file of an older version is held to the rules it was written under: what the present ones refuse is mended, and said.
   const mended = mendOlderFile(raw);
   const upgraded = migrate(mended.file);
-  const badDate = dropBadShowDate(upgraded);
+  const badDates = dropBadDates(upgraded);
   const checked = ArrayFileSchema.safeParse(upgraded);
   if (!checked.success) {
     throw new FileError(`This file could not be opened. ${formatIssues(checked.error).join(' ')}`);
@@ -237,6 +250,8 @@ export function openFileText(text: string, fileName: string | null): OpenedFile 
     deleted,
     status: f.status,
     revision: f.revision,
+    approvedBy: f.approved_by,
+    approvedOn: f.approved_on,
     fileName,
     savedKey: null,
     locked: statusLocks(f.status),
@@ -263,7 +278,8 @@ export function openFileText(text: string, fileName: string | null): OpenedFile 
   };
   doc.savedKey = editKey(doc);
   const warnings = [
-    ...(badDate === null ? [] : [`The show date in this file, ${badDate.slice(0, 20)}, is not a real date, so it has been left blank. ${doc.locked ? 'Start a new revision to enter it.' : 'Enter it again and save.'}`]),
+    ...(badDates.show === null ? [] : [`The show date in this file, ${badDates.show.slice(0, 20)}, is not a real date, so it has been left blank. ${doc.locked ? 'Start a new revision to enter it.' : 'Enter it again and save.'}`]),
+    ...(badDates.approved === null ? [] : [`The approval date in this file, ${badDates.approved.slice(0, 20)}, is not a real date, so it has been left blank. ${doc.locked ? 'Start a new revision to enter it.' : 'Enter it again and save.'}`]),
     ...mended.notes,
   ];
   return { doc, savedAt: f.saved_at, warning: warnings.length === 0 ? null : warnings.join(' ') };

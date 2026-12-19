@@ -12,7 +12,7 @@ const noop = () => {};
 
 describe('JobForm status and revision', () => {
   it('offers every status and explains the lock', () => {
-    const html = renderToStaticMarkup(<JobForm doc={doc()} locked={false} onJob={noop} onStatus={noop} onRevision={noop} />);
+    const html = renderToStaticMarkup(<JobForm doc={doc()} locked={false} onJob={noop} onStatus={noop} onRevision={noop} onApproval={noop} />);
     for (const label of ['Draft', 'Issued', 'Approved', 'Superseded']) expect(html).toContain(`>${label}</option>`);
     expect(html).toContain('Approved and superseded files are read-only.');
     expect(html).toContain('Blank for the first issue, then A, B, C.');
@@ -20,15 +20,27 @@ describe('JobForm status and revision', () => {
   });
 
   it('disables every field of a locked file', () => {
-    const html = renderToStaticMarkup(<JobForm doc={doc()} locked onJob={noop} onStatus={noop} onRevision={noop} />);
+    const html = renderToStaticMarkup(<JobForm doc={doc()} locked onJob={noop} onStatus={noop} onRevision={noop} onApproval={noop} />);
     // The origin note, the side labels and the ground offset moved out of this form, and the show notes have their own panel.
-    expect(html.match(/disabled=""/g)).toHaveLength(8);
+    expect(html.match(/disabled=""/g)).toHaveLength(10);
+  });
+
+  it('offers a name and a date for the approval, and says the status is not a rigging approval', () => {
+    const d = doc();
+    d.approvedBy = 'Sam Example';
+    d.approvedOn = '2026-10-23';
+    const html = renderToStaticMarkup(<JobForm doc={d} locked={false} onJob={noop} onStatus={noop} onRevision={noop} onApproval={noop} />);
+    expect(html).toContain('Approved by');
+    expect(html).toContain('value="Sam Example"');
+    expect(html).toContain('maxLength="60"');
+    expect(html).toContain('value="2026-10-23"');
+    expect(html).toContain('The status is set by whoever made the sheet and is not a rigging approval.');
   });
 
   it('shows the revision that was typed', () => {
     const d = doc();
     d.revision = 'B';
-    expect(renderToStaticMarkup(<JobForm doc={d} locked={false} onJob={noop} onStatus={noop} onRevision={noop} />)).toContain('value="B"');
+    expect(renderToStaticMarkup(<JobForm doc={d} locked={false} onJob={noop} onStatus={noop} onRevision={noop} onApproval={noop} />)).toContain('value="B"');
   });
 });
 
@@ -76,7 +88,7 @@ describe('NotesPanel', () => {
     expect(html).toContain('Load in at 08:00.');
     expect(html).toContain('17 of 500 characters');
     expect(html).not.toContain('disabled');
-    expect(renderToStaticMarkup(<JobForm doc={d} locked={false} onJob={noop} onStatus={noop} onRevision={noop} />)).not.toContain('Load in at 08:00.');
+    expect(renderToStaticMarkup(<JobForm doc={d} locked={false} onJob={noop} onStatus={noop} onRevision={noop} onApproval={noop} />)).not.toContain('Load in at 08:00.');
   });
 
   it('is read-only on a locked file', () => {

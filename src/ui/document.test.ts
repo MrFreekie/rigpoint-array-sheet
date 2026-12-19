@@ -24,6 +24,16 @@ describe('effectiveOffset', () => {
     expect(effectiveOffset(doc, 0).value).toBe(0.3);
   });
 
+  it('refuses a ground offset that is only a unit, and never reads it as 0 over the default', () => {
+    const doc = fresh();
+    doc.job.defaultOffset = '0.3';
+    doc.offsets[1] = 'm';
+    expect(effectiveOffset(doc, 1)).toEqual({ value: null, badField: 'array' });
+    doc.offsets[1] = '';
+    doc.job.defaultOffset = 'metres';
+    expect(effectiveOffset(doc, 1)).toEqual({ value: null, badField: 'default' });
+  });
+
   it('says which field is wrong', () => {
     const doc = fresh();
     doc.job.defaultOffset = 'x';

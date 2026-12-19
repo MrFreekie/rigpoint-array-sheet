@@ -25,6 +25,7 @@ import {
 import { SHAPE_NAME, SHAPES, symbolValue, type Shape, type SymbolValues } from '../engine/markers';
 import type { PlotPoint } from '../engine/plot';
 import { Dialog } from './Dialog';
+import { TypedInput } from './TypedInput';
 
 /** The label of a button that opens one of the boxes: its name, then how many points it holds. */
 export const pointsButtonLabel = (name: string, count: number): string => (count === 0 ? name : `${name}: ${count}`);
@@ -114,16 +115,16 @@ export function CablePicksDialog({ picks, points, placed, prefix = 'CP', symbolV
                 </label>
                 <label className="field" htmlFor={`${id}-w${i}`}>
                   <span>Weight (kg)</span>
-                  <input
+                  <TypedInput
                     id={`${id}-w${i}`}
-                    type="text"
                     inputMode="decimal"
                     value={pick.weight}
                     disabled={locked}
                     aria-invalid={bad}
-                    onChange={(e) => {
-                      if (isTypingExtra(e.target.value)) set(i, { weight: e.target.value });
-                    }}
+                    unit="kg"
+                    typing={isTypingExtra}
+                    example="12.5"
+                    onText={(text) => set(i, { weight: text })}
                   />
                 </label>
                 <label className="field points-notes">
@@ -175,16 +176,16 @@ export function CustomPointsDialog({ points, placed, otherLabels = [], symbolVal
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
   const clashes = [...new Set(customs.filter((c) => otherLabels.some((l) => same(l, c.label)) || placed.some((q) => q !== c && same(q.label, c.label))).map((c) => c.label))];
   const coord = (i: number, axis: 'x' | 'y' | 'z', value: string) => (
-    <input
-      type="text"
+    <TypedInput
       inputMode="decimal"
       aria-label={axis === 'z' ? `Z height (m), point ${i + 1}` : `${axis.toUpperCase()} (m), point ${i + 1}`}
       value={value}
       disabled={locked}
       aria-invalid={!isValidCoord(value)}
-      onChange={(e) => {
-        if (isTypingCoord(e.target.value)) set(i, { [axis]: e.target.value });
-      }}
+      unit="m"
+      typing={isTypingCoord}
+      example="12.5"
+      onText={(text) => set(i, { [axis]: text })}
     />
   );
   return (
@@ -234,16 +235,16 @@ export function CustomPointsDialog({ points, placed, otherLabels = [], symbolVal
                     <SymbolSelect label={`Symbol, point ${i + 1}`} value={p.shape} values={symbolValues} disabled={locked} onChange={(shape) => set(i, { shape })} />
                   </td>
                   <td>
-                    <input
-                      type="text"
+                    <TypedInput
                       inputMode="decimal"
                       aria-label={`Weight (kg), point ${i + 1}`}
                       value={p.weight}
                       disabled={locked}
                       aria-invalid={!isValidPointWeight(p.weight)}
-                      onChange={(e) => {
-                        if (isTypingExtra(e.target.value)) set(i, { weight: e.target.value });
-                      }}
+                      unit="kg"
+                      typing={isTypingExtra}
+                      example="12.5"
+                      onText={(text) => set(i, { weight: text })}
                     />
                   </td>
                   <td>

@@ -1,4 +1,6 @@
+import { APPROVED_BY_MAX } from '../files/approval';
 import { cleanRevision } from '../files/revision';
+import { plain } from './plain';
 import { STATUS_LABELS, STATUSES, type Doc, type Job, type Status } from './document';
 
 interface Props {
@@ -7,10 +9,11 @@ interface Props {
   onJob: (patch: Partial<Job>) => void;
   onStatus: (status: Status) => void;
   onRevision: (revision: string) => void;
+  onApproval: (patch: { approvedBy?: string; approvedOn?: string }) => void;
 }
 
 /** The details a printed fly sheet carries that the PDF does not hold. */
-export function JobForm({ doc, locked, onJob, onStatus, onRevision }: Props) {
+export function JobForm({ doc, locked, onJob, onStatus, onRevision, onApproval }: Props) {
   return (
     <section className="panel" aria-labelledby="job-heading">
       <h2 id="job-heading">Show details</h2>
@@ -72,6 +75,25 @@ export function JobForm({ doc, locked, onJob, onStatus, onRevision }: Props) {
             Blank for the first issue, then A, B, C.
           </span>
         </label>
+        <label className="field">
+          <span>Approved by</span>
+          <input
+            type="text"
+            value={doc.approvedBy}
+            disabled={locked}
+            maxLength={APPROVED_BY_MAX}
+            onChange={(e) => onApproval({ approvedBy: plain(e.target.value, false) })}
+            aria-describedby="approval-hint"
+            autoComplete="off"
+          />
+        </label>
+        <label className="field">
+          <span>Date approved</span>
+          <input type="date" min="1900-01-01" max="9999-12-31" value={doc.approvedOn} disabled={locked} onChange={(e) => onApproval({ approvedOn: e.target.value })} />
+        </label>
+        <p id="approval-hint" className="field-hint span-2">
+          Optional. You type it. It is printed beside the status only when the status is Issued, Approved or Superseded, never on a Draft. The status is set by whoever made the sheet and is not a rigging approval.
+        </p>
       </div>
     </section>
   );

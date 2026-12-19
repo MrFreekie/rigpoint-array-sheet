@@ -61,10 +61,10 @@ describe('flySheetColumn, report B', () => {
 describe('riggingRows', () => {
   it('matches the sample rigging sheet for report B', () => {
     expect(riggingRows(b).filter((r) => r.source.startsWith('FL'))).toEqual([
-      { point: '', source: 'FL KARA II L', location: 'Front', pickupPosition: 16, x: 7.5, y: 3.91, z: 8.71, load: 182.7, extra: null, arrayHasExtra: false },
-      { point: '', source: 'FL KARA II L', location: 'Rear', pickupPosition: 0, x: 7.5, y: 3.08, z: 8.37, load: 52.7, extra: null, arrayHasExtra: false },
-      { point: '', source: 'FL KARA II R', location: 'Front', pickupPosition: 16, x: -7.5, y: 3.91, z: 8.71, load: 182.7, extra: null, arrayHasExtra: false },
-      { point: '', source: 'FL KARA II R', location: 'Rear', pickupPosition: 0, x: -7.5, y: 3.08, z: 8.37, load: 52.7, extra: null, arrayHasExtra: false },
+      { point: '', source: 'FL KARA II L', location: 'Front', pickupPosition: 16, x: 7.5, y: 3.91, z: 8.71, load: 182.7, extra: null, arrayHasExtra: false, extraFrom: null },
+      { point: '', source: 'FL KARA II L', location: 'Rear', pickupPosition: 0, x: 7.5, y: 3.08, z: 8.37, load: 52.7, extra: null, arrayHasExtra: false, extraFrom: null },
+      { point: '', source: 'FL KARA II R', location: 'Front', pickupPosition: 16, x: -7.5, y: 3.91, z: 8.71, load: 182.7, extra: null, arrayHasExtra: false, extraFrom: null },
+      { point: '', source: 'FL KARA II R', location: 'Rear', pickupPosition: 0, x: -7.5, y: 3.08, z: 8.37, load: 52.7, extra: null, arrayHasExtra: false, extraFrom: null },
     ]);
   });
 
@@ -133,10 +133,18 @@ describe('minus', () => {
 
 describe('parseOffset', () => {
   it.each([
-    ['', 0], ['  ', 0], ['0', 0], ['0.3', 0.3], ['-1.25', -1.25], ['−1', -1], [' 2 ', 2],
+    ['', 0], ['  ', 0], ['0', 0], ['0.3', 0.3], ['-1.25', -1.25], ['−1', -1], [' 2 ', 2], ['0,3', 0.3], ['-1,25', -1.25], ['0.3m', 0.3], ['1 m', 1], ['2,5 metres', 2.5],
   ])('reads %j as %j', (text, expected) => expect(parseOffset(text)).toBe(expected));
 
-  it.each(['abc', '1,5', '1.', '.5', '1e3', '--1', '1 m'])('rejects %j', (text) => expect(parseOffset(text)).toBeNull());
+  it.each(['abc', '1,250.5', '1,2,3', '1.', '.5', '1e3', '--1', '1 kg', '1 mm', 'm', 'metres', ' M ', '-m'])('rejects %j', (text) => expect(parseOffset(text)).toBeNull());
+
+  // A file saved before the comma and the unit were read can hold an offset that was refused then and reads as a figure now.
+  // Opening such a file again can change its heights. This is a known change of meaning: the test documents it.
+  it('reads an offset that an older version of the app refused, so an older file can open with other heights', () => {
+    expect(parseOffset('1,5')).toBe(1.5);
+    expect(parseOffset('0.3m')).toBe(0.3);
+    expect(parseOffset('1 m')).toBe(1);
+  });
 });
 
 describe('riggingFixations, report E', () => {

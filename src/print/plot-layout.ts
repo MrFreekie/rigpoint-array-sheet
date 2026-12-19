@@ -2,6 +2,7 @@
 // the print view, the on-screen preview and the PDF draw the same thing. The page is printed turned a quarter turn
 // anticlockwise onto the portrait sheet; the renderers do that turn, nothing here knows about it.
 
+import { clipApproval } from '../files/approval';
 import { logoFit } from '../files/logo';
 import { bridgeLoadText, placedBridges, type BridgePlot } from '../engine/cable-bridges';
 import { GRID_DEFAULT_M, gridText } from '../engine/grid';
@@ -102,6 +103,8 @@ export interface PlotInput {
   showOutlines?: boolean;
   /** True when any figure on the plot was typed or changed in the app and ends in a star. Adds one sentence to the small print. */
   typedValues?: boolean;
+  /** The one sentence (mirrorWeightNotes) said when an array on the plot takes the additional weight typed for the array it mirrors. Added to the small print. */
+  mirrorWeights?: readonly string[];
   /** How far the person moved the venue along Y, in metres, or 0. Said in the key when a venue is drawn. */
   venueMoveY?: number;
   /** The value written for each of the four symbols, such as "1 t". */
@@ -110,6 +113,8 @@ export interface PlotInput {
   subtitle: string;
   /** The second line under the heading: company, system engineer and revision, with the empty ones left out. */
   details?: string;
+  /** "Approved by ..." as typed, or blank. Drawn at the right of the second line, and never cut short by what stands before it. */
+  approval?: string;
   /** The custom logo, drawn at the top of every page, or blank. */
   logo?: string;
   /** The cloud link and the squares of its QR code, drawn at the foot of the side column. Left out when the show has none. */
@@ -381,13 +386,24 @@ function arrow(ops: PlotOp[], x1: number, y1: number, x2: number, y2: number, co
 const LOGO_BOX_MM = { w: 40, h: 13 };
 const LOGO_RIGHT_MM = 34;
 
+/** The line under the plot heading, cut to the width of the line but never in its Z-axis zero: the show and venue give way first. */
+function clipSubtitle(subtitle: string, width: number, measure: Measure): string {
+  const at = subtitle.lastIndexOf(' · Z-axis zero: ');
+  if (at < 0 || measure(subtitle, 8, false) <= width) return clipToWidth(subtitle, 8, false, width, measure);
+  const tail = subtitle.slice(at);
+  const room = width - measure(tail, 8, false);
+  return room > 0 ? `${clipToWidth(subtitle.slice(0, at), 8, false, room, measure)}${tail}` : clipToWidth(subtitle, 8, false, width, measure);
+}
+
 const headerOps = (input: PlotInput, title: string, ratio: number, measure: Measure): PlotOp[] => {
   const ops: PlotOp[] = [text(0, 0, title, 14, { bold: true })];
   const logo = logoFit(input.logo, LOGO_BOX_MM);
   if (logo) ops.push({ op: 'image', x: PLOT_W_MM - LOGO_RIGHT_MM - logo.w, y: 0, w: logo.w, h: logo.h, href: input.logo as string });
   const lineW = (logo ? PLOT_W_MM - LOGO_RIGHT_MM - logo.w - 3 : PLOT_W_MM) * PT_PER_MM;
-  if (input.subtitle) ops.push(text(0, 7.3, clipToWidth(input.subtitle, 8, false, lineW, measure), 8));
-  if (input.details) ops.push(text(0, 11.1, clipToWidth(input.details, 7, false, lineW, measure), 7));
+  if (input.subtitle) ops.push(text(0, 7.3, clipSubtitle(input.subtitle, lineW, measure), 8));
+  const approval = input.approval ? clipApproval(input.approval, (t) => measure(t, 7, false) <= lineW * 0.6) : '';
+  if (input.details) ops.push(text(0, 11.1, clipToWidth(input.details, 7, false, lineW - (approval ? measure(approval, 7, false) + 2 * PT_PER_MM : 0), measure), 7));
+  if (approval) ops.push(text(lineW / PT_PER_MM, 11.1, approval, 7, { align: 'right' }));
   ops.push(text(PLOT_W_MM, 0.4, input.status.toUpperCase(), 6, { bold: true, align: 'right' }));
   ops.push(text(PLOT_W_MM, 3.8, ratio > 0 ? `Plan view, scale 1:${ratio}` : 'Plan view', 6, { align: 'right' }));
   return ops;
@@ -502,7 +518,7 @@ export const venueNote = (moveY: number): string =>
   `Venue: pale plan lines from an imported file, shade follows height, not a clearance drawing${moveY === 0 ? '' : `. Moved ${moveY > 0 ? '+' : ''}${moveY} m along Y`}.`;
 
 function smallPrint(input: Omit<PlotInput, 'footer'>, measure: Measure): { lines: string[]; top: number } {
-  const lines = wrap(plotSmallPrint(input.typedValues === true, placedBridgesOf(input).length > 0), 5, false, COLUMN.w * PT_PER_MM, measure);
+  const lines = wrap(plotSmallPrint(input.typedValues === true, placedBridgesOf(input).length > 0, input.mirrorWeights), 5, false, COLUMN.w * PT_PER_MM, measure);
   return { lines, top: PLOT_H_MM - 6 - lines.length * SMALL_LINE_MM - 1 };
 }
 

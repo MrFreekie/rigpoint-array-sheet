@@ -1195,6 +1195,8 @@ select {
   margin: 0;
   font-size: 0.85rem;
   opacity: 0.9;
+  /* A long name typed with no space in it breaks where it must, so it cannot widen the page. */
+  overflow-wrap: anywhere;
 }
 
 /* Table headings on the rigging summary sit at the left edge, over the first column, like the printed page. */

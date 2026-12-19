@@ -66,7 +66,7 @@ test('save, reopen, approve and lock', async ({ page }) => {
 
   const draft = await save(page);
   expect(savedName(draft.download)).toBe('Main stage.arraysheet.json');
-  expect(draft.json).toMatchObject({ format: 'arraysheet/26', status: 'draft', revision: '' });
+  expect(draft.json).toMatchObject({ format: 'arraysheet/27', status: 'draft', revision: '' });
   expect(draft.json['job']).toMatchObject({ show: 'Main stage', default_offset: '0.3', origin: 'Iron Line' });
   await expect(page.getByText('Saved · Main stage.arraysheet.json')).toBeVisible();
 
@@ -137,6 +137,61 @@ test('notes for the show are typed in their own Notes panel below the rigging su
   await save(page);
   await expect(showNotes()).toBeDisabled();
   await expect(showNotes()).toHaveValue('Bring ear plugs.');
+});
+
+test('Approved by is typed beside the status, saved, printed beside the status, read-only when locked, and cleared by a new revision', async ({ page }) => {
+  await start(page);
+  await openPdf(page, samplePdf('a'));
+  await expect(page.getByText('The status is set by whoever made the sheet and is not a rigging approval.')).toBeVisible();
+  await expect(page.getByText('only when the status is Issued, Approved or Superseded, never on a Draft')).toBeVisible();
+  const by = page.getByLabel('Approved by');
+  await expect(by).toHaveAttribute('maxlength', '60');
+  await by.fill('Sam Example');
+  await page.getByLabel('Date approved').fill('2026-10-23');
+  // A Draft never shows an approval, on screen or on paper, though the name and date stay typed and saved.
+  await expect(page.getByTestId('approval-line')).toHaveCount(0);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('.as-panel-approval')).toHaveCount(0);
+  await page.emulateMedia({ media: 'screen' });
+  await page.getByLabel('Status').selectOption('issued');
+  await expect(page.getByTestId('approval-line')).toHaveText('Approved by Sam Example, 23/10/2026');
+  const draft = await save(page);
+  expect(draft.json).toMatchObject({ format: 'arraysheet/27', approved_by: 'Sam Example', approved_on: '2026-10-23' });
+  await openMenu(page);
+  await page.getByRole('button', { name: 'New' }).click();
+  await openJson(page, 'saved.arraysheet.json', draft.text);
+  await expect(page.getByLabel('Approved by')).toHaveValue('Sam Example');
+  await expect(page.getByLabel('Date approved')).toHaveValue('2026-10-23');
+
+  // The print view carries it beside the status on every panel and under the rigging heading.
+  await page.emulateMedia({ media: 'print' });
+  const head = page.getByTestId('print-page').first().locator('.as-panel-head').first();
+  await expect(head.locator('.as-panel-approval')).toHaveText('Approved by Sam Example, 23/10/2026');
+  await expect(head.locator('.as-panel-status')).toHaveText('Issued');
+  await expect(page.getByTestId('print-page').last()).toContainText('Issued · Approved by Sam Example, 23/10/2026');
+  await page.emulateMedia({ media: 'screen' });
+
+  // Approved is read-only, name and date too. A new revision starts as a draft with neither.
+  await page.getByLabel('Status').selectOption('approved');
+  await save(page);
+  await expect(page.getByLabel('Approved by')).toBeDisabled();
+  await expect(page.getByLabel('Date approved')).toBeDisabled();
+  await openMenu(page);
+  await page.getByRole('button', { name: 'Create new revision' }).click();
+  await expect(page.getByLabel('Approved by')).toHaveValue('');
+  await expect(page.getByLabel('Date approved')).toHaveValue('');
+  await expect(page.getByTestId('approval-line')).toHaveCount(0);
+});
+
+test('a long Approved by name with no space in it does not widen the page', async ({ page }) => {
+  await start(page);
+  await openPdf(page, samplePdf('a'));
+  await page.getByLabel('Approved by').fill('N'.repeat(60));
+  await page.getByLabel('Date approved').fill('2026-10-23');
+  await page.getByLabel('Status').selectOption('issued');
+  await expect(page.getByTestId('approval-line')).toContainText('23/10/2026');
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(wide).toBe(false);
 });
 
 test('the show date is picked in Show details, saved as YYYY-MM-DD, printed UK style, and read-only when locked', async ({ page }) => {
@@ -696,7 +751,7 @@ test('a venue can be imported, shown by layer, replaced and removed, and it neve
 
   // It is saved in the file and comes back with the layer still off.
   const saved = await save(page);
-  expect((saved.json['format'] as string)).toBe('arraysheet/26');
+  expect((saved.json['format'] as string)).toBe('arraysheet/27');
   expect(saved.text).not.toContain('Label');
   await openJson(page, 'venue.arraysheet.json', saved.text);
   const again = (await openVenue(page)).getByTestId('venue-panel').getByRole('group', { name: /Layers to show/ });

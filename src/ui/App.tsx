@@ -19,12 +19,14 @@ import { idbStore } from '../files/kv';
 import { onLaunchFile } from '../files/launch';
 import { MAX_FILE_BYTES } from '../files/limits';
 import { addRecent, listRecent, removeRecent, sameHandle, type RecentFile } from '../files/recent';
+import { approvalOf } from '../files/approval';
 import { nextRevision } from '../files/revision';
 import { saveText } from '../files/save-flow';
 import { takeSharedFile } from '../files/share-target';
 import { cardImageBlob } from '../print/array-image';
-import { cardContent } from '../print/card-content';
+import { cardContent, cardContext } from '../print/card-content';
 import { printFooter } from '../print/footer';
+import { zAxisZeroLine } from '../print/panel-header';
 import { PrintSheet, type PrintOverflow } from '../print/PrintSheet';
 import { ArrayCard } from './ArrayCard';
 import { CompareDialog } from './CompareDialog';
@@ -45,7 +47,7 @@ import { RiggingPlotPreview } from './RiggingPlotPreview';
 import { RiggingSummary } from './RiggingSummary';
 import { SettingsDialog } from './SettingsDialog';
 import { TuningDialog } from './TuningDialog';
-import { extraKgFor, sheetModel, type SheetEntry, type SheetModel } from './sheet-model';
+import { extraFromFor, extraKgFor, sheetModel, type SheetEntry, type SheetModel } from './sheet-model';
 import { ThemeButton } from './ThemeButton';
 import { UpdatePrompt } from './UpdatePrompt';
 
@@ -180,7 +182,7 @@ export function App() {
     setBusy(true);
     setError(null);
     try {
-      const ctx = { show: doc.job.show, venue: doc.job.venue, status: doc.status, revision: doc.revision, zAxisZero: doc.job.zAxisZero, showDate: doc.job.showDate };
+      const ctx = cardContext(doc);
       const footer = printFooter({
         appVersion: __APP_VERSION__,
         soundvisionVersion: doc.result.report.document.version,
@@ -447,7 +449,8 @@ export function App() {
   function createRevision() {
     if (!doc) return;
     const revision = nextRevision(doc.revision);
-    setDoc({ ...doc, status: 'draft', revision, fileName: null, savedKey: null, locked: false, noPrint: doc.printOverride ?? doc.noPrint, printOverride: null, noPlot: doc.plotOverride ?? doc.noPlot, plotOverride: null, plotPrintOff: doc.plotPrintOverride ?? doc.plotPrintOff, plotPrintOverride: null, plotShow: plotShown(doc), plotShowOverride: null, markers: doc.markerOverride ?? doc.markers, markerOverride: null });
+    // The approval belongs to the revision it was typed for, so the new draft starts without one.
+    setDoc({ ...doc, status: 'draft', revision, approvedBy: '', approvedOn: '', fileName: null, savedKey: null, locked: false, noPrint: doc.printOverride ?? doc.noPrint, printOverride: null, noPlot: doc.plotOverride ?? doc.noPlot, plotOverride: null, plotPrintOff: doc.plotPrintOverride ?? doc.plotPrintOff, plotPrintOverride: null, plotShow: plotShown(doc), plotShowOverride: null, markers: doc.markerOverride ?? doc.markers, markerOverride: null });
     // A new revision never writes over the file it came from: Save asks where.
     setHandle(null);
     setNotice(`Revision ${revision} started as a draft. It is not saved yet. Save it to keep it under its new name.`);
@@ -549,6 +552,7 @@ export function App() {
     setUndoStack((s) => s.filter((i) => i !== index));
   };
   const setRevision = (revision: string) => setDoc((d) => (d && !d.locked ? { ...d, revision } : d));
+  const setApproval = (patch: { approvedBy?: string; approvedOn?: string }) => setDoc((d) => (d && !d.locked ? { ...d, ...patch } : d));
 
   return (
     <>
@@ -581,6 +585,11 @@ export function App() {
           {doc?.result.ok && doc.result.report.document.fileName ? (
             <p className="project-title" data-testid="project-title">
               Project: {doc.result.report.document.fileName}
+            </p>
+          ) : null}
+          {doc && approvalOf(doc) ? (
+            <p className="project-title" data-testid="approval-line">
+              {approvalOf(doc)}
             </p>
           ) : null}
           <p className="file-state" role="status">
@@ -833,7 +842,7 @@ export function App() {
             <h1 id="empty-heading">Open a Soundvision report</h1>
             <p>
               Choose the PDF report you exported from Soundvision, or drop it anywhere on this page. The app shows the array and rigging
-              information it states, exactly as printed. Apart from the positions, heights, tilt and pickup loads of cable bridges you type, it does not calculate loads or check that a rig is safe.
+              information it states, exactly as printed. Apart from a few figures it works out from what you type (heights from your ground offset, an additional weight, an auto cable pick and the cable bridges), it does not calculate loads or check that a rig is safe.
             </p>
             <p>You can also open a file you saved from this app. Files are read on this device only. Nothing is uploaded.</p>
             <p>
@@ -859,6 +868,7 @@ export function App() {
             onJob={patchJob}
             onStatus={onStatus}
             onRevision={setRevision}
+            onApproval={setApproval}
             onOffset={setOffset}
             onTitle={setTitle}
             onNote={setNote}
@@ -956,6 +966,7 @@ interface ReportProps {
   onJob: (p: Partial<Job>) => void;
   onStatus: (s: Status) => void;
   onRevision: (r: string) => void;
+  onApproval: (patch: { approvedBy?: string; approvedOn?: string }) => void;
   onOffset: (i: number, t: string) => void;
   onTitle: (i: number, t: string) => void;
   onNote: (i: number, t: string) => void;
@@ -980,7 +991,7 @@ interface ReportProps {
   onShare?: ((entry: SheetEntry) => void) | undefined;
 }
 
-function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo, onRestore, showMirrors, onShowMirrors, locked, onJob, onStatus, onRevision, onOffset, onTitle, onNote, onMarker, onExtra, onDepth, onPatch, onCartBreak, onCartReset, onPrinted, onOnPlot, onPlotPrinted, onPrintPlot, onDownloadPlotPdf, onPlotShow, onUnderlay, onLayer, onCablePicks, onCustomPoints, onCableBridges, onImage, onShare }: ReportProps) {
+function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo, onRestore, showMirrors, onShowMirrors, locked, onJob, onStatus, onRevision, onApproval, onOffset, onTitle, onNote, onMarker, onExtra, onDepth, onPatch, onCartBreak, onCartReset, onPrinted, onOnPlot, onPlotPrinted, onPrintPlot, onDownloadPlotPdf, onPlotShow, onUnderlay, onLayer, onCablePicks, onCustomPoints, onCableBridges, onImage, onShare }: ReportProps) {
   const { report, ok } = doc.result;
   const printCount = model ? model.entries.filter((e) => e.print).length : 0;
   return (
@@ -988,7 +999,7 @@ function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo,
       <ProblemsPanel problems={problems} ok={ok} />
       {ok && model ? (
         <>
-          <JobForm doc={doc} locked={locked} onJob={onJob} onStatus={onStatus} onRevision={onRevision} />
+          <JobForm doc={doc} locked={locked} onJob={onJob} onStatus={onStatus} onRevision={onRevision} onApproval={onApproval} />
           <section aria-labelledby="fly-heading">
             <h2 id="fly-heading" className="section-heading">
               Fly sheet
@@ -1046,6 +1057,7 @@ function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo,
                   locked={locked}
                   coversMirror={entry.coversMirror}
                   mirrorOf={entry.mirrorOf}
+                  zAxisZero={zAxisZeroLine(doc.job.zAxisZero)}
                   offsetText={doc.offsets[entry.index] ?? ''}
                   offsetBad={entry.offset.badField === 'array'}
                   defaultBad={entry.offset.badField === 'default'}
@@ -1080,7 +1092,7 @@ function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo,
             </div>
           </section>
           <RiggingPlotPreview doc={doc} model={model} locked={locked} onJob={onJob} onPlotPrinted={onPlotPrinted} onPlotShow={onPlotShow} onUnderlay={onUnderlay} onLayer={onLayer} onCablePicks={onCablePicks} onCustomPoints={onCustomPoints} onCableBridges={onCableBridges} onPrintPlot={onPrintPlot} onDownloadPlotPdf={onDownloadPlotPdf} />
-          <RiggingSummary rows={riggingRows(model.sources, model.live, extraKgFor(doc, model), pointLabelOf(model, doc.job.prefixPa))} weights={riggingWeights(model.sources, model.live, extraKgFor(doc, model))} fixations={riggingFixations(model.sources, model.live)} points={pointRowsOf(doc, model)} bridges={bridgeTable(cableBridges(doc.cableBridges, doc.job.prefixCb), NOT_STATED)} bridgeWeights={bridgeWeightTable(cableBridges(doc.cableBridges, doc.job.prefixCb), NOT_STATED)} />
+          <RiggingSummary rows={riggingRows(model.sources, model.live, extraKgFor(doc, model), pointLabelOf(model, doc.job.prefixPa), extraFromFor(model))} weights={riggingWeights(model.sources, model.live, extraKgFor(doc, model), extraFromFor(model))} fixations={riggingFixations(model.sources, model.live)} points={pointRowsOf(doc, model)} bridges={bridgeTable(cableBridges(doc.cableBridges, doc.job.prefixCb), NOT_STATED)} bridgeWeights={bridgeWeightTable(cableBridges(doc.cableBridges, doc.job.prefixCb), NOT_STATED)} />
           <NotesPanel doc={doc} locked={locked} onJob={onJob} />
         </>
       ) : null}

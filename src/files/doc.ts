@@ -72,6 +72,10 @@ export interface Doc {
   status: Status;
   /** Blank for the first issue, then A, B, C... */
   revision: string;
+  /** Who the person who made the sheet says approved it, or blank. Typed, never checked, and not a rigging approval. */
+  approvedBy: string;
+  /** The date of that approval as YYYY-MM-DD, or blank. */
+  approvedOn: string;
   /** Name of the file this was last saved to or opened from, or null if it has never been saved. */
   fileName: string | null;
   /** What the document looked like when it was last saved or opened. Null if it never was. */
@@ -157,6 +161,8 @@ export function newDoc(result: ParseResult, sourceName: string): Doc {
     deleted: {},
     status: 'draft',
     revision: '',
+    approvedBy: '',
+    approvedOn: '',
     fileName: null,
     savedKey: null,
     locked: false,
@@ -232,7 +238,7 @@ export function editKey(doc: Doc): string {
     Object.entries(r)
       .filter(([, text]) => text.trim() !== '')
       .sort(([a], [b]) => Number(a) - Number(b));
-  return JSON.stringify([doc.job, offsets, doc.status, doc.revision, doc.sourceName, doc.result, skipped, typed(doc.titles), typed(doc.notes), deletedList(doc), savedMarkers(doc), SHAPES.map((shape) => symbolValue(doc.symbolValues, shape)), savedExtras(doc), typed(doc.depths), savedPatches(doc), doc.underlay, doc.cartSizes, savedCarts(doc), offPlot, doc.plotPrintOff, doc.plotShow.position, doc.plotShow.outlines, doc.cablePicks, doc.customPoints, doc.cableBridges]);
+  return JSON.stringify([doc.job, offsets, doc.status, doc.revision, doc.approvedBy, doc.approvedOn, doc.sourceName, doc.result, skipped, typed(doc.titles), typed(doc.notes), deletedList(doc), savedMarkers(doc), SHAPES.map((shape) => symbolValue(doc.symbolValues, shape)), savedExtras(doc), typed(doc.depths), savedPatches(doc), doc.underlay, doc.cartSizes, savedCarts(doc), offPlot, doc.plotPrintOff, doc.plotShow.position, doc.plotShow.outlines, doc.cablePicks, doc.customPoints, doc.cableBridges]);
 }
 
 /** The plot symbols that are not the default, by position, in order. Only what is saved counts, not a read-only file's override. */

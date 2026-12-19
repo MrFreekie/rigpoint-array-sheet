@@ -53,12 +53,58 @@ test('only a weight can be typed: letters, signs and a third decimal are not acc
   });
 });
 
+test('a comma is a decimal point, a unit is ignored, and what cannot be read is refused with a message', async ({ page }) => {
+  await start(page);
+  await openPdf(page, samplePdf('a'));
+  await editCard(card(page, MAIN), async (d) => {
+    const box = d.getByLabel(WEIGHT);
+    // Typed key by key, a comma is a decimal point: 12,5 is 12.5 and never 125.
+    await box.pressSequentially('12,5');
+    await expect(box).toHaveValue('12.5');
+    // Pasted whole, the unit is taken off.
+    await box.fill('7,25kg');
+    await expect(box).toHaveValue('7.25');
+    await expect(d.getByRole('alert')).toHaveCount(0);
+    // A figure that cannot be read as kilograms is not kept, and the box says what was refused.
+    await box.fill('1,250');
+    await expect(box).toHaveValue('7.25');
+    await expect(d.getByRole('alert')).toContainText('"1,250" was not kept');
+    await box.fill('12 m');
+    await expect(box).toHaveValue('7.25');
+    await expect(d.getByRole('alert')).toContainText('"12 m" was not kept');
+    await box.fill('3,5 kg');
+    await expect(d.getByRole('alert')).toHaveCount(0);
+  });
+  await expect(page.getByTestId('rigging-extra-weights').locator('tbody tr', { hasText: MAIN })).toContainText('3.5');
+});
+
+test('a weight typed on a card says it also applies to the mirrored array, in the pop-out and on the rigging summary', async ({ page }) => {
+  await start(page);
+  await openPdf(page, samplePdf('a'));
+  await editCard(card(page, MAIN), async (d) => {
+    await expect(d.getByTestId('extra-mirror-hint')).toHaveText('Also applies to the mirrored array: KARA II R Main');
+    await d.getByLabel(WEIGHT).fill('10');
+  });
+  // The card face keeps its one line about the mirror and carries nothing more.
+  await expect(card(page, MAIN).getByTestId('mirror-note')).toHaveText('Also mirrored with: KARA II R Main');
+  const extra = page.getByTestId('rigging-extra-weights');
+  await expect(extra.locator('tbody tr', { hasText: 'KARA II R Main' })).toContainText('KARA II R Main (mirror)');
+  await expect(extra.locator('tbody tr', { hasText: 'KARA II R Main' })).toContainText('424.2');
+  await expect(extra.locator('tbody tr', { hasText: 'KARA II L Main' })).not.toContainText('(mirror)');
+  await expect(extra.getByTestId('rigging-mirror-weight-note')).toContainText('An array that mirrors another takes the additional weight typed for that array.');
+  await expect(page.getByTestId('rigging-array-weights').locator('tbody tr', { hasText: 'KARA II R Main' })).toContainText('(mirror)');
+  // With the mirror images shown each array has its own weight, so nothing is marked and no hint is given.
+  await page.getByRole('button', { name: 'Show them' }).click();
+  await expect(extra.getByTestId('rigging-mirror-weight-note')).toHaveCount(0);
+  await expect(extra).not.toContainText('(mirror)');
+});
+
 test('the weights are saved with the file and come back, and a read-only file cannot change them', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
   await type(page, MAIN, '12.50');
   const saved = await save(page);
-  expect(saved.json['format']).toBe('arraysheet/26');
+  expect(saved.json['format']).toBe('arraysheet/27');
   const typed = (saved.json['extra_weight'] as { front: string; rear: string }[]).filter((e) => e.front !== '' || e.rear !== '');
   expect(typed).toHaveLength(1);
   expect(Object.values(typed[0] ?? {}).sort()).toEqual(['', '12.5']);
@@ -85,6 +131,11 @@ test.describe('printing', () => {
     await expect(sheet.getByTestId('print-pickups')).toContainText('414.2');
     const plotPage = page.getByTestId('print-page').filter({ hasText: 'Rigging plot' });
     await expect(plotPage).toContainText(/which is a value typed or\s*changed in the app\./);
+    await expect(plotPage).toContainText(/An array that mirrors another takes the additional\s*weight typed for\s*that\s*array\./);
+    await expect(sheet.getByTestId('print-extra-weights')).toContainText('KARA II R Main (mirror)');
+    await expect(sheet.getByTestId('print-footnotes')).toContainText('An array that mirrors another takes the additional weight typed for that array.');
+    expect(text.some((x) => x.includes('KARA II R Main (mirror)'))).toBe(true);
+    expect(text.join(' ')).toContain('An array that mirrors another takes the additional weight typed for that array.');
   });
 
   test('with no weight typed the summary has only the array weights table, and the plot has no sentence', async ({ page }) => {

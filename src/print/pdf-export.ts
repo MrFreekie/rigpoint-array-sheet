@@ -11,9 +11,9 @@ import { APP_URL } from '../app-info';
 import { cloudUrlOf } from '../files/cloud-url';
 import { riggingFixations, riggingRows, riggingWeights } from '../engine/sheet';
 import type { Doc } from '../files/doc';
-import { extraKgFor, type SheetModel } from '../ui/sheet-model';
+import { extraFromFor, extraKgFor, type SheetModel } from '../ui/sheet-model';
 import type { DrawOp, Measure } from './array-image';
-import { cardContent } from './card-content';
+import { cardContent, cardContext } from './card-content';
 import { CREDIT_TEXT, pageFooterText } from './footer';
 import {
   CELL_PAD_MM,
@@ -28,7 +28,7 @@ import {
   PANEL_HEADER_MM,
   planPages,
 } from './layout';
-import { panelHeader, type PanelHeader } from './panel-header';
+import { fitApproval, panelHeader, statusWithApproval, type PanelHeader } from './panel-header';
 import { PT_PER_MM, layoutPocketCard, layoutRiggingPage, ptToPx, riggingNotes, riggingSubtitle, typedValuesOnSummary, type Laid } from './pdf-layout';
 import { plotForPrint, pointLabelOf, pointRowsOf } from './plot-input';
 import { bridgeTable, bridgeWeightTable, cableBridges } from '../engine/cable-bridges';
@@ -149,7 +149,11 @@ function drawPanelHead(page: PDFPage, fonts: Fonts, safe: (t: string) => string,
     { op: 'text', x: width, y: 2, text: status, size: 6, bold: true, align: 'right', color: '#000000' },
     { op: 'text', x: 0, y: 0, text: clip(header.title, fonts.bold, safe, 8.5, width - statusW - 6), size: 8.5, bold: true, align: 'left', color: '#000000' },
   ];
-  if (header.details) ops.push({ op: 'text', x: 0, y: 11.5, text: clip(header.details, fonts.regular, safe, 6, width), size: 6, bold: false, align: 'left', color: '#000000' });
+  // The approval stands at the right of the details line, and the details are cut to the room it leaves.
+  const approval = fitApproval(header.approval, width, (t) => fonts.regular.widthOfTextAtSize(safe(t), 6));
+  const approvalW = approval ? fonts.regular.widthOfTextAtSize(safe(approval), 6) : 0;
+  if (header.details) ops.push({ op: 'text', x: 0, y: 11.5, text: clip(header.details, fonts.regular, safe, 6, width - (approval ? approvalW + 6 : 0)), size: 6, bold: false, align: 'left', color: '#000000' });
+  if (approval) ops.push({ op: 'text', x: width, y: 11.5, text: approval, size: 6, bold: false, align: 'right', color: '#000000' });
   ops.push({ op: 'line', x1: 0, y1: mm(PANEL_HEADER_MM) - 1, x2: full, y2: mm(PANEL_HEADER_MM) - 1, width: 0.85, color: '#000000' });
   drawOps(page, fonts, safe, ops, left, top, 1);
 }
@@ -215,7 +219,7 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
   // A damaged picture in an opened file is left out; it must not stop the PDF.
   const image = size ? await pdf.embedPng(doc.job.logo).catch(() => null) : null;
   const logo = size && image ? { image, size } : null;
-  const ctx = { show: doc.job.show, venue: doc.job.venue, status: doc.status, revision: doc.revision, zAxisZero: doc.job.zAxisZero, showDate: doc.job.showDate };
+  const ctx = cardContext(doc);
   const cards = model.printedCards
     .map((e) => ({ item: layoutPocketCard(cardContent(e, ctx), measure) }))
     .map((c) => ({ item: c.item, heightPx: ptToPx(c.item.height) }));
@@ -261,7 +265,7 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
   }
 
   // The rigging summary page, last.
-  const summaryRows = riggingRows(model.sources, model.printedSources, extraKgFor(doc, model), pointLabelOf(model, doc.job.prefixPa));
+  const summaryRows = riggingRows(model.sources, model.printedSources, extraKgFor(doc, model), pointLabelOf(model, doc.job.prefixPa), extraFromFor(model));
   const summaryPoints = pointRowsOf(doc, model);
   const summaryBridgePlots = cableBridges(doc.cableBridges, doc.job.prefixCb);
   const summaryBridges = bridgeTable(summaryBridgePlots, NOT_STATED);
@@ -269,12 +273,12 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
   const rigging = layoutRiggingPage(
     {
       rows: summaryRows,
-      weights: riggingWeights(model.sources, model.printedSources, extraKgFor(doc, model)),
+      weights: riggingWeights(model.sources, model.printedSources, extraKgFor(doc, model), extraFromFor(model)),
       fixations: riggingFixations(model.sources, model.printedSources),
       points: summaryPoints,
       bridges: summaryBridges,
       bridgeWeights: summaryBridgeWeights,
-      subtitle: riggingSubtitle(doc.job, panelHeader(doc).status),
+      subtitle: riggingSubtitle(doc.job, statusWithApproval(header)),
       typedValues: typedValuesOnSummary(summaryRows, summaryPoints, summaryBridges.rows),
       notes: riggingNotes(doc.job),
       qr: qrMatrix(APP_URL),

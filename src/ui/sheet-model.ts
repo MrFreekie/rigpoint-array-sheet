@@ -163,6 +163,18 @@ export function choicesFrom(model: SheetModel): (arrayIndex: number, side: Picku
 }
 
 /**
+ * The name of the array whose typed additional weight an array takes as its own, or null when it has its own. It is the card's
+ * array for a mirror image that the card stands for.
+ */
+export function extraFromFor(model: SheetModel): (arrayIndex: number) => string | null {
+  const from = choicesFrom(model);
+  return (arrayIndex) => {
+    const at = from(arrayIndex, 'front').index;
+    return at === arrayIndex ? null : (model.sources[at]?.name ?? null);
+  };
+}
+
+/**
  * The additional weight in kilograms typed for a pickup, or null for none. A mirror image that a card stands for has none
  * of its own: it takes the weight of that card, as it takes the card's plot symbol.
  */

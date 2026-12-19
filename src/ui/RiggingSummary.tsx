@@ -1,4 +1,4 @@
-import { EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, extraTableRows, extrasUsed, weightTableColumns, weightTableRows, type FixationRow, type RiggingRow, type RiggingWeight } from '../engine/sheet';
+import { EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, extraTableRows, extrasUsed, mirrorWeightNotes, weightTableColumns, weightTableRows, type FixationRow, type RiggingRow, type RiggingWeight } from '../engine/sheet';
 import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE } from '../engine/extra-points';
 import { BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_NOTE, BRIDGE_WEIGHTS_TITLE, type BridgeTable } from '../engine/cable-bridges';
 import { NOT_STATED, num } from './format';
@@ -71,6 +71,11 @@ export function RiggingSummary({ rows, weights = [], fixations = [], points = []
               ))}
             </tbody>
           </table>
+          {mirrorWeightNotes(rows).map((t) => (
+            <p key={t} className="muted" data-testid="rigging-mirror-weight-note">
+              {t}
+            </p>
+          ))}
         </div>
       ) : null}
       {points.length > 0 ? (

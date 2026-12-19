@@ -1,4 +1,4 @@
-// Zod schema for saved files (*.arraysheet.json, format "arraysheet/26").
+// Zod schema for saved files (*.arraysheet.json, format "arraysheet/27").
 // Every opened file is untrusted: it is validated here before anything reads it.
 
 import { z } from 'zod';
@@ -21,6 +21,7 @@ import {
   MAX_TEXT_LENGTH,
   MAX_WARNINGS_PER_SOURCE,
 } from '../files/limits';
+import { APPROVED_BY_MAX } from '../files/approval';
 import { REVISION_PATTERN } from '../files/revision';
 import { CLOUD_URL_MAX, isCloudUrl } from '../files/cloud-url';
 import { isShowDate } from '../files/show-date';
@@ -28,7 +29,7 @@ import { isValidLogo } from '../files/logo';
 import { ProblemSchema, ReportSchema } from './report';
 
 export const FORMAT_NAME = 'arraysheet';
-export const FORMAT_VERSION = 26;
+export const FORMAT_VERSION = 27;
 export const FORMAT = `${FORMAT_NAME}/${FORMAT_VERSION}`;
 
 /** The longest Origin (P0) note the file accepts. */
@@ -199,6 +200,8 @@ export const ArrayFileSchema = z
     revision: z
       .string({ error: 'Revision must be text' })
       .regex(REVISION_PATTERN, { error: 'Revision must be blank or one or two capital letters' }),
+    approved_by: text('Approved by', APPROVED_BY_MAX),
+    approved_on: text('Approval date', 10),
     source_name: text('Source name', 300),
     job: z.object({
       show: text('Show'),
