@@ -14,7 +14,7 @@ export interface SheetEntry {
   /** Position of the array in the report. */
   index: number;
   column: FlySheetColumn;
-  /** The array weight, the additional weight typed for its pickups and the total, as the card shows them. A card that stands for a mirror pair shows this array's own. */
+  /** The array weight, the additional weight typed for its pickups and the total, for the plot and the rigging summary. The card shows only the array weight. */
   weights: ArrayWeights;
   offset: EffectiveOffset;
   /** Set when this card stands for a pair: the mirror image that is not shown separately. */

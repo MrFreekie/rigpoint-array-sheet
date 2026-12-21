@@ -54,7 +54,7 @@ test('the additional weight of a pickup: refused text is red, kept as typed, and
     await redAndKept(box, '1000000', true);
   });
   // The dialog is closed with a red box in it: the sheet counts it as blank.
-  await expect(facts).toContainText('Weight414.2 kg + 0 kg additional = 414.2 kg total');
+  await expect(facts).toContainText('Weight414.2 kg');
   await expect(page.getByTestId('rigging-extra-weights')).toHaveCount(0);
   // The red box and its message are still there when the pop-out is opened again.
   await editCard(card(page, 'KARA II L Main'), async (d) => {
@@ -269,8 +269,9 @@ test('a weight over the soft limit is used, and a message beside the box stays a
     await softAndKept(box, '100000', SOFT_WEIGHT);
     await box.fill('2500');
   });
-  // The figure is used: the card adds it, and nothing on the card, the summary or the plot is marked as checked.
-  await expect(main.locator('dl.facts')).toContainText('414.2 kg + 2500* kg additional = 2914.2* kg total');
+  // The figure is used: the summary adds it, the card keeps the report's weight, and nothing on the card, the summary or the plot is marked as checked.
+  await expect(page.getByTestId('rigging-array-weights').locator('tbody tr', { hasText: 'KARA II L Main' })).toContainText('2914.2*');
+  await expect(main.locator('dl.facts')).toContainText('Weight414.2 kg');
   await expect(page.getByText('Check it is right')).toHaveCount(0);
   // The message is still there when the pop-out is opened again.
   await editCard(main, async (d) => {

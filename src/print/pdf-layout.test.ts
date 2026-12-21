@@ -40,7 +40,7 @@ describe('layoutPocketCard', () => {
       expect(t).toContain(value);
     }
     expect(t.filter((x) => x === 'KARA II')).toHaveLength(15);
-    expect(t).toContain('Also mirrored with: KARA II R Main');
+    expect(t.join(' ')).not.toContain('mirrored');
     expect(t).toContain('90 On');
   });
 
@@ -362,51 +362,51 @@ describe('which panel a typical mirrored main goes in', () => {
   const withOffset = (doc: typeof docA): typeof docA => ({ ...doc, offsets: { ...doc.offsets, [doc.result.report.sources.findIndex((s) => s.name === 'KARA II L Main')]: '0.5' } });
   const kindOf = (doc: typeof docA, offset = false) => {
     const c = content(offset ? withOffset(doc) : doc, 'KARA II L Main', false);
-    expect(c.mirrorNote).toBe('Also mirrored with: KARA II R Main');
+    expect(c).not.toHaveProperty('mirrorNote');
     expect(c.facts.map((f) => f[0])).toContain('Front motor load');
     return planPages([{ item: 0, heightPx: ptToPx(layoutPocketCard(c, estimateWidth).height) }])[0]?.kind;
   };
 
-  // The key, the footnote and the carts row cost one row of the table, so a panel holds 17 rows where it held 18.
-  it('keeps 15 rows (the real sample) and 17 rows, with the mirror note, the motor fact and the carts row, in a pocket panel', () => {
+  // The printed card has no mirror line and no line about stars, so a panel holds 18 rows where it held 17.
+  it('keeps 15 rows (the real sample) and 18 rows, with the motor fact and the carts row, in a pocket panel', () => {
     expect(kindOf(docA)).toBe('grid');
-    expect(kindOf(docWithMainRows(17))).toBe('grid');
+    expect(kindOf(docWithMainRows(18))).toBe('grid');
   });
 
-  it('puts 18 rows, and so 19 and 20, in a long column', () => {
-    expect(kindOf(docWithMainRows(18))).toBe('long');
+  it('puts 19 rows, and so 20, in a long column', () => {
     expect(kindOf(docWithMainRows(19))).toBe('long');
     expect(kindOf(docWithMainRows(20))).toBe('long');
   });
 
-  it('gains the row of the carts line when no model of the array has a size, so 18 rows fit a pocket panel and 19 do not, or 16 and 17 with a build level offset', () => {
+  it('gains the row of the carts line when no model of the array has a size, so 19 rows fit a pocket panel and 20 do not, or 17 and 18 with a build level offset', () => {
     const unsized = (n: number) => ({ ...docWithMainRows(n), cartSizes: [] });
-    expect(kindOf(unsized(17))).toBe('grid');
     expect(kindOf(unsized(18))).toBe('grid');
-    expect(kindOf(unsized(19))).toBe('long');
-    expect(kindOf(unsized(16), true)).toBe('grid');
-    expect(kindOf(unsized(17), true)).toBe('long');
+    expect(kindOf(unsized(19))).toBe('grid');
+    expect(kindOf(unsized(20))).toBe('long');
+    expect(kindOf(unsized(17), true)).toBe('grid');
+    expect(kindOf(unsized(18), true)).toBe('long');
   });
 
-  it('counts the longer mirror line of a typed weight, which wraps onto a second line', () => {
+  it('does not charge a typed weight a row: the card says the report weight only, and has no mirror line to wrap', () => {
     const typed = (n: number, offset: boolean) => {
       const doc = docWithMainRows(n);
       const i = doc.result.report.sources.findIndex((s) => s.name === 'KARA II L Main');
       const c = content(withExtra(offset ? withOffset(doc) : doc, i, 'front', '10'), 'KARA II L Main', false);
-      expect(c.mirrorNote).toBe('Also mirrored with: KARA II R Main. The additional weight applies to both sides.');
+      expect(c).not.toHaveProperty('mirrorNote');
+      expect(c.facts[0]?.[1]).not.toContain('additional');
       return planPages([{ item: 0, heightPx: ptToPx(layoutPocketCard(c, estimateWidth).height) }])[0]?.kind;
     };
-    expect(typed(16, false)).toBe('grid');
-    expect(typed(17, false)).toBe('long');
-    expect(typed(14, true)).toBe('grid');
-    expect(typed(15, true)).toBe('long');
+    expect(typed(18, false)).toBe('grid');
+    expect(typed(19, false)).toBe('long');
+    expect(typed(16, true)).toBe('grid');
+    expect(typed(17, true)).toBe('long');
   });
 
-  it('gives the Soundvision Z zero a line of the card only when a build level offset is in use, which the panel has room for up to 15 rows', () => {
+  it('gives the Soundvision Z zero a line of the card only when a build level offset is in use, which the panel has room for up to 16 rows', () => {
     expect(content(docA, 'KARA II L Main').zAxisZero).toBeNull();
     expect(content(withOffset(docA), 'KARA II L Main').zAxisZero).toBe('Soundvision Z zero: Arena floor');
-    expect(kindOf(docWithMainRows(15), true)).toBe('grid');
-    expect(kindOf(docWithMainRows(16), true)).toBe('long');
+    expect(kindOf(docWithMainRows(16), true)).toBe('grid');
+    expect(kindOf(docWithMainRows(17), true)).toBe('long');
   });
 });
 
@@ -601,16 +601,16 @@ describe('the status line on a pocket card', () => {
     expect(texts(layoutPocketCard(cardContent(entry('KARA II L Main'), issued), estimateWidth).ops).join(' ')).toContain('This is an admin note that the design is good to build');
   });
 
-  it('costs an Issued pocket panel three rows: it holds 14 where a Draft holds 17, so the sample of 15 goes in a long column', () => {
+  it('costs an Issued pocket panel three rows: it holds 15 where a Draft holds 18, so the sample of 15 still fits a pocket panel', () => {
     const kind = (n: number, state: typeof ctx | typeof issued) => {
       const result = structuredClone(parseFixture('a'));
       for (const s of result.report.sources) if (s.name === 'KARA II L Main' || s.name === 'KARA II R Main') s.cabinets = Array.from({ length: n }, (_, i) => s.cabinets[i % s.cabinets.length]!);
       const e = sheetModel(newDoc(result, 'a.pdf'), false).entries.find((x) => x.column.name === 'KARA II L Main')!;
       return planPages([{ item: 0, heightPx: ptToPx(layoutPocketCard({ ...cardContent(e, state), zAxisZero: null }, estimateWidth).height) }])[0]?.kind;
     };
-    expect(kind(17, ctx)).toBe('grid');
-    expect(kind(18, ctx)).toBe('long');
-    expect(kind(14, issued)).toBe('grid');
-    expect(kind(15, issued)).toBe('long');
+    expect(kind(18, ctx)).toBe('grid');
+    expect(kind(19, ctx)).toBe('long');
+    expect(kind(15, issued)).toBe('grid');
+    expect(kind(16, issued)).toBe('long');
   });
 });

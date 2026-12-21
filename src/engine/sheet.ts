@@ -217,7 +217,7 @@ type ExtraKg = (arrayIndex: number, side: 'front' | 'rear') => number | null;
 /** The name of the array whose typed weight the array at this position in the report takes as its own, or null when it has its own. */
 export type ExtraFrom = (arrayIndex: number) => string | null;
 
-/** The three weights of one array, the same on the card, the plot and the rigging summary. */
+/** The three weights of one array: the card shows the array weight, and the plot and the rigging summary show all three. */
 export interface ArrayWeights {
   /** The array weight as the report states it, or null when it does not. */
   array: number | null;

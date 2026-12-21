@@ -3,14 +3,13 @@
 import { describe, expect, it } from 'vitest';
 import { parseSoundvision } from '../engine/parse';
 import type { ArraySource, ReportDocument } from '../engine/types';
-import { cardContent } from '../print/card-content';
+import { mirrorNoteText } from '../print/card-content';
 import { parseFixture } from '../testing/fixtures';
 import { renderReport } from '../testing/render-report';
 import { newDoc } from './document';
 import { sheetModel } from './sheet-model';
 
 const DOCUMENT: ReportDocument = { version: '2026.3.1', author: 'Example Author', date: '2026/10/21', fileName: 'Example Show.xmlp', distanceUnit: 'm', weightUnit: 'kg' };
-const ctx = { show: 'Show', venue: 'Hall', status: 'draft' as const, revision: '', zAxisZero: '' };
 
 function pair(): ArraySource[] {
   const front = structuredClone(parseFixture('a').report.sources.find((s) => s.name === 'KARA II L Out')!);
@@ -35,17 +34,18 @@ describe('a front-back mirror pair read from a report', () => {
     expect(result.report.sources.map((s) => s.name)).toEqual(['Front hang', 'Back hang']);
   });
 
-  it('shows one card that says it is also mirrored with the other, the same words as a left-right pair', () => {
+  it('shows one card that says on screen it is also mirrored with the other, the same words as a left-right pair', () => {
     const model = sheetModel(doc, false);
     expect(model.entries).toHaveLength(1);
     expect(model.mirrorPairs).toBe(1);
     expect(model.hidden).toEqual([{ name: 'Back hang', mirrorOf: 'Front hang' }]);
-    expect(cardContent(model.entries[0]!, ctx).mirrorNote).toBe('Also mirrored with: Back hang');
+    const e = model.entries[0]!;
+    expect(mirrorNoteText(e.coversMirror, e.mirrorOf, e.weights.typed)).toBe('Also mirrored with: Back hang');
   });
 
   it('shows both cards when mirrors are shown, the second naming the first, as for a left-right pair', () => {
     const model = sheetModel(doc, true);
-    expect(model.entries.map((e) => cardContent(e, ctx).mirrorNote)).toEqual([null, 'Also mirrored with: Front hang']);
+    expect(model.entries.map((e) => mirrorNoteText(e.coversMirror, e.mirrorOf, e.weights.typed))).toEqual([null, 'Also mirrored with: Front hang']);
   });
 
   it('prints both arrays on the card sheet, so the hidden one is still on the plot', () => {

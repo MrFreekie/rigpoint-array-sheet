@@ -22,15 +22,14 @@ describe('a card with a title and a note', () => {
   it('has no extra lines when neither is set', () => {
     const c = contentOf('');
     expect(c.title).toBe('KARA II L Out');
-    expect(c.reportNameNote).toBeNull();
     expect(c.note).toBeNull();
   });
 
-  it('shows the title and says what the report calls the array, only when it is renamed', () => {
+  it('shows the title, and does not say what the report calls the array: only the screen card does', () => {
     const c = contentOf('', 'Left outfill');
     expect(c.title).toBe('Left outfill');
-    expect(c.reportNameNote).toBe('Soundvision name: KARA II L Out');
-    expect(contentOf('', '   ').reportNameNote).toBeNull();
+    expect(c).not.toHaveProperty('reportNameNote');
+    expect(JSON.stringify(c)).not.toContain('Soundvision name');
   });
 
   it('keeps the note as typed apart from the ends, and blank means none', () => {
@@ -68,11 +67,12 @@ describe('a card with a title and a note', () => {
     expect(wrapped.length).toBeGreaterThan(2);
   });
 
-  it('puts the title, the Soundvision name and the note on the image as well', () => {
+  it('puts the title and the note on the image as well, and not the Soundvision name', () => {
     const options = { footer: 'f', draft: false };
     const text = texts(layoutCardImage(contentOf('Hang at 2 m', 'Left outfill'), options).ops);
     expect(text).toContain('Left outfill');
-    expect(text).toContain('Soundvision name: KARA II L Out');
+    expect(text.join(' ')).not.toContain('Soundvision name');
+    expect(texts(layoutPocketCard(contentOf('', 'Left outfill'), estimateWidth).ops).join(' ')).not.toContain('Soundvision name');
     expect(text).toContain('Note:');
     expect(text).toContain('Hang at 2 m');
     expect(texts(layoutCardImage(contentOf(''), options).ops)).not.toContain('Note:');

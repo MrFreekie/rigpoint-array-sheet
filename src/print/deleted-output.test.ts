@@ -47,9 +47,8 @@ describe('a deleted array and a renamed array in every output', () => {
     const all = items.map((i) => i.text).join(' ');
     expect(all).toContain(TITLE);
     expect(all).not.toContain(DELETED);
-    // The report's own name is printed once, on the renamed card, in its "Soundvision name:" line, and nowhere else.
-    expect(all.split(RENAMED).length).toBe(all.split(`Soundvision name: ${RENAMED}`).length);
-    expect(all.split(`Soundvision name: ${RENAMED}`).length - 1).toBe(1);
+    // The report's own name is on the screen card only: the exported card has no Soundvision name line.
+    expect(all).not.toContain(RENAMED);
   });
 
   it('leave them out of the rigging plot and its DXF', () => {

@@ -178,12 +178,6 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
     y += h + 8;
   };
 
-  if (content.mirrorNote) {
-    paragraph(content.mirrorNote, 12, { color: '#333', gap: 8 });
-  }
-  if (content.reportNameNote) {
-    paragraph(content.reportNameNote, 12, { color: '#333', gap: 8 });
-  }
   if (content.zAxisZero) {
     paragraph(content.zAxisZero, 12, { color: '#333', gap: 8 });
   }

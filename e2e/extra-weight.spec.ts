@@ -26,9 +26,10 @@ test('a weight typed on a card is added on the plot and listed on its own on the
   await openPdf(page, samplePdf('a'));
   await expect(page.getByTestId('rigging-array-weights')).toContainText('Soundvision Array Weight (kg)');
   await expect(page.getByTestId('rigging-extra-weights')).toHaveCount(0);
-  // Every card shows the weight line, with 0 additional weight and no star until one is typed.
+  // Every card shows one weight line, the report's own total array weight, and no typed weight is in it.
   const facts = card(page, MAIN).locator('dl.facts');
-  await expect(facts).toContainText('Weight414.2 kg + 0 kg additional = 414.2 kg total');
+  await expect(facts).toContainText('Weight414.2 kg');
+  await expect(facts).not.toContainText('additional');
   await expect(card(page, MAIN).getByTestId('card-key')).toContainText('build level offset');
   await expect(card(page, MAIN).getByTestId('card-footnote')).toContainText('A dash means the report did not state it');
   await type(page, MAIN, '10');
@@ -36,8 +37,10 @@ test('a weight typed on a card is added on the plot and listed on its own on the
   await expect(page.getByText('● Unsaved changes')).toBeVisible();
   await expect(preview(page)).toContainText('Total 424.2* kg');
   await expect(preview(page)).toContainText('184.65* kg');
-  // The card, the plot and the summary give the same total, starred.
-  await expect(facts).toContainText('Weight414.2 kg + 10* kg additional = 424.2* kg total');
+  // The plot and the summary give the total, starred. The card keeps the report's array weight only.
+  await expect(facts).toContainText('Weight414.2 kg');
+  await expect(facts).not.toContainText('additional');
+  await expect(facts).not.toContainText('424.2');
   await expect(weightsRow(page, MAIN)).toContainText('424.2*');
   await expect(preview(page)).toContainText(/which\s*is\s*a\s*value\s*typed\s*or\s*changed\s*in\s*the\s*app\./);
   const extra = page.getByTestId('rigging-extra-weights');
@@ -92,7 +95,7 @@ test('a weight typed on a card says it also applies to the mirrored array, in th
     await expect(d.getByTestId('extra-mirror-hint')).toHaveText('Also applies to the mirrored array: KARA II R Main');
     await d.getByLabel(WEIGHT).fill('10');
   });
-  // The card face keeps its one plain line about the mirror, and says the weight applies to both sides.
+  // The card on the screen keeps its one plain line about the mirror, and says the weight applies to both sides.
   await expect(card(page, MAIN).getByTestId('mirror-note')).toHaveText('Also mirrored with: KARA II R Main. The additional weight applies to both sides.');
   const extra = page.getByTestId('rigging-extra-weights');
   await expect(extra.locator('tbody tr', { hasText: 'KARA II R Main' })).toContainText('KARA II R Main (mirror)');

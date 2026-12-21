@@ -167,7 +167,7 @@ describe('cardContent', () => {
     expect(c.zAxisZero).toBeNull();
     expect(c.key).toContain('Heights are from the Soundvision origin: Arena floor. No build level offset.');
     expect(c.facts).toEqual([
-      ['Weight', '414.2 kg + 0 kg additional = 414.2 kg total'], ['Front motor load', '414.2 kg'], ['Top height', '9.4 m'],
+      ['Weight', '414.2 kg'], ['Front motor load', '414.2 kg'], ['Top height', '9.4 m'],
       ['Bottom height', '5.75 m'], ['Top site', '3.8°'], ['Azimuth', '0°'],
       ['Frame/Bar Hole', 'M-BUMP+MBAR hole A / 6'], ['Carts', '5 KARA II carts (3 + 3 + 3 + 3 + 3)'],
     ]);
@@ -177,15 +177,15 @@ describe('cardContent', () => {
     expect(c.rows[14]).toEqual(['15', 'KARA II', '90 On', '10', '', '']);
   });
 
-  it('says it covers a mirror, and which array a shown mirror belongs to', () => {
-    expect(card(docA, 'KARA II L Main').mirrorNote).toBe('Also mirrored with: KARA II R Main');
-    expect(card(docA, 'KARA II R Main', true).mirrorNote).toBe('Also mirrored with: KARA II L Main');
-    expect(card(docA, 'KARA II L Out', true).mirrorNote).toBeNull();
+  it('does not say it covers a mirror: the printed card has no mirror line, the screen card has', () => {
+    for (const [name, shown] of [['KARA II L Main', false], ['KARA II R Main', true], ['KARA II L Out', true]] as const) {
+      expect(card(docA, name, shown)).not.toHaveProperty('mirrorNote');
+    }
   });
 
   it('a two-motor array lists both loads and both pickups', () => {
     const c = card(docB, 'FL KARA II L');
-    expect(c.facts.slice(0, 3)).toEqual([['Weight', '235.4 kg + 0 kg additional = 235.4 kg total'], ['Front motor load', '182.7 kg'], ['Rear motor load', '52.7 kg']]);
+    expect(c.facts.slice(0, 3)).toEqual([['Weight', '235.4 kg'], ['Front motor load', '182.7 kg'], ['Rear motor load', '52.7 kg']]);
     expect(c.facts.find(([l]) => l === 'Pickups')?.[1]).toBe('Front 16, Rear 0');
   });
 

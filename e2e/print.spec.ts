@@ -80,10 +80,12 @@ test('report A: nine arrays print four to a page, then the plot and the rigging 
   await expect(first.getByTestId('print-card')).toHaveCount(4);
   await expect(first).toContainText('KARA II L Main');
   await expect(first).toContainText('414.2 kg');
-  await expect(first).toContainText('Weight414.2 kg + 0 kg additional = 414.2 kg total');
+  await expect(first).toContainText('Weight414.2 kg');
+  await expect(first).not.toContainText('additional');
   await expect(first.locator('.pc-key').first()).toContainText('build level offset');
   await expect(first.locator('.pc-key').nth(1)).toContainText('A dash means the report did not state it');
-  await expect(first).toContainText('Also mirrored with: KARA II R Main');
+  // The printed card has no mirror line: that is on the screen card only.
+  await expect(first).not.toContainText('mirrored');
   await expect(first).toContainText('90 On');
   // Soundvision's warnings are printed with their words.
   await expect(first).toContainText('WARNING');
@@ -354,7 +356,7 @@ const firstCard = (page: Page) =>
     return { panel: p.querySelector('.as-grid') !== null, scale: m ? Number(m[1]) : 1 };
   });
 
-for (const rows of [12, 17]) {
+for (const rows of [12, 18]) {
   test(`a ${rows}-row array prints at full size in its pocket panel`, async ({ page }) => {
     await start(page);
     await openPdf(page, withMirroredRows(rows));
@@ -383,7 +385,7 @@ test('a 24-row array prints at full size in a long column', async ({ page }) => 
 });
 
 // Near the 119.5 mm line (CELL_H_MM) the print view and the downloaded PDF must put the array on the same page.
-for (const rows of [17, 18, 19, 20, 22, 24]) {
+for (const rows of [18, 19, 20, 22, 24]) {
   test(`${rows} rows: the print view and Download PDF agree on the page count and the page of the array`, async ({ page }) => {
     await start(page);
     await openPdf(page, withMirroredRows(rows));
@@ -406,10 +408,10 @@ for (const rows of [17, 18, 19, 20, 22, 24]) {
       });
     await expect.poll(preview).toEqual({ count, page: arrayPage });
     const long = await page.evaluate(() => document.querySelector('.as-long .pc-title')?.textContent === 'KARA II L Main');
-    // A pocket panel holds 17 rows of this array, with its mirror note, motor fact and carts row; anything taller is in a long column, and long pages come first.
-    expect(long).toBe(rows >= 18);
-    const note = await page.evaluate(() => [...document.querySelectorAll('.as-cell')].find((c) => c.querySelector('.pc-title')?.textContent === 'KARA II L Main')?.querySelector('.pc-mirror')?.textContent);
-    expect(note).toBe('Also mirrored with: KARA II R Main');
+    // A pocket panel holds 18 rows of this array, with its motor fact and carts row; anything taller is in a long column, and long pages come first.
+    expect(long).toBe(rows >= 19);
+    const note = await page.evaluate(() => [...document.querySelectorAll('.pc-mirror')].map((n) => n.textContent).filter((t) => /mirrored|Soundvision name/.test(t ?? '')));
+    expect(note).toEqual([]);
     if (long) expect(arrayPage).toBe(1);
   });
 }
@@ -478,7 +480,7 @@ test('a card with a title and a long note is as tall as the plan says, and the P
   const items = await readPdfItems(new Uint8Array(readFileSync(await download.path())));
   const text = items.map((i) => i.text).join(' ');
   expect(text).toContain('Left outfill');
-  expect(text).toContain('Soundvision name: KARA II L Out');
+  expect(text).not.toContain('Soundvision name');
   expect(text).toContain('Note:');
   expect(text).toContain('Hang from the front bar hole.');
   expect(text).toContain('Check the chain twice before the load in.');

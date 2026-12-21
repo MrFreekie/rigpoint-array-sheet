@@ -190,9 +190,9 @@ describe('renderPdf', () => {
     expect((await make(locked)).all).toContain('Rigging plot');
   });
 
-  it('says Also mirrored with and the other array, with nothing else', async () => {
+  it('does not say Also mirrored with, and no other mirror words either', async () => {
     const { all } = await make(sampleDoc());
-    expect(all).toContain('Also mirrored with: KARA II R Main');
+    expect(all).not.toContain('Also mirrored with');
     expect(all).not.toContain('exact left-right');
   });
 

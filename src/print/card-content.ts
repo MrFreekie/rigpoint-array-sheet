@@ -2,7 +2,6 @@
 // this, so they show the same thing as each other and as the screen.
 
 import { cartsText, systemCarts, type CartCount } from '../engine/carts';
-import { TYPED_MARK } from '../engine/extra-weight';
 import { cleanPatch, isPatchColumn, isPatchDigit, PATCH_COLOURS, PATCH_COLUMNS, type PatchColour } from '../engine/patch';
 import type { ArrayWeights } from '../engine/sheet';
 import { enclosureLabel, pickupName } from '../engine/types';
@@ -53,10 +52,6 @@ export interface CardContent {
   replacedNote: string | null;
   /** The line an Issued sheet prints in its own words under the title block, at the size of the other notes, or null for a Draft. */
   statusNote: string | null;
-  /** "Also mirrored with: " and the name of the other array, when this card stands for a mirror image or is one. */
-  mirrorNote: string | null;
-  /** "Soundvision name: " and the name in the report, only when the person gave the array a title of their own. */
-  reportNameNote: string | null;
   /** What the person wrote for the crew, trimmed, with its line breaks. Null when blank. */
   note: string | null;
   facts: [label: string, value: string][];
@@ -73,14 +68,12 @@ export interface CardContent {
   footnote: string;
 }
 
-/** What a star on a card means. */
-export const STAR_KEY = `${TYPED_MARK} marks a figure typed in the app.`;
-
 /** What the fixation names are, on a card that has a fixation table: the report's own, with no side the app can name. */
 export const FIXATION_KEY = 'Fr, Fl, Rr and Rl are the fixation names in the Soundvision report. The app does not say which side they are seen from.';
 
 /**
- * The key printed under the table of a card, the same on the screen, the print view, the PDF and the images. It says which level the
+ * The key printed under the table of a card, the same on the screen, the print view, the PDF and the images. No figure on a card is
+ * starred, because the card carries the report's weight and no typed one, so the key has no line about stars. It says which level the
  * heights are measured from, so the two are never read as one: the build level when an offset is in use, and otherwise the Soundvision
  * origin, named by the Z zero the person typed.
  */
@@ -88,21 +81,19 @@ export function cardKey(offsetInUse: boolean, zeroText: string, hasFixations = f
   const heights = offsetInUse
     ? 'Heights are from the build level: the Soundvision height less the build level offset.'
     : `Heights are from the Soundvision origin: ${zeroText.trim() || 'not stated'}. No build level offset.`;
-  return [STAR_KEY, heights, ...(hasFixations ? [FIXATION_KEY] : [])].join(' ');
+  return [heights, ...(hasFixations ? [FIXATION_KEY] : [])].join(' ');
 }
 
 /** The footnote printed on every card: what a dash stands for. */
 export const CARD_FOOTNOTE = MISSING_FIGURE_SENTENCE;
 
 /**
- * The weight row of a card, one line that always shows the three weights: the array weight as the report states it, the additional
- * weight typed for its pickups (0 when none, starred when typed) and their total (starred when an additional weight is in it). The
- * screen card and every printed card use it. The star follows the figure and comes before the unit, as it does on the plot (424.2* kg).
+ * The weight row of a card: the total array weight as the Soundvision report states it, and nothing else, a dash when the report does
+ * not state it. A weight typed for the pickups is on the plot and the rigging summary, which add it, and in the card's Edit pop-out.
+ * The screen card and every printed card use it.
  */
 export function weightFacts(w: ArrayWeights): [label: string, value: string][] {
-  const star = w.typed ? TYPED_MARK : '';
-  const total = w.total === null ? NOT_STATED : `${w.total}${star} kg`;
-  return [['Weight', `${kg(w.array)} + ${w.additional}${star} kg additional = ${total} total`]];
+  return [['Weight', kg(w.array)]];
 }
 
 /**
@@ -130,9 +121,9 @@ export function systemCartsLine(model: SheetModel): string | null {
 }
 
 /**
- * The plain line under a card's title that names its mirror image. When the card stands for the pair, or is the mirror image of an array
- * that is shown, and an additional weight is typed, the line adds that the weight applies to both sides. Null when the array has no
- * mirror shown with it.
+ * The plain line under a card's title on the screen that names its mirror image. When the card stands for the pair, or is the mirror image
+ * of an array that is shown, and an additional weight is typed, the line adds that the weight applies to both sides. Null when the array
+ * has no mirror shown with it. The printed sheet, the PDF and the images do not carry it.
  */
 export function mirrorNoteText(coversMirror: string | undefined, mirrorOf: string | undefined, sharedWeight: boolean): string | null {
   const other = coversMirror ?? mirrorOf;
@@ -256,9 +247,7 @@ export function cardContent(entry: SheetEntry, ctx: CardContext): CardContent {
     zAxisZero: entry.offset.value === 0 ? null : zAxisZeroLine(ctx.zAxisZero) || null,
     replacedNote: ctx.replaced ? REPLACED_LINE : null,
     statusNote: isIssuedStatus(ctx.status) ? STATUS_LINE : null,
-    reportNameNote: entry.renamed ? `Soundvision name: ${entry.reportName}` : null,
     note: entry.note.trim() === '' ? null : entry.note.trim(),
-    mirrorNote: mirrorNoteText(entry.coversMirror, entry.mirrorOf, entry.weights.typed),
     facts,
     fixations: c.fixations.map((f) => [fixationName(f.name), String(f.at.x), String(f.at.y), String(f.at.z)]),
     warnings: c.warnings.map((w) => ({ ...w })),

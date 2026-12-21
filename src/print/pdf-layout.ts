@@ -94,14 +94,6 @@ export function layoutPocketCard(content: CardContent, measure: Measure): Laid {
   };
 
   // A plain small line under the title, not a box, so it cannot be mistaken for a warning.
-  if (content.mirrorNote) {
-    paragraph(content.mirrorNote, FONT_SIZES.note, 1.2);
-    y += mm(1);
-  }
-  if (content.reportNameNote) {
-    paragraph(content.reportNameNote, FONT_SIZES.note, 1.2);
-    y += mm(1);
-  }
   if (content.zAxisZero) {
     paragraph(content.zAxisZero, FONT_SIZES.note, 1.2);
     y += mm(1);

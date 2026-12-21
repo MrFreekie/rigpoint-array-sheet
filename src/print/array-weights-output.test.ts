@@ -11,7 +11,7 @@ import { NOT_STATED } from '../ui/format';
 import { extraFromFor, extraKgFor, sheetModel } from '../ui/sheet-model';
 import { newDoc, withExtra, type Doc } from '../ui/document';
 import { estimateWidth, layoutCardImage, type DrawOp } from './array-image';
-import { CARD_FOOTNOTE, cardContent, cardKey, FIXATION_KEY, weightFacts } from './card-content';
+import { CARD_FOOTNOTE, cardContent, cardKey, FIXATION_KEY, mirrorNoteText, weightFacts } from './card-content';
 import { layoutPocketCard, layoutRiggingPage } from './pdf-layout';
 import { plotContent } from './plot-input';
 import { qrMatrix } from './qr';
@@ -33,13 +33,13 @@ function unevenDoc(typed = true): { doc: Doc; index: number } {
 }
 
 describe('the array weight, the additional weight and the total', () => {
-  it('are the report total, the typed sum and their sum on the card, whatever the motor loads add up to', () => {
+  it('are the report total, the typed sum and their sum for the plot and the summary, and the card shows the report total only', () => {
     const { doc, index } = unevenDoc();
     const model = sheetModel(doc, false);
     const entry = model.entries.find((e) => e.index === index)!;
     expect(entry.weights).toEqual({ array: 300, additional: 15, typed: true, total: 315 });
     const c = cardContent(entry, ctx);
-    expect(c.facts.slice(0, 3)).toEqual([['Weight', '300 kg + 15* kg additional = 315* kg total'], ['Front motor load', '100 kg'], ['Rear motor load', '50 kg']]);
+    expect(c.facts.slice(0, 3)).toEqual([['Weight', '300 kg'], ['Front motor load', '100 kg'], ['Rear motor load', '50 kg']]);
   });
 
   it('are the same on the plot and the rigging summary', () => {
@@ -53,35 +53,36 @@ describe('the array weight, the additional weight and the total', () => {
     expect(weightTableRows([w], true, NOT_STATED)).toEqual([['FL KARA II L', '300', '15*', '315*']]);
   });
 
-  it('read 0 and no star when nothing is typed, and the total is the array weight', () => {
+  it('read 0 and no star when nothing is typed, and the total is the array weight, which is all the card says', () => {
     const { doc, index } = unevenDoc(false);
     const model = sheetModel(doc, false);
     const entry = model.entries.find((e) => e.index === index)!;
     expect(entry.weights).toEqual({ array: 300, additional: 0, typed: false, total: 300 });
-    expect(cardContent(entry, ctx).facts.slice(0, 1)).toEqual([['Weight', '300 kg + 0 kg additional = 300 kg total']]);
+    expect(cardContent(entry, ctx).facts.slice(0, 1)).toEqual([['Weight', '300 kg']]);
     const plot = plotContent(doc, model)!;
     expect(plot.arrays.find((a) => a.index === index)).toMatchObject({ totalWeight: 300 });
     expect(plot.arrays.find((a) => a.index === index)?.typedTotal).toBeUndefined();
   });
 
-  it('give a dash for the array weight and the total when the report states none, and star only what was typed', () => {
-    // Nothing typed: the report's own figure, the one the plot and the summary print, and not that figure rounded.
-    expect(weightFacts(arrayWeights(414.236, []))).toEqual([['Weight', '414.236 kg + 0 kg additional = 414.236 kg total']]);
-    expect(weightFacts({ array: null, additional: 0, typed: false, total: null })).toEqual([['Weight', `${NOT_STATED} + 0 kg additional = ${NOT_STATED} total`]]);
-    expect(weightFacts({ array: null, additional: 12.5, typed: true, total: null })).toEqual([['Weight', `${NOT_STATED} + 12.5* kg additional = ${NOT_STATED} total`]]);
+  it('give the card a dash for the array weight when the report states none, and never a typed weight', () => {
+    // The report's own figure, the one the plot and the summary print, and not that figure rounded.
+    expect(weightFacts(arrayWeights(414.236, []))).toEqual([['Weight', '414.236 kg']]);
+    expect(weightFacts(arrayWeights(414.236, [10]))).toEqual([['Weight', '414.236 kg']]);
+    expect(weightFacts({ array: null, additional: 0, typed: false, total: null })).toEqual([['Weight', NOT_STATED]]);
+    expect(weightFacts({ array: null, additional: 12.5, typed: true, total: null })).toEqual([['Weight', NOT_STATED]]);
   });
 
-  it('count a typed 0 as typed', () => {
+  it('count a typed 0 as typed in the engine, and the card still says the array weight', () => {
     const { doc, index } = unevenDoc();
     const zero = withExtra(withExtra(doc, index, 'front', '0'), index, 'rear', '');
     const entry = sheetModel(zero, false).entries.find((e) => e.index === index)!;
     expect(entry.weights).toEqual({ array: 300, additional: 0, typed: true, total: 300 });
-    expect(weightFacts(entry.weights)).toEqual([['Weight', '300 kg + 0* kg additional = 300* kg total']]);
+    expect(weightFacts(entry.weights)).toEqual([['Weight', '300 kg']]);
   });
 });
 
 describe('the screen card', () => {
-  it('shows the same weight line, the key and the footnote as the printed card', () => {
+  it('shows the same weight line, the key and the footnote as the printed card, with a weight typed for the pickups', () => {
     const { doc, index } = unevenDoc();
     const entry = sheetModel(doc, false).entries.find((e) => e.index === index)!;
     const html = renderToStaticMarkup(
@@ -92,7 +93,8 @@ describe('the screen card', () => {
       }),
     );
     for (const [label, value] of weightFacts(entry.weights)) expect(html).toContain(`<dt>${label}</dt><dd>${value}</dd>`);
-    expect(html).toContain('<dt>Weight</dt><dd>300 kg + 15* kg additional = 315* kg total</dd>');
+    expect(html).toContain('<dt>Weight</dt><dd>300 kg</dd>');
+    expect(html).not.toContain('additional =');
     expect(html).toContain(cardKey(false, '', entry.column.fixations.length > 0));
     expect(html).toContain(CARD_FOOTNOTE);
   });
@@ -101,19 +103,19 @@ describe('the screen card', () => {
 describe('the key and the footnote of a card', () => {
   const entry = () => sheetModel(unevenDoc().doc, false).entries.find((e) => e.column.name === 'FL KARA II L')!;
 
-  it('say what a star means, what the heights are measured from, and what a dash means', () => {
+  it('say what the heights are measured from and what a dash means, and have no line about stars as no figure on a card is starred', () => {
     const e = entry();
     const c = cardContent(e, ctx);
     expect(c.key).toBe(cardKey(e.offset.value !== 0, ctx.zAxisZero, e.column.fixations.length > 0));
     expect(c.footnote).toBe(MISSING_FIGURE_SENTENCE);
-    expect(c.key).toContain('* marks a figure typed in the app.');
+    expect(c.key).not.toContain('marks a figure typed');
     expect(c.footnote).toContain('dash');
   });
 
   it('name the Soundvision origin and its Z zero when no offset is typed, and the build level when one is', () => {
-    expect(cardKey(false, 'Arena floor')).toBe('* marks a figure typed in the app. Heights are from the Soundvision origin: Arena floor. No build level offset.');
-    expect(cardKey(false, '  ')).toBe('* marks a figure typed in the app. Heights are from the Soundvision origin: not stated. No build level offset.');
-    expect(cardKey(true, 'Arena floor')).toBe('* marks a figure typed in the app. Heights are from the build level: the Soundvision height less the build level offset.');
+    expect(cardKey(false, 'Arena floor')).toBe('Heights are from the Soundvision origin: Arena floor. No build level offset.');
+    expect(cardKey(false, '  ')).toBe('Heights are from the Soundvision origin: not stated. No build level offset.');
+    expect(cardKey(true, 'Arena floor')).toBe('Heights are from the build level: the Soundvision height less the build level offset.');
     expect(cardKey(false, 'x', true)).toBe(`${cardKey(false, 'x')} ${FIXATION_KEY}`);
     expect(FIXATION_KEY).toBe('Fr, Fl, Rr and Rl are the fixation names in the Soundvision report. The app does not say which side they are seen from.');
   });
@@ -157,27 +159,34 @@ describe('the key and the footnote of a card', () => {
   });
 });
 
-describe('the mirror line of a card whose weight is shared', () => {
+describe('the mirror line and the report name of a card', () => {
   const docA = () => newDoc(parseFixture('a'), 'a.pdf');
   const left = (doc: Doc) => doc.result.report.sources.findIndex((s) => s.name === 'KARA II L Main');
 
-  it('adds that the additional weight applies to both sides when one is typed and the card stands for the pair', () => {
+  it('are the screen card\'s own: the plain line says the additional weight applies to both sides only when one is typed', () => {
     const doc = withExtra(docA(), left(docA()), 'front', '10');
-    const c = cardContent(sheetModel(doc, false).entries.find((e) => e.column.name === 'KARA II L Main')!, ctx);
-    expect(c.mirrorNote).toBe('Also mirrored with: KARA II R Main. The additional weight applies to both sides.');
+    const typed = sheetModel(doc, false).entries.find((e) => e.column.name === 'KARA II L Main')!;
+    expect(mirrorNoteText(typed.coversMirror, typed.mirrorOf, typed.weights.typed)).toBe('Also mirrored with: KARA II R Main. The additional weight applies to both sides.');
+    const plain = sheetModel(docA(), false).entries.find((e) => e.column.name === 'KARA II L Main')!;
+    expect(mirrorNoteText(plain.coversMirror, plain.mirrorOf, plain.weights.typed)).toBe('Also mirrored with: KARA II R Main');
+    const shown = sheetModel(doc, true).entries;
+    const l = shown.find((e) => e.column.name === 'KARA II L Main')!;
+    expect(mirrorNoteText(l.coversMirror, l.mirrorOf, l.weights.typed)).toBeNull();
+    const r = shown.find((e) => e.column.name === 'KARA II R Main')!;
+    expect(mirrorNoteText(r.coversMirror, r.mirrorOf, r.weights.typed)).toBe('Also mirrored with: KARA II L Main. The additional weight applies to both sides.');
   });
 
-  it('is the plain line when no weight is typed, and on the card of the array shown when the mirror images are shown, with the weight line on the mirror image', () => {
-    const plain = cardContent(sheetModel(docA(), false).entries.find((e) => e.column.name === 'KARA II L Main')!, ctx);
-    expect(plain.mirrorNote).toBe('Also mirrored with: KARA II R Main');
+  it('are in no exported card: not in its content, its PDF layout or its image', () => {
     const doc = withExtra(docA(), left(docA()), 'front', '10');
-    const shown = sheetModel(doc, true).entries;
-    expect(shown.find((e) => e.column.name === 'KARA II L Main')!.coversMirror).toBeUndefined();
-    expect(cardContent(shown.find((e) => e.column.name === 'KARA II L Main')!, ctx).mirrorNote).toBeNull();
-    // The mirror image takes the weight typed on the array shown, so its card says so too.
-    expect(cardContent(shown.find((e) => e.column.name === 'KARA II R Main')!, ctx).mirrorNote).toBe('Also mirrored with: KARA II L Main. The additional weight applies to both sides.');
-    const none = sheetModel(docA(), true).entries.find((e) => e.column.name === 'KARA II R Main')!;
-    expect(cardContent(none, ctx).mirrorNote).toBe('Also mirrored with: KARA II L Main');
+    const entry = { ...sheetModel(doc, false).entries.find((e) => e.column.name === 'KARA II L Main')!, renamed: true, reportName: 'KARA II L Main' };
+    expect(entry.coversMirror).toBe('KARA II R Main');
+    const c = cardContent(entry, ctx);
+    expect(c).not.toHaveProperty('mirrorNote');
+    expect(c).not.toHaveProperty('reportNameNote');
+    const all = [...texts(layoutPocketCard(c, estimateWidth).ops), ...texts(layoutCardImage(c, { footer: 'footer', draft: false }).ops)].join(' ');
+    expect(all).not.toContain('mirrored');
+    expect(all).not.toContain('Soundvision name');
+    expect(all).not.toContain('applies to both sides');
   });
 });
 

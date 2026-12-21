@@ -433,7 +433,7 @@ function ExtraWeightField({ label, value, disabled, onChange, hint, pairedWith, 
       />
       {hint ? (
         <span id={`${id}-help`} className="muted">
-          Optional. Added to this pickup's load on the plot and to the array's total weight on the card, the plot and the rigging summary, where it is also listed on its own.
+          Optional. Added to this pickup's load and to the array's total weight on the plot and the rigging summary, where it is also listed on its own. The card shows the report's array weight only.
         </span>
       ) : null}
       {pairedWith ? (

@@ -92,9 +92,9 @@ describe('layoutCardImage', () => {
     expect(layout.ops.filter((o) => o.op === 'rect' && o.stroke === '#000' && o.lineWidth === 3)).toHaveLength(2);
   });
 
-  it('says when it stands for a mirror image', () => {
+  it('does not say when it stands for a mirror image', () => {
     const t = texts(layoutCardImage(content(docA, 'KARA II R Main'), options).ops).join(' ');
-    expect(t).toContain('Also mirrored with: KARA II L Main');
+    expect(t).not.toContain('mirrored');
   });
 
   it('watermarks drafts only', () => {
