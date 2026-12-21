@@ -52,6 +52,18 @@ import { UpdatePrompt } from './UpdatePrompt';
 const isPdf = (file: File) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
 const isJson = (file: File) => file.type === 'application/json' || /\.json$/i.test(file.name);
 
+/** The footer of the print view, stamped when it was opened. The pocket cards carry no file name. */
+const printedFooter = (d: Doc, dirty: boolean, printedAt: Date, withFileName: boolean): string =>
+  printFooter({
+    appVersion: __APP_VERSION__,
+    soundvisionVersion: d.result.report.document.version,
+    fileName: d.fileName,
+    defaultName: suggestedFileName(fileTitle(d), d.revision, nameDate(d.revisionDate)),
+    dirty,
+    printedAt,
+    withFileName,
+  });
+
 interface PendingCompare {
   fresh: ParseResult;
   sourceName: string;
@@ -196,8 +208,8 @@ export function App() {
     }
   }
 
-  /** The footer of a file made for download or sharing, stamped now. */
-  const exportFooter = () =>
+  /** The footer of a file made for download or sharing, stamped now. The pocket cards and card images carry no file name. */
+  const exportFooter = (withFileName = true) =>
     printFooter({
       appVersion: __APP_VERSION__,
       soundvisionVersion: doc?.result.report.document.version ?? null,
@@ -206,6 +218,7 @@ export function App() {
       dirty,
       printedAt: new Date(),
       verb: 'Exported',
+      withFileName,
     });
 
   /**
@@ -224,7 +237,7 @@ export function App() {
     setError(null);
     try {
       const ctx = cardContext(doc);
-      const footer = exportFooter();
+      const footer = exportFooter(false);
       for (const entry of entries) {
         const blob = await cardImageBlob(cardContent(entry, ctx), { footer, draft: doc.status === 'draft', logo: doc.job.logo });
         const name = suggestedImageName(showTitle(doc), entry.column.name, doc.revision, nameDate(doc.revisionDate));
@@ -261,6 +274,7 @@ export function App() {
         model: pdfModel,
         checks,
         footer: exportFooter(),
+        cardFooter: exportFooter(false),
       });
       const name = (plotOnly ? suggestedPlotPdfName : suggestedPdfName)(fileTitle(doc), doc.revision, nameDate(doc.revisionDate));
       if (send) {
@@ -997,14 +1011,8 @@ export function App() {
         doc={doc}
         model={model}
         checks={checks}
-        footer={printFooter({
-          appVersion: __APP_VERSION__,
-          soundvisionVersion: doc.result.report.document.version,
-          fileName: doc.fileName,
-          defaultName: suggestedFileName(fileTitle(doc), doc.revision, nameDate(doc.revisionDate)),
-          dirty,
-          printedAt,
-        })}
+        footer={printedFooter(doc, dirty, printedAt, true)}
+        cardFooter={printedFooter(doc, dirty, printedAt, false)}
         onOverflow={setPrintOverflow}
       />
     ) : null}

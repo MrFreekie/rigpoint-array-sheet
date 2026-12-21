@@ -149,34 +149,34 @@ const systemLine = (d: Doc, mirrors = false) => systemCartsLine(sheetModel(d, mi
 const indexOf = (d: Doc, name: string) => d.result.report.sources.findIndex((x) => x.name === name);
 
 describe('the carts line of a card', () => {
-  it('counts the carts of the array: 5 KARA II carts for 15 enclosures on threes', () => {
-    expect(cartsOfCard(doc('a'), 'KARA II L Main')).toBe('5 KARA II carts (3 + 3 + 3 + 3 + 3)');
+  it('counts the carts of the array: 5x KARA II for 15 enclosures on threes, with no word cart and no split', () => {
+    expect(cartsOfCard(doc('a'), 'KARA II L Main')).toBe('5x KARA II');
   });
 
   it('counts only a model with a size in Settings: with none the card has no Carts row, and with one it counts the blocks', () => {
     expect(cartsOfCard(doc('a'), 'SB28 L Front')).toBeUndefined();
     expect(cardContent(entryOf(doc('a'), 'SB28 L Front'), ctx).facts.some(([label]) => label === 'Carts')).toBe(false);
-    expect(cartsOfCard(withCartSizes(doc('a'), [...defaultCartSizes(), { type: 'SB28', size: 2 }]), 'SB28 L Front')).toBe('1 SB28 cart');
+    expect(cartsOfCard(withCartSizes(doc('a'), [...defaultCartSizes(), { type: 'SB28', size: 2 }]), 'SB28 L Front')).toBe('1x SB28');
     expect(cartsOfCard(withCartSizes(doc('a'), [{ type: 'SB28', size: 1 }]), 'KARA II L Main')).toBeUndefined();
   });
 
   it('counts by model within one array, a part cart as a cart', () => {
-    expect(cartsOfCard(sizedAll(doc('c')), 'KS28 1')).toBe('2 KS28 carts plus 1 KS28_C cart (1 + 1 + 1)');
-    expect(cartsOfCard(doc('c'), 'K2 SL')).toBe('2 K2 carts (4 + 2)');
+    expect(cartsOfCard(sizedAll(doc('c')), 'KS28 1')).toBe('2x KS28 & 1x KS28_C');
+    expect(cartsOfCard(doc('c'), 'K2 SL')).toBe('2x K2');
     const four = withCartSize(doc('a'), indexOf(doc('a'), 'KARA II L Main'), 4);
-    expect(cartsOfCard(four, 'KARA II L Main')).toBe('4 KARA II carts (4 + 4 + 4 + 3)');
+    expect(cartsOfCard(four, 'KARA II L Main')).toBe('4x KARA II');
   });
 
   it('follows a hand cut array, and counts one cart when the array fits one cart', () => {
-    expect(cartsOfCard(withCartBreak(doc('a'), indexOf(doc('a'), 'KARA II L Main'), 4), 'KARA II L Main')).toBe('6 KARA II carts (3 + 1 + 2 + 3 + 3 + 3)');
-    expect(cartsOfCard(withCartSizes(doc('a'), [{ type: 'KARA II', size: 24 }]), 'KARA II L Main')).toBe('1 KARA II cart');
+    expect(cartsOfCard(withCartBreak(doc('a'), indexOf(doc('a'), 'KARA II L Main'), 4), 'KARA II L Main')).toBe('6x KARA II');
+    expect(cartsOfCard(withCartSizes(doc('a'), [{ type: 'KARA II', size: 24 }]), 'KARA II L Main')).toBe('1x KARA II');
   });
 
   it('is the last of the facts, and a card that stands for a pair counts its own array only', () => {
     const facts = cardContent(entryOf(doc('a'), 'KARA II L Main'), ctx).facts;
-    expect(facts[facts.length - 1]).toEqual(['Carts', '5 KARA II carts (3 + 3 + 3 + 3 + 3)']);
+    expect(facts[facts.length - 1]).toEqual(['Carts', '5x KARA II']);
     const hand = withCartSize(doc('a'), indexOf(doc('a'), 'KARA II L Main'), 5);
-    expect(cartsOfCard(hand, 'KARA II L Main')).toBe('3 KARA II carts (5 + 5 + 5)');
+    expect(cartsOfCard(hand, 'KARA II L Main')).toBe('3x KARA II');
   });
 
   it('is left out when the array has no enclosure table', () => {
@@ -185,17 +185,17 @@ describe('the carts line of a card', () => {
     expect(cardContent(none, ctx).facts.some(([label]) => label === 'Carts')).toBe(false);
   });
 
-  it('gives the split alone for a hand cut array of a model with no size, so the carts survive a black and white copy', () => {
+  it('has no row for a hand cut array of a model with no size, and never gives the split', () => {
     const hand = withCartBreak(withCartSizes(doc('a'), []), indexOf(doc('a'), 'KARA II L Main'), 5);
-    expect(cartsOfCard(hand, 'KARA II L Main')).toBe('5 + 10');
+    expect(cartsOfCard(hand, 'KARA II L Main')).toBeUndefined();
     expect(cartsOfCard(withCartSizes(doc('a'), []), 'KARA II L Main')).toBeUndefined();
   });
 
   it('is in the PDF and in the PNG, from the same content', () => {
     const content = cardContent(entryOf(doc('a'), 'KARA II L Main'), ctx);
     const text = (ops: DrawOp[]) => ops.filter((o): o is Extract<DrawOp, { op: 'text' }> => o.op === 'text').map((o) => o.text);
-    expect(text(layoutPocketCard(content, estimateWidth).ops)).toEqual(expect.arrayContaining(['Carts', '5 KARA II carts (3 + 3 + 3 + 3 + 3)']));
-    expect(text(layoutCardImage(content, { footer: 'footer', draft: false }, estimateWidth).ops as DrawOp[])).toEqual(expect.arrayContaining(['Carts', '5 KARA II carts (3 + 3 + 3 + 3 + 3)']));
+    expect(text(layoutPocketCard(content, estimateWidth).ops)).toEqual(expect.arrayContaining(['Carts', '5x KARA II']));
+    expect(text(layoutCardImage(content, { footer: 'footer', draft: false }, estimateWidth).ops as DrawOp[])).toEqual(expect.arrayContaining(['Carts', '5x KARA II']));
   });
 
   it('costs one row of a card, the same as any other fact', () => {

@@ -174,9 +174,14 @@ export function systemCarts(arrays: readonly CartArray[]): CartCount[] {
 /** "3 K2 carts", "1 KS28 cart": a count and its model, with the cart singular for one. A blank type is named Unnamed. */
 const cartPhrase = (c: CartCount): string => `${c.carts} ${c.type === '' ? 'Unnamed' : c.type} ${c.carts === 1 ? 'cart' : 'carts'}`;
 
-/** The counts as a person reads them, joined by `joiner`: "6 KARA carts, 4 K2 carts". Empty when there are none. */
-export function cartsText(counts: readonly CartCount[], joiner = ', '): string {
-  return counts.map(cartPhrase).join(joiner);
+/** The counts as a person reads them: "6 KARA carts, 4 K2 carts". Empty when there are none. */
+export function cartsText(counts: readonly CartCount[]): string {
+  return counts.map(cartPhrase).join(', ');
+}
+
+/** The counts as the carts row of a card gives them, with no words around them: "4x K2 & 2x KARA II". Empty when there are none. */
+export function cartsShort(counts: readonly CartCount[]): string {
+  return counts.map((c) => `${c.carts}x ${c.type === '' ? 'Unnamed' : c.type}`).join(' & ');
 }
 
 /** The rows of a report array as the carts see them. */

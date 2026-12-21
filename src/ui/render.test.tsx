@@ -542,25 +542,26 @@ describe('ArrayCard carts', () => {
   const column = flySheetColumn(byName(a, 'KARA II L Main'));
   const carts = { breaks: [3, 6, 9, 12], manual: false, groups: [3, 3, 3, 3, 3], counts: [{ type: 'KARA II', carts: 5 }], forced: [] as number[] };
 
-  it('says what the carts are, and whether the app or you set them, as plain text that does not announce itself', () => {
+  it('says what the carts are, and says so only when you set them by hand, as plain text that does not announce itself', () => {
     const html = card('KARA II L Main', a, { carts });
-    expect(html).toContain('Carts: 3 + 3 + 3 + 3 + 3, set by the app');
+    expect(html).toContain('Carts: 3 + 3 + 3 + 3 + 3');
+    expect(html).not.toContain('set by the app');
     expect(html).not.toContain('aria-live');
     expect(html).not.toMatch(/role="status"[^>]*data-testid="carts-summary"/);
     expect(card('KARA II L Main', a, { carts: { ...carts, manual: true } })).toContain('Carts: 3 + 3 + 3 + 3 + 3, set by hand');
-    expect(card('SB28 L Front', a)).toContain('Carts: 1, one block, set by the app');
+    expect(card('SB28 L Front', a)).toContain('Carts: 1, one block');
   });
 
   it('counts the carts by model in a row of the facts, from the same breaks', () => {
     const html = card('KARA II L Main', a, { carts });
-    expect(html).toContain('<dt>Carts</dt><dd data-testid="carts-count">5 KARA II carts (3 + 3 + 3 + 3 + 3)</dd>');
-    expect(card('KARA II L Main', a, { carts: { ...carts, breaks: [5], counts: [{ type: 'KARA II', carts: 2 }] } })).toContain('2 KARA II carts');
-    expect(card('GS KARA II L', b, { carts: { breaks: [4], manual: false, groups: [4, 2], counts: [{ type: 'KARA II', carts: 1 }, { type: 'SB18', carts: 1 }], forced: [4] } })).toContain('1 KARA II cart plus 1 SB18 cart');
+    expect(html).toContain('<dt>Carts</dt><dd data-testid="carts-count">5x KARA II</dd>');
+    expect(card('KARA II L Main', a, { carts: { ...carts, breaks: [5], counts: [{ type: 'KARA II', carts: 2 }] } })).toContain('2x KARA II');
+    expect(card('GS KARA II L', b, { carts: { breaks: [4], manual: false, groups: [4, 2], counts: [{ type: 'KARA II', carts: 1 }, { type: 'SB18', carts: 1 }], forced: [4] } })).toContain('1x KARA II &amp; 1x SB18');
   });
 
   it('has no carts row when no model of the array has a size', () => {
     expect(card('SB28 L Front', a)).not.toContain('carts-count');
-    expect(card('SB28 L Front', a)).toContain('Carts: 1, one block, set by the app');
+    expect(card('SB28 L Front', a)).toContain('Carts: 1, one block');
   });
 
   it('offers a way back to automatic only while the carts are set by hand, and no size buttons', () => {
@@ -597,7 +598,7 @@ describe('ArrayCard carts', () => {
 
   it('shows the carts but no buttons on a read-only file', () => {
     const html = card('KARA II L Main', a, { carts, locked: true });
-    expect(html).toContain('Carts: 3 + 3 + 3 + 3 + 3, set by the app');
+    expect(html).toContain('Carts: 3 + 3 + 3 + 3 + 3');
     expect(html).not.toContain('class="cart-break"');
     expect(html).not.toContain('Back to carts set by the app');
     expect(html).not.toContain('into carts of');

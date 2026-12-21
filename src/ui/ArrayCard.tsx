@@ -185,7 +185,7 @@ export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset,
             <dd>{value}</dd>
           </Fragment>
         ))}
-        {cartFacts(carts.counts, carts.groups).map(([label, value]) => (
+        {cartFacts(carts.counts).map(([label, value]) => (
           <Fragment key={label}>
             <dt>{label}</dt>
             <dd data-testid="carts-count">{value}</dd>
@@ -528,7 +528,7 @@ function CartControls({ carts, locked, onReset }: { carts: CartsOf; locked: bool
   return (
     <div className="carts-field" data-testid="carts">
       <p className="carts-summary" data-testid="carts-summary">
-        {`Carts: ${groupsText(carts.groups)}, ${carts.manual ? 'set by hand' : 'set by the app'}`}
+        {`Carts: ${groupsText(carts.groups)}${carts.manual ? ', set by hand' : ''}`}
       </p>
       {locked || !carts.manual ? null : (
         <button type="button" className="button" onClick={onReset}>

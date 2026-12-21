@@ -14,9 +14,9 @@ const handCut = (page: Page) => card(page, MAIN).getByRole('button', { name: 'Ca
 test('a new file cuts KARA II three to a cart, and the card says so', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
-  await expect(summary(page, MAIN)).toHaveText('Carts: 3 + 3 + 3 + 3 + 3, set by the app');
+  await expect(summary(page, MAIN)).toHaveText('Carts: 3 + 3 + 3 + 3 + 3');
   // One enclosure of another type is one block.
-  await expect(summary(page, 'SB28 L Front')).toHaveText('Carts: 1, one block, set by the app');
+  await expect(summary(page, 'SB28 L Front')).toHaveText('Carts: 1, one block');
   await expect(card(page, MAIN).getByRole('button', { name: 'Back to carts set by the app' })).toHaveCount(0);
 });
 
@@ -29,7 +29,7 @@ test('a hand cut shows Back to carts set by the app, and it returns the array to
   await expect(summary(page, MAIN)).toHaveText(HAND_CUT);
   await expect(page.getByText('● Unsaved changes')).toBeVisible();
   await c.getByRole('button', { name: 'Back to carts set by the app' }).click();
-  await expect(summary(page, MAIN)).toHaveText('Carts: 3 + 3 + 3 + 3 + 3, set by the app');
+  await expect(summary(page, MAIN)).toHaveText('Carts: 3 + 3 + 3 + 3 + 3');
   await expect(c.getByRole('button', { name: 'Back to carts set by the app' })).toHaveCount(0);
 });
 
@@ -76,7 +76,7 @@ test('hand cut carts and the sizes are saved, and come back on reopening', async
   await openJson(page, 'carts.arraysheet.json', saved.text);
   await expect(summary(page, MAIN)).toHaveText(HAND_CUT);
   // The other array of the same type follows the saved size.
-  await expect(summary(page, 'KARA II L Out')).toHaveText('Carts: 5 + 1, set by the app');
+  await expect(summary(page, 'KARA II L Out')).toHaveText('Carts: 5 + 1');
 });
 
 test('the sizes in Settings cut every automatic array, a blank keeps a type as one block, and Reset brings the usual sizes back', async ({ page }) => {
@@ -86,32 +86,32 @@ test('the sizes in Settings cut every automatic array, a blank keeps a type as o
   const group = dialog.getByRole('group', { name: 'Boxes per cart, for each type of enclosure' });
   await expect(group.getByLabel('KARA II', { exact: true })).toHaveValue('3');
   await group.getByLabel('KARA II', { exact: true }).fill('5');
-  await expect(summary(page, MAIN)).toHaveText('Carts: 5 + 5 + 5, set by the app');
+  await expect(summary(page, MAIN)).toHaveText('Carts: 5 + 5 + 5');
   await group.getByLabel('KARA II', { exact: true }).fill('');
-  await expect(summary(page, MAIN)).toHaveText('Carts: 15, one block, set by the app');
+  await expect(summary(page, MAIN)).toHaveText('Carts: 15, one block');
   // A model with no size is not counted: no Carts row on the card and no line for the system.
   await expect(card(page, MAIN).getByTestId('carts-count')).toHaveCount(0);
   await expect(page.getByTestId('system-carts')).toHaveCount(0);
   await group.getByLabel('KARA II', { exact: true }).fill('0');
   await expect(dialog.getByText('"0" is outside the limit (1 to 24). This type is not cut into carts until it is fixed.')).toBeVisible();
   await expect(group.getByLabel('KARA II', { exact: true })).toHaveAttribute('aria-invalid', 'true');
-  await expect(summary(page, MAIN)).toHaveText('Carts: 15, one block, set by the app');
+  await expect(summary(page, MAIN)).toHaveText('Carts: 15, one block');
   // Digits only: a unit, a point and a comma are refused in the box and the type counts as one block, not as the figure before.
   await group.getByLabel('KARA II', { exact: true }).fill('4');
-  await expect(summary(page, MAIN)).toHaveText('Carts: 4 + 4 + 4 + 3, set by the app');
+  await expect(summary(page, MAIN)).toHaveText('Carts: 4 + 4 + 4 + 3');
   for (const refused of ['4 boxes', '4.5', '4,5', '4x']) {
     await group.getByLabel('KARA II', { exact: true }).fill(refused);
     await expect(group.getByLabel('KARA II', { exact: true })).toHaveAttribute('aria-invalid', 'true');
     await expect(group.getByLabel('KARA II', { exact: true })).toHaveValue(refused);
     await expect(dialog.getByText(`"${refused}" cannot be used. Type digits only, such as 4.`)).toBeVisible();
-    await expect(summary(page, MAIN)).toHaveText('Carts: 15, one block, set by the app');
+    await expect(summary(page, MAIN)).toHaveText('Carts: 15, one block');
   }
   await group.getByLabel('KARA II', { exact: true }).fill('3');
   await expect(group.getByLabel('KARA II', { exact: true })).not.toHaveAttribute('aria-invalid', 'true');
   await group.getByLabel('KARA II', { exact: true }).fill('0');
   await dialog.getByRole('button', { name: 'Reset to the usual sizes' }).click();
   await expect(group.getByLabel('KARA II', { exact: true })).toHaveValue('3');
-  await expect(summary(page, MAIN)).toHaveText('Carts: 3 + 3 + 3 + 3 + 3, set by the app');
+  await expect(summary(page, MAIN)).toHaveText('Carts: 3 + 3 + 3 + 3 + 3');
 });
 
 test('Settings opens from the toolbar, closes with Escape, and keeps the Tab key inside it', async ({ page }) => {
@@ -152,7 +152,7 @@ test('a hand cut on the shown card of a collapsed pair does not split the pair, 
   await expect(page.getByTestId('patch-differs')).toHaveCount(0);
   await expect(card(page, 'KARA II R Main')).toHaveCount(0);
   await page.getByRole('button', { name: 'Show them' }).click();
-  await expect(summary(page, 'KARA II R Main')).toHaveText('Carts: 3 + 3 + 3 + 3 + 3, set by the app');
+  await expect(summary(page, 'KARA II R Main')).toHaveText('Carts: 3 + 3 + 3 + 3 + 3');
   await expect(summary(page, MAIN)).toHaveText(HAND_CUT);
 });
 
@@ -231,7 +231,7 @@ const LINE = 'Carts in the system: 14 KARA II carts. Includes mirrored arrays.';
 test('a card counts its carts by model, and the fly sheet and the summary count the whole system, both sides of a mirror', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
-  await expect(card(page, MAIN).getByTestId('carts-count')).toHaveText('5 KARA II carts (3 + 3 + 3 + 3 + 3)');
+  await expect(card(page, MAIN).getByTestId('carts-count')).toHaveText('5x KARA II');
   await expect(card(page, 'SB28 L Front').getByTestId('carts-count')).toHaveCount(0);
   await expect(page.getByTestId('system-carts')).toHaveText(LINE);
   await expect(page.getByTestId('rigging-carts')).toHaveText(LINE);
@@ -244,11 +244,11 @@ test('the counts follow a hand cut and the sizes in Settings, and not what is ch
   await start(page);
   await openPdf(page, samplePdf('a'));
   await handCut(page);
-  await expect(card(page, MAIN).getByTestId('carts-count')).toHaveText('4 KARA II carts (6 + 3 + 3 + 3)');
+  await expect(card(page, MAIN).getByTestId('carts-count')).toHaveText('4x KARA II');
   await expect(page.getByTestId('system-carts')).toContainText('12 KARA II carts');
   await card(page, MAIN).getByRole('button', { name: 'Back to carts set by the app' }).click();
   await inSettings(page, (d) => d.getByLabel('KARA II', { exact: true }).fill('5'));
-  await expect(card(page, MAIN).getByTestId('carts-count')).toHaveText('3 KARA II carts (5 + 5 + 5)');
+  await expect(card(page, MAIN).getByTestId('carts-count')).toHaveText('3x KARA II');
   await expect(page.getByTestId('system-carts')).toContainText('Carts in the system: 10 KARA II carts.');
   await card(page, MAIN).getByLabel('Print this array').uncheck();
   await expect(page.getByTestId('system-carts')).toContainText('Carts in the system: 10 KARA II carts.');
@@ -269,5 +269,5 @@ test('the printed sheet has the carts on the card and the system total on the ri
     const cell = [...document.querySelectorAll('.as-cell')].find((c) => c.querySelector('.pc-title')?.textContent === 'KARA II L Main');
     return [...(cell?.querySelectorAll('.pc-facts > div') ?? [])].map((d) => [d.querySelector('dt')?.textContent, d.querySelector('dd')?.textContent]).at(-1);
   });
-  expect(facts).toEqual(['Carts', '5 KARA II carts (3 + 3 + 3 + 3 + 3)']);
+  expect(facts).toEqual(['Carts', '5x KARA II']);
 });

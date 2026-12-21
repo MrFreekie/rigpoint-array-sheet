@@ -209,6 +209,8 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
 
   // Facts: label on the left, value on the right, a light line under each.
   const rowH = 25;
+  // Where the text of a table cell starts, from the top of its row: the capitals and figures stand in the middle of the row, as in the printed card.
+  const tableTextY = 7;
   for (const [label, value] of content.facts) {
     text(label, 14, { yy: y + 3 });
     text(value, 14, { bold: true, x: IMAGE_W - PAD, align: 'right', yy: y + 3 });
@@ -224,7 +226,7 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
     const fixationRow = (cells: string[], header: boolean) => {
       if (header) ops.push({ op: 'rect', x: PAD, y, w: inner, h: rowH, fill: '#e4e4e4', stroke: null, lineWidth: 0 });
       cells.forEach((cell, i) => {
-        text(cell, 14, { bold: header || i === 0, x: i === 0 ? PAD + 8 : ((fx[i] ?? PAD) + (fx[i + 1] ?? IMAGE_W - PAD)) / 2, align: i === 0 ? 'left' : 'center', yy: y + 3 });
+        text(cell, 14, { bold: header || i === 0, x: i === 0 ? PAD + 8 : ((fx[i] ?? PAD) + (fx[i + 1] ?? IMAGE_W - PAD)) / 2, align: i === 0 ? 'left' : 'center', yy: y + tableTextY });
       });
       ops.push({ op: 'line', x1: PAD, y1: y + rowH, x2: IMAGE_W - PAD, y2: y + rowH, width: header ? 2 : 1, color: header ? '#000' : '#777' });
       y += rowH;
@@ -254,11 +256,11 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
         const w = Math.round(PATCH_CHIP.widthMm * pxPerMm);
         const h = Math.round((PATCH_CHIP.heightPt / 10.546875) * rowH);
         ops.push({ op: 'rect', x: (x0 + x1) / 2 - w / 2, y: y + (rowH - h) / 2, w, h, fill: chip.fill, stroke: chip.outline, lineWidth: chip.outline ? 1.5 : 0 });
-        if (cell !== '') text(cell, 14, { bold: true, color: chip.text, x: (x0 + x1) / 2, align: 'center', yy: y + 4.5 });
+        if (cell !== '') text(cell, 14, { bold: true, color: chip.text, x: (x0 + x1) / 2, align: 'center', yy: y + tableTextY });
         return;
       }
       const bold = header || i === 0;
-      text(left || (!header && isPatchColumn(content.columns[i] ?? '')) ? clipToWidth(cell, 14, bold, x1 - x0 - 16, measure) : cell, 14, { bold, x: left ? x0 + 8 : (x0 + x1) / 2, align: left ? 'left' : 'center', yy: y + 3 });
+      text(left || (!header && isPatchColumn(content.columns[i] ?? '')) ? clipToWidth(cell, 14, bold, x1 - x0 - 16, measure) : cell, 14, { bold, x: left ? x0 + 8 : (x0 + x1) / 2, align: left ? 'left' : 'center', yy: y + tableTextY });
     });
     ops.push({ op: 'line', x1: PAD, y1: y + rowH, x2: IMAGE_W - PAD, y2: y + rowH, width: header ? 2 : 1, color: header ? '#000' : '#777' });
     y += rowH;

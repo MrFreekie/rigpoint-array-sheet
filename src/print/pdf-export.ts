@@ -49,6 +49,8 @@ interface PdfInput {
   model: SheetModel;
   /** Footer text without the page number, e.g. from printFooter. */
   footer: string;
+  /** The footer of the pocket cards, which carry no file name. The footer when not given. */
+  cardFooter?: string;
   /** Number of items to check against the source PDF, added to each footer when above zero. */
   checks: number;
 }
@@ -205,7 +207,7 @@ function drawPanel(page: PDFPage, ctx: PanelContext, left: number, top: number, 
 }
 
 export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
-  const { doc, model, footer, checks } = input;
+  const { doc, model, footer, cardFooter = footer, checks } = input;
   const pdf = await PDFDocument.create();
   pdf.setTitle(panelHeader(doc).title);
   pdf.setCreator('RigPoint Array Sheet');
@@ -215,7 +217,8 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
   const safe = encodable(fonts.regular);
   const measure: Measure = (t, size, bold) => (bold ? fonts.bold : fonts.regular).widthOfTextAtSize(safe(t), size);
 
-  const header = panelHeader(doc);
+  // The pocket cards carry no file name, so the header leaves out the Soundvision project name.
+  const header = panelHeader(doc, false);
   // Embedded once and drawn on every panel and plot page.
   const size = logoSize(doc.job.logo);
   // A damaged picture in an opened file is left out; it must not stop the PDF.
@@ -231,6 +234,7 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
   const total = plan.length + plotCount + 1;
   const draft = doc.status === 'draft';
   const footerFor = (n: number) => pageFooterText(footer, checks, n, total);
+  const cardFooterFor = (n: number) => pageFooterText(cardFooter, checks, n, total);
 
   const margin = mm(MARGIN_MM);
   const pageW = mm(PAGE_W_MM);
@@ -244,12 +248,12 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
     if (p.kind === 'grid') {
       dashedCross(page);
       p.cards.forEach((c, i) => {
-        drawPanel(page, panelCtx, margin + (i % 2) * cellW, margin + Math.floor(i / 2) * cellH, cellW, cellH, c.item as Laid, c.scale, footerFor(n + 1));
+        drawPanel(page, panelCtx, margin + (i % 2) * cellW, margin + Math.floor(i / 2) * cellH, cellW, cellH, c.item as Laid, c.scale, cardFooterFor(n + 1));
       });
     } else {
       dashedCentre(page);
       p.cards.forEach((c, i) => {
-        drawPanel(page, panelCtx, margin + i * cellW, margin, cellW, mm(PAGE_H_MM), c.item as Laid, c.scale, footerFor(n + 1));
+        drawPanel(page, panelCtx, margin + i * cellW, margin, cellW, mm(PAGE_H_MM), c.item as Laid, c.scale, cardFooterFor(n + 1));
       });
     }
   });

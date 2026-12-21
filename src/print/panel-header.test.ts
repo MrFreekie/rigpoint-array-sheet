@@ -32,6 +32,13 @@ describe('panelHeader', () => {
     });
   });
 
+  it('leaves the Soundvision project out of the details of a card, which carries no file name, and keeps the rest', () => {
+    const d = doc();
+    d.job = { ...d.job, show: 'Main stage', engineer: 'Sam', company: 'Acme Audio', showDate: '2026-10-23' };
+    expect(panelHeader(d, false).details).toBe('23/10/2026 · Sam · Acme Audio');
+    expect(panelHeader(d, false).title).toBe(panelHeader(d).title);
+  });
+
   it('puts the show date first in the details line, UK style, and leaves the line alone when there is none', () => {
     const d = doc();
     d.job = { ...d.job, show: 'Main stage', engineer: 'Sam', showDate: '2026-10-23', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', logo: '' };

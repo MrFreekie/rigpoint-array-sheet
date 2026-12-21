@@ -29,10 +29,17 @@ export function printFooter(opts: {
   dirty: boolean;
   printedAt: Date;
   verb?: 'Printed' | 'Exported';
+  /** False on the pocket cards and the card images, which carry no file name: only whether the file is saved as it stands. */
+  withFileName?: boolean;
 }): string {
+  const named = opts.withFileName ?? true;
   const file = opts.fileName
-    ? `${opts.fileName}${opts.dirty ? ' (unsaved changes)' : ''}`
-    : `${opts.defaultName} (not saved)`;
+    ? named
+      ? `${opts.fileName}${opts.dirty ? ' (unsaved changes)' : ''}`
+      : opts.dirty ? 'Unsaved changes' : ''
+    : named
+      ? `${opts.defaultName} (not saved)`
+      : 'Not saved';
   const sv = opts.soundvisionVersion ? ` · Soundvision ${opts.soundvisionVersion}` : '';
-  return `RigPoint Array Sheet ${opts.appVersion}${sv} · ${file} · ${opts.verb ?? 'Printed'} ${formatStamp(opts.printedAt)}`;
+  return `RigPoint Array Sheet ${opts.appVersion}${sv}${file ? ` · ${file}` : ''} · ${opts.verb ?? 'Printed'} ${formatStamp(opts.printedAt)}`;
 }

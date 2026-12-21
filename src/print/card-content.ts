@@ -1,7 +1,8 @@
 // What one array's card says, as plain data. The printed pocket card and the PNG export both draw from
 // this, so they show the same thing as each other and as the screen.
 
-import { cartsText, systemCarts, type CartCount } from '../engine/carts';
+import { cartsShort, cartsText, systemCarts, type CartCount } from '../engine/carts';
+import { pickupSpacing, type Pt2 } from '../engine/plot';
 import { cleanPatch, isPatchColumn, isPatchDigit, PATCH_COLOURS, PATCH_COLUMNS, type PatchColour } from '../engine/patch';
 import type { ArrayWeights } from '../engine/sheet';
 import { enclosureLabel, pickupName } from '../engine/types';
@@ -14,7 +15,7 @@ import { degrees, kg, metres, NOT_STATED, num } from '../ui/format';
 import type { SheetEntry, SheetModel } from '../ui/sheet-model';
 
 /** What a card needs of a pickup to name it and show its position. */
-type CardPickup = { which: 'front' | 'rear'; side?: 'left' | 'right' | undefined; position: number | string };
+type CardPickup = { which: 'front' | 'rear'; side?: 'left' | 'right' | undefined; position: number | string; at: Pt2 };
 
 export interface CardContext {
   show: string;
@@ -42,7 +43,7 @@ export const cardContext = (doc: Pick<Doc, 'job' | 'status' | 'revision' | 'revi
 
 export interface CardContent {
   title: string;
-  /** Group and configuration. */
+  /** The configuration, or that it is not stated. The Soundvision group is on the screen card only. */
   subtitle: string;
   /** Show, venue, date and status, so a card on its own is still traceable. */
   context: string;
@@ -97,16 +98,12 @@ export function weightFacts(w: ArrayWeights): [label: string, value: string][] {
 }
 
 /**
- * The carts row of a card: the carts of this array by model ("3 K2 carts", "2 K2 carts plus 1 KS28 cart"), for the models that have a size in Settings, and the size of each cart when there is more than one. None when no model has one.
- * Counts this array only, so a card that stands for a mirror pair still says its own. None for an array with no enclosure table. The
- * screen card and every printed card use it.
+ * The carts row of a card: the carts of this array by model, as plainly as they are said ("4x K2 & 2x KARA II"), for the models that
+ * have a size in Settings. No word cart, no split of the sizes. None when no model has one. Counts this array only, so a card that
+ * stands for a mirror pair still says its own. None for an array with no enclosure table. The screen card and every printed card use it.
  */
-export function cartFacts(counts: readonly CartCount[], groups: readonly number[] = []): [label: string, value: string][] {
-  // The shading that marks each cart is lost on a black and white copy, so the split is written beside the count: "5 KARA II carts (3 + 3 + 3 + 3 + 3)".
-  // An array of a model with no size, cut by hand, has no count to give, so the split stands alone.
-  if (counts.length === 0) return groups.length > 1 ? [['Carts', groups.join(' + ')]] : [];
-  const split = groups.length > 1 ? ` (${groups.join(' + ')})` : '';
-  return [['Carts', `${cartsText(counts, ' plus ')}${split}`]];
+export function cartFacts(counts: readonly CartCount[]): [label: string, value: string][] {
+  return counts.length === 0 ? [] : [['Carts', cartsShort(counts)]];
 }
 
 /**
@@ -174,12 +171,15 @@ export function warningText(w: { title: string; message: string }): string {
 /**
  * The pickup row of a card, the same on the screen card, the print view, the PNG and the PDF. An array with one pickup shows
  * the position number as its frame and bar hole; with two, each pickup is named front or rear, or left or right when the report
- * names them so.
+ * names them so. An array with a front and a rear pickup adds the plan distance between them, as the plot prints it.
  */
 function pickupFact(pickups: readonly CardPickup[]): [label: string, value: string] {
   if (pickups.length === 0) return ['Pickups', NOT_STATED];
   if (pickups.length === 1) return ['Frame/Bar Hole', String(pickups[0]?.position)];
-  return ['Pickups', pickups.map((p) => `${pickupName(p)} ${p.position}`).join(', ')];
+  const names = pickups.map((p) => `${pickupName(p)} ${p.position}`).join(', ');
+  // The spacing is the plot's own figure (pickupSpacing), on the same line, so the crew need not read it off the plot.
+  const spacing = pickupSpacing(pickups);
+  return ['Pickups', spacing === null ? names : `${names} · Spacing ${spacing.toFixed(2)} m`];
 }
 
 /** The labels of the front and the rear motor load: Left and Right when the report names the pickups so. */
@@ -220,7 +220,7 @@ export function cardContent(entry: SheetEntry, ctx: CardContext): CardContent {
     ['Top site', degrees(c.topSite)],
     ['Azimuth', degrees(c.azimuth)],
     ...frameFacts(c.bumper, c.pickups),
-    ...cartFacts(entry.carts.counts, entry.carts.groups),
+    ...cartFacts(entry.carts.counts),
   );
 
   const hasAngles = c.rows.some((r) => r.angle !== null);
@@ -242,7 +242,7 @@ export function cardContent(entry: SheetEntry, ctx: CardContext): CardContent {
   const status = statusText({ ...ctx, revisionDate: ctx.revisionDate ?? '' });
   return {
     title: c.name,
-    subtitle: [c.group, c.configuration ?? 'configuration not stated'].filter(Boolean).join(' · '),
+    subtitle: c.configuration ?? 'configuration not stated',
     context: [ctx.show.trim(), venueText(ctx.venue), showDateText(ctx.showDate ?? ''), status, ctx.approval?.trim() ?? ''].filter(Boolean).join(' · '),
     zAxisZero: entry.offset.value === 0 ? null : zAxisZeroLine(ctx.zAxisZero) || null,
     replacedNote: ctx.replaced ? REPLACED_LINE : null,

@@ -50,6 +50,13 @@ const FACT_GAP_PT = mm(2);
 
 const FONT_SIZES = { title: 11, subtitle: 7, note: 6.5, body: 7 };
 
+/**
+ * Where the text of a table cell starts, from the top of its row, so the capitals and figures stand in the middle of the row as the
+ * print stylesheet's `vertical-align: middle` puts them: the row's middle less the middle of the capitals. Text is placed by its top
+ * edge and drawn with its baseline 0.8 em below it (drawOps), and Helvetica capitals are 0.718 em high.
+ */
+const TABLE_TEXT_Y = ROW_PT / 2 - (0.8 - 0.718 / 2) * FONT_SIZES.body;
+
 function textOp(x: number, y: number, text: string, size: number, opts: { bold?: boolean; color?: string; align?: 'left' | 'right' | 'center' } = {}): DrawOp {
   return { op: 'text', x, y, text, size, bold: opts.bold ?? false, align: opts.align ?? 'left', color: opts.color ?? '#000' };
 }
@@ -170,12 +177,12 @@ export function layoutPocketCard(content: CardContent, measure: Measure): Laid {
           const cx = (x0 + x1) / 2;
           const top = y + (tableRowH - PATCH_CHIP.heightPt) / 2;
           ops.push({ op: 'rect', x: cx - cw / 2, y: top, w: cw, h: PATCH_CHIP.heightPt, fill: chip.fill, stroke: chip.outline, lineWidth: chip.outline ? mm(PATCH_CHIP.outlineMm) : 0 });
-          if (text !== '') ops.push(textOp(cx, y + 1.3, text, FONT_SIZES.body, { bold: true, align: 'center', color: chip.text }));
+          if (text !== '') ops.push(textOp(cx, y + TABLE_TEXT_Y, text, FONT_SIZES.body, { bold: true, align: 'center', color: chip.text }));
           return;
         }
         // Type is cut with an ellipsis so it stays on one line in its column and the row keeps its height, and so is a feeder or way typed as text.
         const shown = isLeft || (!header && isPatchColumn(columns[i] ?? '')) ? clipToWidth(text, FONT_SIZES.body, bold, x1 - x0 - 4, measure) : text;
-        ops.push(textOp(isLeft ? x0 + 2 : (x0 + x1) / 2, y + 0.5, shown, FONT_SIZES.body, { bold, align: isLeft ? 'left' : 'center' }));
+        ops.push(textOp(isLeft ? x0 + 2 : (x0 + x1) / 2, y + TABLE_TEXT_Y, shown, FONT_SIZES.body, { bold, align: isLeft ? 'left' : 'center' }));
       });
       ops.push({ op: 'line', x1: 0, y1: y + tableRowH, x2: W, y2: y + tableRowH, width: 0.4, color: '#777777' });
       xs.forEach((x) => ops.push({ op: 'line', x1: x, y1: y, x2: x, y2: y + tableRowH, width: 0.4, color: '#777777' }));

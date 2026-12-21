@@ -69,6 +69,13 @@ export function planSpacing(a: Pt2, b: Pt2): number {
   return Math.round(Math.hypot(a.x - b.x, a.y - b.y) * 100) / 100;
 }
 
+/** The plan distance between the front and the rear pickup of an array, the figure the plot's Spacing column and the card print. Null when the array has not both. */
+export function pickupSpacing(pickups: readonly { which: 'front' | 'rear'; at: Pt2 }[]): number | null {
+  const front = pickups.find((p) => p.which === 'front');
+  const rear = pickups.find((p) => p.which === 'rear');
+  return front && rear ? planSpacing(front.at, rear.at) : null;
+}
+
 /**
  * The box of an array on the plan. Position x is the middle of the front edge and Position y is that edge; the box
  * runs rearward from it, turned about the Position by the azimuth, which is read as a compass bearing: clockwise from +Y.
@@ -170,7 +177,6 @@ export function numberPickups(
     for (const a of band.sort((p, q) => q.position.x - p.position.x)) {
       const ordered = [...a.pickups].sort((p, q) => (p.which === q.which ? 0 : p.which === 'front' ? -1 : 1));
       const front = ordered.find((p) => p.which === 'front');
-      const rear = ordered.find((p) => p.which === 'rear');
       for (const p of ordered) {
         const number = points.length + 1;
         const marker = markerOf(a.index, p.which);
@@ -185,7 +191,7 @@ export function numberPickups(
           pickupPosition: p.position,
           at: p.at,
           load: p.which === 'front' ? a.frontMotorLoad : a.rearMotorLoad,
-          spacing: p === front && rear ? planSpacing(front.at, rear.at) : null,
+          spacing: p === front ? pickupSpacing(a.pickups) : null,
           marker,
         });
       }

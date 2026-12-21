@@ -98,9 +98,9 @@ test('report A: nine arrays print four to a page, then the plot and the rigging 
   await expect(page.locator('[data-testid=print-page] > .as-watermark')).toHaveCount(1);
   await expect(page.getByTestId('print-plot').first().locator('text', { hasText: /^DRAFT$/ })).toHaveCount(2);
   await expect(pages(page).nth(2).locator('.as-panel-footer')).toHaveText(
-    /^RigPoint Array Sheet \d+\.\d+\.\d+ · Soundvision 2026\.3\.1 · .+\.arraysheet\.json \(not saved\) · Printed \d{2}\/\d{2}\/\d{4} \d{2}:\d{2} · Page 3 of 5Created with RigPoint Array Sheet\. Find it at https:\/\/arraysheet\.freekieaudio\.uk\/$/,
+    /^RigPoint Array Sheet \d+\.\d+\.\d+ · Soundvision 2026\.3\.1 · Not saved · Printed \d{2}\/\d{2}\/\d{4} \d{2}:\d{2} · Page 3 of 5Created with RigPoint Array Sheet\. Find it at https:\/\/arraysheet\.freekieaudio\.uk\/$/,
   );
-  // Every pocket panel says whose it is and which file it came from, so a folded card still has an identity.
+  // Every pocket panel says whose it is, so a folded card still has an identity. It names no file: the footer says only that it is not saved.
   await expect(page.locator('.as-cell .as-panel-head')).toHaveCount(9);
   await expect(page.locator('.as-cell .as-panel-footer')).toHaveCount(9);
   await expect(first.locator('.as-panel-head').first()).not.toContainText('RigPoint Array Sheet');
@@ -110,6 +110,9 @@ test('report A: nine arrays print four to a page, then the plot and the rigging 
   // The last page: the rigging summary and the QR code.
   const last = pages(page).last();
   await expect(last).toContainText('Rigging summary');
+  // The rigging page keeps the file name in its footer.
+  await expect(last.locator('.as-footer')).toContainText('.arraysheet.json (not saved)');
+  await expect(page.locator('.as-cell .as-panel-footer').filter({ hasText: '.arraysheet.json' })).toHaveCount(0);
   await expect(last).toContainText('KARA II R Out');
   await expect(last.getByTestId('print-qr').locator('svg path')).toHaveAttribute('d', /^M\d+ \d+h\d+v1h-\d+z/);
   await expect(last.getByTestId('print-qr')).toContainText('https://arraysheet.freekieaudio.uk/');
@@ -442,6 +445,21 @@ test('a card table row is 14.0625 px high, and a rendered card is as tall as the
   expect(measured.cards.length).toBeGreaterThan(5);
   // 0.5 mm is 1.89 CSS pixels.
   for (const c of measured.cards) expect(Math.abs(c.rendered - c.planned), c.title).toBeLessThan(0.5 * (96 / 25.4));
+});
+
+// The text of every cell of the tables of a printed card, headings too, is vertically in the middle of its row.
+test('the cells of the tables on a printed card are aligned to the middle', async ({ page }) => {
+  await start(page);
+  await openPdf(page, samplePdf('e'));
+  await expect(page.locator('.card')).not.toHaveCount(0);
+  await page.emulateMedia({ media: 'print' });
+  const found = await page.evaluate(() => {
+    const cells = [...document.querySelectorAll<HTMLElement>('.as-cell .pc-table th, .as-cell .pc-table td, .as-cell .pc-fix th, .as-cell .pc-fix td')];
+    return { count: cells.length, fix: document.querySelectorAll('.as-cell .pc-fix').length, off: cells.filter((c) => getComputedStyle(c).verticalAlign !== 'middle').map((c) => c.textContent) };
+  });
+  expect(found.count).toBeGreaterThan(20);
+  expect(found.fix).toBeGreaterThan(0);
+  expect(found.off).toEqual([]);
 });
 
 // A title and a note change a card's height. The plan counts the lines the way the browser wraps them, so the print view and the PDF

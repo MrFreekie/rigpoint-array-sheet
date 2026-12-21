@@ -167,6 +167,8 @@ interface Props {
   model: SheetModel;
   /** Footer text; each page adds its own "Page n of N". */
   footer: string;
+  /** The footer of the pocket cards, which carry no file name. The footer when not given. */
+  cardFooter?: string;
   /** Number of items to check against the PDF, added to each page footer when above zero. */
   checks: number;
   /** Called when something is too tall for its page even at the smallest scale, saying which: an array in a long column, or the rigging summary. */
@@ -178,7 +180,7 @@ export interface PrintOverflow {
   summary: boolean;
 }
 
-export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
+export function PrintSheet({ doc, model, footer, cardFooter = footer, checks, onOverflow }: Props) {
   const { job, status, revision, revisionDate, replaced, approvedBy, approvedOn } = doc;
   const ctx = useMemo(() => cardContext({ job, status, revision, revisionDate, replaced, approvedBy, approvedOn }), [job, status, revision, revisionDate, replaced, approvedBy, approvedOn]);
   const contents = useMemo(() => model.printedCards.map((e) => ({ index: e.index, content: cardContent(e, ctx) })), [model, ctx]);
@@ -243,13 +245,15 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
   const total = plan.length + plotCount + 1;
   const draft = doc.status === 'draft';
   const footerText = (n: number) => pageFooterText(footer, checks, n, total);
+  const cardFooterText = (n: number) => pageFooterText(cardFooter, checks, n, total);
   // The plot is laid out from the same steps the PDF draws, so the two cannot disagree.
   const plotPages = useMemo(
     () => (plotData ? layoutPlotPages({ ...plotData, footer: (i) => pageFooterText(footer, checks, plan.length + i + 1, total) }, canvasMeasurePt()) : []),
     [plotData, footer, checks, plan.length, total],
   );
   const pageFooter = (n: number) => <p className="as-footer">{footerText(n)}</p>;
-  const header = useMemo(() => panelHeader(doc), [doc]);
+  // The pocket cards carry no file name, so the header leaves out the Soundvision project name.
+  const header = useMemo(() => panelHeader(doc, false), [doc]);
   const watermark = draft ? (
     <div className="as-watermark" aria-hidden="true">
       DRAFT
@@ -275,7 +279,7 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
           </div>
         </div>
         <p className="as-panel-footer">
-          <span>{footerText(pageNo)}</span>
+          <span>{cardFooterText(pageNo)}</span>
           <span className="as-panel-credit">{CREDIT_TEXT}</span>
         </p>
       </div>

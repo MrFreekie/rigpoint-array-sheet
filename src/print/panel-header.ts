@@ -79,7 +79,11 @@ export function projectName(doc: Doc): string {
 /** The line that says a newer revision replaced this one, or blank. */
 export const replacedLine = (doc: Pick<Doc, 'replaced'>): string => (doc.replaced ? REPLACED_LINE : '');
 
-export function panelHeader(doc: Doc): PanelHeader {
+/**
+ * The header of a panel. The Soundvision project name, which is the report's file name, is in the details line, unless `withProject` is
+ * false, as on the pocket cards, which carry no file name. The title still falls back to it when no show is typed.
+ */
+export function panelHeader(doc: Doc, withProject = true): PanelHeader {
   const project = projectName(doc);
   const id = identity(doc);
   const show = id.show || project || doc.sourceName;
@@ -88,7 +92,7 @@ export function panelHeader(doc: Doc): PanelHeader {
     status: statusText(id),
     approval: approvalOf(doc),
     title,
-    details: [showDateText(doc.job.showDate), project !== show ? project : '', doc.job.engineer.trim(), doc.job.company.trim()].filter(Boolean).join(' · '),
+    details: [showDateText(doc.job.showDate), withProject && project !== show ? project : '', doc.job.engineer.trim(), doc.job.company.trim()].filter(Boolean).join(' · '),
     zero: zAxisZeroLine(doc.job.zAxisZero),
     replaced: replacedLine(doc),
   };

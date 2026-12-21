@@ -83,6 +83,22 @@ describe('layoutPocketCard', () => {
     expect(heightOf(24) - heightOf(12)).toBeCloseTo(12 * step, 5);
   });
 
+  it('puts the capitals and figures of every table cell in the middle of its row, the fixations included', () => {
+    // Text is placed by its top edge and drawn with its baseline 0.8 em below, and a Helvetica capital is 0.718 em high.
+    const capMiddle = (o: Extract<DrawOp, { op: 'text' }>) => o.y + (0.8 - 0.718 / 2) * o.size;
+    for (const [doc, name] of [[docA, 'KARA II L Main'], [docE, 'KARA II 2']] as const) {
+      const laid = layoutPocketCard(content(doc, name), estimateWidth);
+      const rules = laid.ops.filter((o): o is Extract<DrawOp, { op: 'line' }> => o.op === 'line' && o.y1 === o.y2 && o.color === '#777777').map((o) => o.y1);
+      const cells = laid.ops.filter((o): o is Extract<DrawOp, { op: 'text' }> => o.op === 'text' && o.size === 7 && ['KARA II', '1', 'Fr'].includes(o.text));
+      expect(cells.length).toBeGreaterThan(3);
+      for (const o of cells) {
+        const above = Math.max(...rules.filter((y) => y <= capMiddle(o)));
+        const below = Math.min(...rules.filter((y) => y > capMiddle(o)));
+        expect(capMiddle(o) - (above + below) / 2, `${name} ${o.text}`).toBeCloseTo(0, 6);
+      }
+    }
+  });
+
   it('fits a pocket panel at full size with 17 rows, and a long column at full size with 24 and 48', () => {
     const base = content(docA, 'KARA II L Main');
     const withRows = (n: number) => ({ ...base, rows: Array.from({ length: n }, (_, i) => base.rows[i % base.rows.length]!) });

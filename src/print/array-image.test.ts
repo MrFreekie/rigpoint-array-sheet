@@ -56,7 +56,8 @@ describe('layoutCardImage', () => {
     const t = texts(layout.ops);
     expect(layout.width).toBe(IMAGE_W);
     expect(t).toContain('KARA II L Main');
-    expect(t).toContain('MAINS · vertical, flown array');
+    expect(t).toContain('vertical, flown array');
+    expect(t.join(' ')).not.toContain('MAINS');
     expect(t).toContain('Main stage · Venue: Grand Hall · Issued Rev B');
     // With no offset in use the Soundvision Z zero is named in the key under the table, and with one it has a line of its own.
     expect(c.zAxisZero).toBeNull();
@@ -170,6 +171,19 @@ describe('fixations on the card', () => {
     const at = (text: string) => layout.ops.find((o) => o.op === 'text' && o.text === text) as Extract<DrawOp, { op: 'text' }>;
     expect(at('Fixations from Soundvision origin').y).toBeGreaterThan(at('Azimuth').y);
     expect(at('Fixations from Soundvision origin').y).toBeLessThan(at('Type').y);
+  });
+
+  it('puts the text of every table cell at the same depth in its row, in the middle of it', () => {
+    const layout = layoutCardImage(stack, options);
+    const text = layout.ops.filter((o): o is Extract<DrawOp, { op: 'text' }> => o.op === 'text' && o.size === 14);
+    const rules = layout.ops.filter((o): o is Extract<DrawOp, { op: 'line' }> => o.op === 'line' && o.y1 === o.y2 && (o.color === '#777' || o.color === '#000')).map((o) => o.y1);
+    const cells = text.filter((o) => ['Fr', 'KARA II'].includes(o.text));
+    expect(cells.length).toBeGreaterThan(1);
+    for (const o of cells) {
+      const top = Math.max(...rules.filter((y) => y <= o.y));
+      // The row is 25 high and a 14 px capital about 10 high: the text starts 7 below the row's top, so about 7 is left under it.
+      expect(o.y - top, o.text).toBe(7);
+    }
   });
 
   it('cuts a very long fixation name so it stays in its column', () => {

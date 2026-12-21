@@ -213,6 +213,23 @@ describe('renderPdf', () => {
     expect(page1).toContain('(unsaved changes)'.replace('unsaved changes', 'not saved'));
   });
 
+  it('names no file on the cards: not the saved file in the footer, not the Soundvision project in the header', async () => {
+    const doc = sampleDoc();
+    const stamp = { appVersion: '0.1.0', soundvisionVersion: '2026.3.1', fileName: 'Saved show.arraysheet.json', defaultName: 'x', dirty: true, printedAt: new Date(2026, 9, 22, 9, 5) };
+    const footer = printFooter({ ...stamp, withFileName: true });
+    const cardFooter = printFooter({ ...stamp, withFileName: false });
+    const bytes = await renderPdf({ doc, model: sheetModel(doc, false), footer, cardFooter, checks: 0 });
+    const items = await readPdfItems(bytes.slice());
+    const text = (page: number) => items.filter((i) => i.page === page).map((i) => i.text).join(' ');
+    const last = Math.max(...items.map((i) => i.page));
+    // The four cards of page 1: no file name, and the state of the file is still said.
+    expect(text(1)).not.toContain('Saved show.arraysheet.json');
+    expect(text(1)).not.toContain('Example Arena - Example Show');
+    expect(text(1).match(/Unsaved changes/g)).toHaveLength(4);
+    // The plot and the rigging summary keep the file name.
+    expect(text(last)).toContain('Saved show.arraysheet.json (unsaved changes)');
+  });
+
   it('marks a draft on every panel, and only a draft', async () => {
     const draft = await make(sampleDoc());
     expect(draft.items.filter((i) => i.text === 'DRAFT').length).toBeGreaterThanOrEqual(11); // 9 panel watermarks, the plot and the rigging page
@@ -249,8 +266,8 @@ describe('renderPdf', () => {
     doc.cartSizes = [...doc.cartSizes, ...['SB28', 'X8', 'X12'].map((type) => ({ type, size: 24 }))];
     for (const i of [0, 4, 6, 8, 9]) doc = withPrinted(doc, i, false);
     const { text } = await make(doc);
-    expect(text(1)).toContain('2 KARA II carts');
-    expect(text(1)).toContain('1 X12 cart');
+    expect(text(1)).toContain('2x KARA II');
+    expect(text(1)).toContain('1x X12');
     expect(text(3)).toContain('Carts in the system: 14 KARA II carts, 4 SB28 carts, 6 X8 carts, 4 X12 carts.');
     expect(text(3)).toContain('Includes mirrored arrays.');
   });

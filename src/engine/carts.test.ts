@@ -11,6 +11,7 @@ import {
   normaliseBreaks,
   sizeFor,
   systemCarts,
+  cartsShort,
   cartsText,
   toggleBreak,
   trackCarts,
@@ -230,19 +231,30 @@ describe('systemCarts', () => {
   });
 });
 
+describe('cartsShort', () => {
+  it('gives the count and the model, joined by an ampersand, with no word cart', () => {
+    expect(cartsShort([{ type: 'K2', carts: 4 }, { type: 'KARA II', carts: 2 }])).toBe('4x K2 & 2x KARA II');
+    expect(cartsShort([{ type: 'KS28', carts: 1 }])).toBe('1x KS28');
+  });
+
+  it('names a blank type Unnamed, and says nothing for no carts', () => {
+    expect(cartsShort([{ type: '', carts: 2 }])).toBe('2x Unnamed');
+    expect(cartsShort([])).toBe('');
+  });
+});
+
 describe('cartsText', () => {
   it('says cart for one and carts for more, and keeps the model as named', () => {
     expect(cartsText([{ type: 'KS28', carts: 1 }])).toBe('1 KS28 cart');
     expect(cartsText([{ type: 'K2', carts: 3 }])).toBe('3 K2 carts');
   });
 
-  it('joins the models with a comma, or with the word given', () => {
+  it('joins the models with a comma', () => {
     const counts = [
       { type: 'KARA', carts: 6 },
       { type: 'K2', carts: 4 },
     ];
     expect(cartsText(counts)).toBe('6 KARA carts, 4 K2 carts');
-    expect(cartsText([{ type: 'K2', carts: 2 }, { type: 'KS28', carts: 1 }], ' plus ')).toBe('2 K2 carts plus 1 KS28 cart');
   });
 
   it('names a blank type Unnamed, and says nothing for no carts', () => {

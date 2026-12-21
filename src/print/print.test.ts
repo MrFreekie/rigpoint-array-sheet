@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseFixture } from '../testing/fixtures';
 import { newDoc } from '../ui/document';
 import { sheetModel } from '../ui/sheet-model';
+import { plotContent } from './plot-input';
 import { cardContent, frameFacts, warningText, type CardContext } from './card-content';
 import { formatStamp, printFooter } from './footer';
 import { CARDS_PER_PAGE, CELL_H_MM, fitScale, LONG_H_MM, MIN_FULL_SCALE, PX_PER_MM, planPages, type PagePlan } from './layout';
@@ -130,6 +131,13 @@ describe('printFooter', () => {
     expect(printFooter({ ...base, fileName: 'a.arraysheet.json', dirty: true })).toContain('a.arraysheet.json (unsaved changes)');
   });
 
+  it('names no file on a card, and still says when the file is not saved as it stands', () => {
+    const card = { ...base, withFileName: false };
+    expect(printFooter({ ...card, fileName: null })).toBe('RigPoint Array Sheet 0.1.0 · Soundvision 2026.3.1 · Not saved · Printed 22/10/2026 09:05');
+    expect(printFooter({ ...card, fileName: 'a.arraysheet.json', dirty: true })).toBe('RigPoint Array Sheet 0.1.0 · Soundvision 2026.3.1 · Unsaved changes · Printed 22/10/2026 09:05');
+    expect(printFooter({ ...card, fileName: 'a.arraysheet.json' })).toBe('RigPoint Array Sheet 0.1.0 · Soundvision 2026.3.1 · Printed 22/10/2026 09:05');
+  });
+
   it('copes with a report that states no version, and can say Exported', () => {
     const text = printFooter({ ...base, soundvisionVersion: null, fileName: 'a', verb: 'Exported' });
     expect(text).not.toContain('Soundvision');
@@ -161,7 +169,8 @@ describe('cardContent', () => {
   it('a flown main array', () => {
     const c = card(docA, 'KARA II L Main');
     expect(c.title).toBe('KARA II L Main');
-    expect(c.subtitle).toBe('MAINS · vertical, flown array');
+    // The Soundvision group (MAINS) is on the screen card only.
+    expect(c.subtitle).toBe('vertical, flown array');
     expect(c.context).toBe('Main stage · Venue: Grand Hall · Issued Rev B');
     // No offset is in use: the key names the Z zero, and the card has no line for it.
     expect(c.zAxisZero).toBeNull();
@@ -169,7 +178,7 @@ describe('cardContent', () => {
     expect(c.facts).toEqual([
       ['Weight', '414.2 kg'], ['Front motor load', '414.2 kg'], ['Top height', '9.4 m'],
       ['Bottom height', '5.75 m'], ['Top site', '3.8°'], ['Azimuth', '0°'],
-      ['Frame/Bar Hole', 'M-BUMP+MBAR hole A / 6'], ['Carts', '5 KARA II carts (3 + 3 + 3 + 3 + 3)'],
+      ['Frame/Bar Hole', 'M-BUMP+MBAR hole A / 6'], ['Carts', '5x KARA II'],
     ]);
     expect(c.columns).toEqual(['#', 'Type', 'Panflex', 'Angle', 'Feeder', 'Way']);
     expect(c.rows).toHaveLength(15);
@@ -186,7 +195,7 @@ describe('cardContent', () => {
   it('a two-motor array lists both loads and both pickups', () => {
     const c = card(docB, 'FL KARA II L');
     expect(c.facts.slice(0, 3)).toEqual([['Weight', '235.4 kg'], ['Front motor load', '182.7 kg'], ['Rear motor load', '52.7 kg']]);
-    expect(c.facts.find(([l]) => l === 'Pickups')?.[1]).toBe('Front 16, Rear 0');
+    expect(c.facts.find(([l]) => l === 'Pickups')?.[1]).toBe('Front 16, Rear 0 · Spacing 0.83 m');
   });
 
   it('leaves out the Angle and Panflex columns when the report has none, and carries warnings', () => {
@@ -242,10 +251,35 @@ describe('the card facts that are left out or joined', () => {
     expect(labels).not.toContain('Bottom site');
   });
 
+  it('gives the spacing on the Pickups row as the plot table prints it, for every array with a front and a rear pickup', () => {
+    let seen = 0;
+    for (const name of ['a', 'b', 'c', 'e'] as const) {
+      const doc = newDoc(parseFixture(name), `${name}.pdf`);
+      const model = sheetModel(doc, false);
+      const points = plotContent(doc, model)!.points.filter((p) => p.which === 'front' && p.spacing !== null);
+      for (const p of points) {
+        const entry = model.entries.find((e) => e.index === p.arrayIndex);
+        if (!entry) continue; // the mirror image a card stands for
+        seen++;
+        const row = cardContent(entry, ctx).facts.find(([label]) => label === 'Pickups');
+        expect(row?.[1]).toContain(` · Spacing ${p.spacing!.toFixed(2)} m`);
+      }
+      // An array with fewer than two pickups has no spacing on its card.
+      for (const e of model.entries.filter((x) => x.column.pickups.length < 2)) {
+        expect(cardContent(e, ctx).facts.some(([, v]) => v.includes('Spacing'))).toBe(false);
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
   it('joins the frame and the bar hole into one row for a single pickup, and keeps them apart otherwise', () => {
-    expect(frameFacts('M-BUMP+MBAR hole A', [{ which: 'front', position: 6 }])).toEqual([['Frame/Bar Hole', 'M-BUMP+MBAR hole A / 6']]);
-    expect(frameFacts(null, [{ which: 'rear', position: 2 }])).toEqual([['Frame/Bar Hole', '2']]);
-    expect(frameFacts('Bar', [{ which: 'front', position: 1 }, { which: 'rear', position: 4 }])).toEqual([['Frame', 'Bar'], ['Pickups', 'Front 1, Rear 4']]);
+    const at = { x: 0, y: 0, z: 5 };
+    expect(frameFacts('M-BUMP+MBAR hole A', [{ which: 'front', position: 6, at }])).toEqual([['Frame/Bar Hole', 'M-BUMP+MBAR hole A / 6']]);
+    expect(frameFacts(null, [{ which: 'rear', position: 2, at }])).toEqual([['Frame/Bar Hole', '2']]);
+    // The spacing is the plan distance between the pickups: X and Y only, never Z, to two decimals, as the plot prints it.
+    const pair = [{ which: 'front' as const, position: 1, at }, { which: 'rear' as const, position: 4, at: { x: 0.6, y: 0.8, z: 9 } }];
+    expect(frameFacts('Bar', pair)).toEqual([['Frame', 'Bar'], ['Pickups', 'Front 1, Rear 4 · Spacing 1.00 m']]);
+    expect(frameFacts('Bar', [{ ...pair[0]!, which: 'front' as const }, { ...pair[1]!, which: 'front' as const }])).toEqual([['Frame', 'Bar'], ['Pickups', 'Front 1, Front 4']]);
     expect(frameFacts(null, [])).toEqual([['Frame', '–'], ['Pickups', '–']]);
   });
 });

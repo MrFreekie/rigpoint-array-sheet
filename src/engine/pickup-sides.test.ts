@@ -186,7 +186,7 @@ describe('Left and Right on the sheet', () => {
     const facts = cardContent(entry, ctx).facts;
     expect(facts).toContainEqual(['Left motor load', '320 kg']);
     expect(facts).toContainEqual(['Right motor load', '330 kg']);
-    expect(facts).toContainEqual(['Pickups', 'Left EXT, Right EXT']);
+    expect(facts).toContainEqual(['Pickups', 'Left EXT, Right EXT · Spacing 1.20 m']);
     expect(facts.map(([label]) => label)).not.toContain('Front motor load');
   });
 
