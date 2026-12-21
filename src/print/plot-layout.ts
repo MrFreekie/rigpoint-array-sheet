@@ -562,7 +562,7 @@ export function venueNote(input: Pick<PlotInput, 'venueMoveY' | 'venueLayers'>):
 /** The notes about ratings for the plot's small print and the DXF notes: from the pickups the plot lists, one source for both. */
 export function plotRatingNotes(input: Pick<PlotInput, 'points'>): string[] {
   const rated: RatedPickup[] = input.points.flatMap((p) => (p.rating ? [{ name: p.label, symbol: p.rating.text, ratingKg: p.rating.kg, arrayKg: p.rating.arrayKg, over: p.over === true, isDefault: p.rating.isDefault }] : []));
-  return ratingNotes(rated, 'plot', input.points.some((p) => p.typed === true));
+  return ratingNotes(rated, 'plot');
 }
 
 function smallPrint(input: Omit<PlotInput, 'footer'>, measure: Measure): { lines: string[]; top: number } {

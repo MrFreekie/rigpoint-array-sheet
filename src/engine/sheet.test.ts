@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { parseFixture } from '../testing/fixtures';
 import { rng } from '../testing/random';
 import { ratingFlags, ratingLookup } from './markers';
-import { arrayWeights, comparePoints, flySheetColumn, loadWithMark, minus, OVER_RATING_MARK, OVER_RATING_WORD, parseOffset, pickupTableRows, riggingFixations, riggingRows, riggingWeights } from './sheet';
+import { arrayWeights, comparePoints, flySheetColumn, loadWithMark, minus, OVER_RATING_MARK, OVER_RATING_SIGN, parseOffset, pickupTableRows, riggingFixations, riggingRows, riggingWeights, splitRatingSign } from './sheet';
 import type { ArraySource } from './types';
 
 const a = parseFixture('a').report.sources;
@@ -261,32 +261,39 @@ describe('the rating on the rows of the pickup table', () => {
     expect(riggingRows(c).every((r) => r.symbol === '' && r.ratingKg === null && !r.over)).toBe(true);
   });
 
-  it('is one shared row: the report figures, the load with OVER when flagged, and the value written for the symbol', () => {
+  it('is one shared row: the report figures, the load as it is, and the value written for the symbol with a warning sign when flagged', () => {
     const rows = riggingRows(c, undefined, undefined, undefined, undefined, ratingOf('1 t'));
     const cells = pickupTableRows(rows, '–');
     expect(cells).toHaveLength(rows.length);
     cells.forEach((cell, i) => {
       const r = rows[i]!;
-      expect(cell).toEqual([r.point, r.source, r.location, String(r.pickupPosition), String(r.x), String(r.y), String(r.z), r.over ? `${r.load} OVER (array ${r.arrayKg})` : String(r.load), '1 t']);
+      expect(cell).toEqual([r.point, r.source, r.location, String(r.pickupPosition), String(r.x), String(r.y), String(r.z), String(r.load), r.over ? `${OVER_RATING_SIGN} 1 t` : '1 t']);
     });
-    expect(cells.some((c) => c[7]!.includes(' OVER (array '))).toBe(true);
-    expect(cells.some((c) => !c[7]!.includes(' OVER'))).toBe(true);
+    expect(cells.some((c) => c[8]!.startsWith(`${OVER_RATING_SIGN} `))).toBe(true);
+    expect(cells.some((c) => c[8] === '1 t')).toBe(true);
+    // The load carries no word and no figure: the flag is in the Rating column only.
+    for (const c of cells) expect(c[7]).toMatch(/^[\d.]+$/);
   });
 
-  it('prints a dash for a load the report does not state, with the mark when it is flagged, and for a symbol never looked up', () => {
+  it('prints a dash for a load the report does not state, and for a symbol never looked up', () => {
     const row = { ...riggingRows(c)[0]!, load: null };
     expect(pickupTableRows([row], '–')[0]).toEqual([row.point, row.source, row.location, String(row.pickupPosition), String(row.x), String(row.y), String(row.z), '–', '–']);
-    expect(pickupTableRows([{ ...row, over: true, arrayKg: 1014.9, symbol: '1 t' }], '–')[0]!.slice(7)).toEqual(['– OVER (array 1014.9)', '1 t']);
-    // A rating nobody typed says so.
+    expect(pickupTableRows([{ ...row, over: true, arrayKg: 1014.9, symbol: '1 t' }], '–')[0]!.slice(7)).toEqual(['–', `${OVER_RATING_SIGN} 1 t`]);
+    // A rating nobody typed says so, and the sign goes in front of it when it is flagged.
     expect(pickupTableRows([{ ...row, symbol: '1 t', ratingDefault: true }], '–')[0]!.slice(7)).toEqual(['–', '1 t default']);
+    expect(pickupTableRows([{ ...row, symbol: '1 t', ratingDefault: true, over: true, arrayKg: 1200 }], '–')[0]!.slice(8)).toEqual([`${OVER_RATING_SIGN} 1 t default`]);
   });
 
-  it('puts the ! of the plot or the word of the summary after the load, and nothing when not over', () => {
+  it('splits the sign from the rating, and leaves a rating without one alone', () => {
+    expect(splitRatingSign(`${OVER_RATING_SIGN} 1 t default`)).toEqual({ over: true, text: '1 t default' });
+    expect(splitRatingSign('1 t')).toEqual({ over: false, text: '1 t' });
+    expect(splitRatingSign('–')).toEqual({ over: false, text: '–' });
+  });
+
+  it('puts the ! of the plot after the load, and nothing when not over', () => {
     expect(OVER_RATING_MARK).toBe('!');
-    expect(OVER_RATING_WORD).toBe('OVER');
     expect(loadWithMark('182.7', true, OVER_RATING_MARK)).toBe('182.7 !');
-    expect(loadWithMark('182.7', true, OVER_RATING_WORD)).toBe('182.7 OVER');
-    expect(loadWithMark('182.7', false, OVER_RATING_WORD)).toBe('182.7');
+    expect(loadWithMark('182.7', false, OVER_RATING_MARK)).toBe('182.7');
   });
 });
 

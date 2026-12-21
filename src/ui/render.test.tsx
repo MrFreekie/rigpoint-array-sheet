@@ -237,10 +237,8 @@ describe('ProblemsPanel', () => {
 });
 
 describe('RiggingSummary', () => {
-  it('says the carts of the system under the heading, when given them', () => {
-    const line = 'Carts in the system: 6 KARA carts, 4 K2 carts. Includes mirrored arrays.';
-    expect(renderToStaticMarkup(<RiggingSummary rows={riggingRows(b)} carts={line} />)).toContain(`data-testid="rigging-carts">${line}<`);
-    expect(renderToStaticMarkup(<RiggingSummary rows={riggingRows(b)} />)).not.toContain('rigging-carts');
+  it('has no line about the carts of the system', () => {
+    expect(renderToStaticMarkup(<RiggingSummary rows={riggingRows(b)} />)).not.toContain('Carts in the system');
   });
 
   it('lists each pickup with its position and load', () => {
@@ -273,26 +271,26 @@ describe('RiggingSummary', () => {
     expect(html.indexOf('Pickup positions')).toBeLessThan(html.indexOf('Fixation positions'));
   });
 
-  it('shows the rating beside the load, OVER after the load of a pickup over it, and what that means', () => {
+  it('shows the rating beside the load, with a red warning sign in the rating of a pickup over it, and no sentence about it', () => {
     const c = parseFixture('c').report.sources;
     const rows = riggingRows(c, undefined, undefined, undefined, undefined, ratingLookup(ratingFlags(c, () => '1 t')));
-    const over = rows.find((r) => r.over)!;
+    const over = rows.filter((r) => r.over);
     const html = renderToStaticMarkup(<RiggingSummary rows={rows} />);
     expect(html).toContain('>Rating (symbol, Settings)</th>');
-    expect(html).toContain(`<td class="n">${over.load} OVER (array ${over.arrayKg})</td>`);
-    expect(html).toContain('<td class="n">1 t</td>');
-    expect(html).toContain('data-testid="rigging-rating-note">OVER beside a load means');
-    expect(html).toContain('No flag does not mean the pickup is within its rating. Typed weights are not counted.');
+    expect(html.match(/<span class="rating-over"[^>]*><svg class="rating-sign"/g)).toHaveLength(over.length);
+    expect(html).toContain(`<td class="n">${over[0]!.load}</td>`);
+    expect(html).not.toContain('OVER');
+    expect(html).not.toContain('rigging-rating-note');
     const none = renderToStaticMarkup(<RiggingSummary rows={riggingRows(c, undefined, undefined, undefined, undefined, ratingLookup(ratingFlags(c, () => '100 t')))} />);
-    expect(none).not.toContain('OVER beside a load means');
-    expect(none).not.toMatch(/ OVER /);
+    expect(none).not.toContain('rating-over');
+    expect(none).toContain('<td class="n">100 t</td>');
   });
 
   it('says plainly that a symbol it cannot read gives no flag', () => {
     const c = parseFixture('c').report.sources;
     const html = renderToStaticMarkup(<RiggingSummary rows={riggingRows(c, undefined, undefined, undefined, undefined, ratingLookup(ratingFlags(c, () => 'SWL')))} />);
     expect(html).toContain('No rating flag for a symbol written as &quot;SWL&quot;');
-    expect(html).not.toMatch(/ OVER /);
+    expect(html).not.toContain('rating-over');
   });
 
   it('says so when there is nothing to list', () => {
@@ -507,7 +505,8 @@ describe('ArrayCard cable patch', () => {
     expect(html.match(/<input type="text" class="patch-input"/g)).toHaveLength(2 * rows);
     expect(html.match(/class="patch-input"[^>]*maxLength="6"/g)).toHaveLength(2 * rows);
     expect(html.match(/class="patch-input"[^>]*inputMode="text"/g)).toHaveLength(2 * rows);
-    expect(html).toContain('data-testid="patch-hint">Feeder and Way: up to 6 characters. Notes only.<');
+    expect(html).not.toContain('patch-hint');
+    expect(html).not.toContain('Notes only');
     expect(html).not.toContain('patch-select');
     expect(html.indexOf('>Panflex</th>')).toBeLessThan(html.indexOf('>Feeder</th>'));
     expect(html.indexOf('>Feeder</th>')).toBeLessThan(html.indexOf('>Way</th>'));

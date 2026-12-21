@@ -23,6 +23,7 @@ import { takeSharedFile } from '../files/share-target';
 import { cardImageBlob } from '../print/array-image';
 import { cardContent, cardContext, systemCartsLine } from '../print/card-content';
 import { printFooter } from '../print/footer';
+import { showName } from '../print/panel-header';
 import { PrintSheet, type PrintOverflow } from '../print/PrintSheet';
 import { ArrayCard } from './ArrayCard';
 import { CompareDialog } from './CompareDialog';
@@ -39,7 +40,6 @@ import { pointLabelOf, pointRowsOf } from '../print/plot-input';
 import { bridgeTable, bridgeWeightTable, cableBridges, type CableBridge } from '../engine/cable-bridges';
 import type { CablePick, CustomPoint } from '../engine/extra-points';
 import { offeredRenames, updateChanges, updatedFrom, type RenamePair } from './update-changes';
-import { NOT_STATED } from './format';
 import { RecentFilesDialog } from './RecentFilesDialog';
 import { RiggingPlotPreview, type PlotExport } from './RiggingPlotPreview';
 import { RiggingSummary } from './RiggingSummary';
@@ -52,8 +52,8 @@ import { UpdatePrompt } from './UpdatePrompt';
 const isPdf = (file: File) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
 const isJson = (file: File) => file.type === 'application/json' || /\.json$/i.test(file.name);
 
-/** The footer of the print view, stamped when it was opened. The pocket cards carry no file name. */
-const printedFooter = (d: Doc, dirty: boolean, printedAt: Date, withFileName: boolean): string =>
+/** The footer of the print view, stamped when it was opened. The pocket cards say only when they were printed. */
+const printedFooter = (d: Doc, dirty: boolean, printedAt: Date, cardFooter: boolean): string =>
   printFooter({
     appVersion: __APP_VERSION__,
     soundvisionVersion: d.result.report.document.version,
@@ -61,7 +61,7 @@ const printedFooter = (d: Doc, dirty: boolean, printedAt: Date, withFileName: bo
     defaultName: suggestedFileName(fileTitle(d), d.revision, nameDate(d.revisionDate)),
     dirty,
     printedAt,
-    withFileName,
+    cardFooter,
   });
 
 interface PendingCompare {
@@ -208,8 +208,8 @@ export function App() {
     }
   }
 
-  /** The footer of a file made for download or sharing, stamped now. The pocket cards and card images carry no file name. */
-  const exportFooter = (withFileName = true) =>
+  /** The footer of a file made for download or sharing, stamped now. The pocket cards and card images say only when they were exported. */
+  const exportFooter = (cardFooter = false) =>
     printFooter({
       appVersion: __APP_VERSION__,
       soundvisionVersion: doc?.result.report.document.version ?? null,
@@ -218,12 +218,12 @@ export function App() {
       dirty,
       printedAt: new Date(),
       verb: 'Exported',
-      withFileName,
+      cardFooter,
     });
 
   /**
    * True when `what` may leave the app. An Issued sheet from a file that is not saved as it stands asks first, so the paper or the
-   * image matches a file that can be opened again. A Draft goes out as it is. Ctrl+P cannot be asked: its footer says (not saved).
+   * image matches a file that can be opened again. A Draft goes out as it is. Ctrl+P cannot be asked: the footers of the plot and the rigging summary say (not saved).
    */
   function confirmIssued(what: string): boolean {
     if (!doc || !issuedUnsaved(doc)) return true;
@@ -236,8 +236,8 @@ export function App() {
     setBusy(true);
     setError(null);
     try {
-      const ctx = cardContext(doc);
-      const footer = exportFooter(false);
+      const ctx = cardContext(doc, showName(doc));
+      const footer = exportFooter(true);
       for (const entry of entries) {
         const blob = await cardImageBlob(cardContent(entry, ctx), { footer, draft: doc.status === 'draft', logo: doc.job.logo });
         const name = suggestedImageName(showTitle(doc), entry.column.name, doc.revision, nameDate(doc.revisionDate));
@@ -274,7 +274,7 @@ export function App() {
         model: pdfModel,
         checks,
         footer: exportFooter(),
-        cardFooter: exportFooter(false),
+        cardFooter: exportFooter(true),
       });
       const name = (plotOnly ? suggestedPlotPdfName : suggestedPdfName)(fileTitle(doc), doc.revision, nameDate(doc.revisionDate));
       if (send) {
@@ -1011,8 +1011,8 @@ export function App() {
         doc={doc}
         model={model}
         checks={checks}
-        footer={printedFooter(doc, dirty, printedAt, true)}
-        cardFooter={printedFooter(doc, dirty, printedAt, false)}
+        footer={printedFooter(doc, dirty, printedAt, false)}
+        cardFooter={printedFooter(doc, dirty, printedAt, true)}
         onOverflow={setPrintOverflow}
       />
     ) : null}
@@ -1171,7 +1171,7 @@ function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo,
             </div>
           </section>
           <RiggingPlotPreview doc={doc} model={model} locked={locked} onJob={onJob} onPlotPrinted={onPlotPrinted} onPlotShow={onPlotShow} onUnderlay={onUnderlay} onLayer={onLayer} onCablePicks={onCablePicks} onCustomPoints={onCustomPoints} onCableBridges={onCableBridges} plotExport={plotExport} onPrintPlot={onPrintPlot} onDownloadPlotPdf={onDownloadPlotPdf} />
-          <RiggingSummary rows={riggingRows(model.sources, model.live, extraKgFor(doc, model), pointLabelOf(model, doc.job.prefixPa), extraFromFor(model), ratingOfFor(doc, model))} weights={riggingWeights(model.sources, model.live, extraKgFor(doc, model), extraFromFor(model))} fixations={riggingFixations(model.sources, model.live)} points={pointRowsOf(doc, model)} bridges={bridgeTable(cableBridges(doc.cableBridges, doc.job.prefixCb), NOT_STATED)} bridgeWeights={bridgeWeightTable(cableBridges(doc.cableBridges, doc.job.prefixCb), NOT_STATED)} carts={systemCartsLine(model)} />
+          <RiggingSummary rows={riggingRows(model.sources, model.live, extraKgFor(doc, model), pointLabelOf(model, doc.job.prefixPa), extraFromFor(model), ratingOfFor(doc, model))} weights={riggingWeights(model.sources, model.live, extraKgFor(doc, model), extraFromFor(model))} fixations={riggingFixations(model.sources, model.live)} points={pointRowsOf(doc, model)} bridges={bridgeTable(cableBridges(doc.cableBridges, doc.job.prefixCb))} bridgeWeights={bridgeWeightTable(cableBridges(doc.cableBridges, doc.job.prefixCb))} />
           <NotesPanel doc={doc} locked={locked} onJob={onJob} />
         </>
       ) : null}

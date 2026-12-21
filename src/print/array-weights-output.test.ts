@@ -11,11 +11,10 @@ import { NOT_STATED } from '../ui/format';
 import { extraFromFor, extraKgFor, sheetModel } from '../ui/sheet-model';
 import { newDoc, withExtra, type Doc } from '../ui/document';
 import { estimateWidth, layoutCardImage, type DrawOp } from './array-image';
-import { CARD_FOOTNOTE, cardContent, cardKey, FIXATION_KEY, mirrorNoteText, weightFacts } from './card-content';
+import { cardContent, cardKey, FIXATION_KEY, mirrorNoteText, weightFacts } from './card-content';
 import { layoutPocketCard, layoutRiggingPage } from './pdf-layout';
 import { plotContent } from './plot-input';
 import { qrMatrix } from './qr';
-import { MISSING_FIGURE_SENTENCE } from './small-print';
 
 const ctx = { show: 'Main stage', venue: 'Grand Hall', status: 'issued' as const, revision: 'Rev B', zAxisZero: '' };
 const texts = (ops: DrawOp[]) => ops.flatMap((o) => (o.op === 'text' ? [o.text] : []));
@@ -39,7 +38,7 @@ describe('the array weight, the additional weight and the total', () => {
     const entry = model.entries.find((e) => e.index === index)!;
     expect(entry.weights).toEqual({ array: 300, additional: 15, typed: true, total: 315 });
     const c = cardContent(entry, ctx);
-    expect(c.facts.slice(0, 3)).toEqual([['Weight', '300 kg'], ['Front motor load', '100 kg'], ['Rear motor load', '50 kg']]);
+    expect(c.facts.slice(0, 3)).toEqual([['Array weight', '300 kg'], ['Front motor load', '100 kg'], ['Rear motor load', '50 kg']]);
   });
 
   it('are the same on the plot and the rigging summary', () => {
@@ -58,7 +57,7 @@ describe('the array weight, the additional weight and the total', () => {
     const model = sheetModel(doc, false);
     const entry = model.entries.find((e) => e.index === index)!;
     expect(entry.weights).toEqual({ array: 300, additional: 0, typed: false, total: 300 });
-    expect(cardContent(entry, ctx).facts.slice(0, 1)).toEqual([['Weight', '300 kg']]);
+    expect(cardContent(entry, ctx).facts.slice(0, 1)).toEqual([['Array weight', '300 kg']]);
     const plot = plotContent(doc, model)!;
     expect(plot.arrays.find((a) => a.index === index)).toMatchObject({ totalWeight: 300 });
     expect(plot.arrays.find((a) => a.index === index)?.typedTotal).toBeUndefined();
@@ -66,10 +65,10 @@ describe('the array weight, the additional weight and the total', () => {
 
   it('give the card a dash for the array weight when the report states none, and never a typed weight', () => {
     // The report's own figure, the one the plot and the summary print, and not that figure rounded.
-    expect(weightFacts(arrayWeights(414.236, []))).toEqual([['Weight', '414.236 kg']]);
-    expect(weightFacts(arrayWeights(414.236, [10]))).toEqual([['Weight', '414.236 kg']]);
-    expect(weightFacts({ array: null, additional: 0, typed: false, total: null })).toEqual([['Weight', NOT_STATED]]);
-    expect(weightFacts({ array: null, additional: 12.5, typed: true, total: null })).toEqual([['Weight', NOT_STATED]]);
+    expect(weightFacts(arrayWeights(414.236, []))).toEqual([['Array weight', '414.236 kg']]);
+    expect(weightFacts(arrayWeights(414.236, [10]))).toEqual([['Array weight', '414.236 kg']]);
+    expect(weightFacts({ array: null, additional: 0, typed: false, total: null })).toEqual([['Array weight', NOT_STATED]]);
+    expect(weightFacts({ array: null, additional: 12.5, typed: true, total: null })).toEqual([['Array weight', NOT_STATED]]);
   });
 
   it('count a typed 0 as typed in the engine, and the card still says the array weight', () => {
@@ -77,7 +76,7 @@ describe('the array weight, the additional weight and the total', () => {
     const zero = withExtra(withExtra(doc, index, 'front', '0'), index, 'rear', '');
     const entry = sheetModel(zero, false).entries.find((e) => e.index === index)!;
     expect(entry.weights).toEqual({ array: 300, additional: 0, typed: true, total: 300 });
-    expect(weightFacts(entry.weights)).toEqual([['Weight', '300 kg']]);
+    expect(weightFacts(entry.weights)).toEqual([['Array weight', '300 kg']]);
   });
 });
 
@@ -93,23 +92,22 @@ describe('the screen card', () => {
       }),
     );
     for (const [label, value] of weightFacts(entry.weights)) expect(html).toContain(`<dt>${label}</dt><dd>${value}</dd>`);
-    expect(html).toContain('<dt>Weight</dt><dd>300 kg</dd>');
+    expect(html).toContain('<dt>Array weight</dt><dd>300 kg</dd>');
     expect(html).not.toContain('additional =');
     expect(html).toContain(cardKey(false, '', entry.column.fixations.length > 0));
-    expect(html).toContain(CARD_FOOTNOTE);
+    expect(html).not.toContain('A dash means');
   });
 });
 
-describe('the key and the footnote of a card', () => {
+describe('the key of a card', () => {
   const entry = () => sheetModel(unevenDoc().doc, false).entries.find((e) => e.column.name === 'FL KARA II L')!;
 
-  it('say what the heights are measured from and what a dash means, and have no line about stars as no figure on a card is starred', () => {
+  it('says what the heights are measured from, has no line about stars as no figure on a card is starred, and no footnote about a dash', () => {
     const e = entry();
     const c = cardContent(e, ctx);
     expect(c.key).toBe(cardKey(e.offset.value !== 0, ctx.zAxisZero, e.column.fixations.length > 0));
-    expect(c.footnote).toBe(MISSING_FIGURE_SENTENCE);
+    expect(c).not.toHaveProperty('footnote');
     expect(c.key).not.toContain('marks a figure typed');
-    expect(c.footnote).toContain('dash');
   });
 
   it('name the Soundvision origin and its Z zero when no offset is typed, and the build level when one is', () => {
@@ -146,10 +144,10 @@ describe('the key and the footnote of a card', () => {
     const pdf = layoutPocketCard(c, estimateWidth);
     const lines = (ops: DrawOp[]) => texts(ops).join(' ');
     expect(lines(pdf.ops)).toContain('No build level offset');
-    expect(lines(pdf.ops)).toContain(MISSING_FIGURE_SENTENCE);
+    expect(lines(pdf.ops)).not.toContain('A dash means');
     const image = layoutCardImage(c, { footer: 'footer', draft: false });
     expect(lines(image.ops)).toContain('No build level offset');
-    expect(lines(image.ops)).toContain(MISSING_FIGURE_SENTENCE);
+    expect(lines(image.ops)).not.toContain('A dash means');
     // The last table row comes before the key.
     const lastRow = pdf.ops.filter((o) => o.op === 'text' && o.text === 'FL KARA II L').length;
     expect(lastRow).toBeGreaterThan(0);
@@ -190,9 +188,9 @@ describe('the mirror line and the report name of a card', () => {
   });
 });
 
-describe('the footnote of the rigging summary', () => {
-  it('says what a dash means, on every summary page', () => {
+describe('the rigging summary', () => {
+  it('has no footnote about a dash', () => {
     const page = texts(layoutRiggingPage({ rows: [], fixations: [], subtitle: '', notes: '', qr: qrMatrix('https://example.com/'), qrUrl: 'https://example.com/' }, estimateWidth).ops).join(' ');
-    expect(page).toContain(MISSING_FIGURE_SENTENCE);
+    expect(page).not.toContain('A dash means');
   });
 });

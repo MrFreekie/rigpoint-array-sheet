@@ -2,7 +2,7 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PLOT_DEFAULT_SENTENCE, PLOT_SMALL_PRINT, plotRatingSentence, plotSmallPrint, RATING_STANDING_SENTENCE, ratedRows, ratingNotes, REPLACED_LINE, SMALL_PRINT, STATUS_LINE, statusLineOf, SUMMARY_DEFAULT_SENTENCE, SUMMARY_RATING_SENTENCE, noArrayWeightSentence, unreadableRatingSentence } from './small-print';
+import { PLOT_SMALL_PRINT, plotRatingSentence, plotSmallPrint, ratedRows, ratingNotes, REPLACED_LINE, SMALL_PRINT, STATUS_LINE, statusLineOf, noArrayWeightSentence, unreadableRatingSentence } from './small-print';
 
 const file = readFileSync(new URL('../../DISCLAIMER.md', import.meta.url), 'utf8');
 const paragraphs = file
@@ -72,17 +72,19 @@ describe('what the small print says about ratings', () => {
   });
 
   it('is plain prose with no dashes', () => {
-    const sentences = [...SMALL_PRINT.map((p) => p.text), PLOT_SMALL_PRINT, plotRatingSentence('PA1 (array 1014.9 kg, rating 1 t)'), SUMMARY_RATING_SENTENCE, RATING_STANDING_SENTENCE, PLOT_DEFAULT_SENTENCE, SUMMARY_DEFAULT_SENTENCE, noArrayWeightSentence(['PA3', 'PA4']), unreadableRatingSentence(['SWL'])];
+    const sentences = [...SMALL_PRINT.map((p) => p.text), PLOT_SMALL_PRINT, plotRatingSentence('PA1 (array 1014.9 kg, rating 1 t)'), noArrayWeightSentence(['PA3', 'PA4']), unreadableRatingSentence(['SWL'])];
     for (const t of sentences) expect(t).not.toMatch(/[\u2013\u2014]| - /);
   });
 
-  it('says what the flag compared and what no flag means, in the same words on the plot and the summary', () => {
-    expect(SUMMARY_RATING_SENTENCE).toBe("OVER beside a load means the report's total array weight, shown in brackets in kilograms, is over the rating written for that pickup's symbol.");
+  it('says what the flag compared on the plot, and says nothing about the standing of a flag, a typed weight or a default rating', () => {
     expect(plotRatingSentence('PA1 (array 1014.9 kg, rating 1 t)')).toBe("A ! beside a load means the report's total array weight is over the rating written for that pickup's symbol: PA1 (array 1014.9 kg, rating 1 t).");
-    expect(RATING_STANDING_SENTENCE).toBe('No flag does not mean the pickup is within its rating. Typed weights are not counted.');
     expect(noArrayWeightSentence(['PA3', 'PA4'])).toBe('No array weight in the report: PA3, PA4. Not compared.');
-    expect(SUMMARY_DEFAULT_SENTENCE).toBe('default after a rating means nobody typed it: it is the value Settings starts with.');
-    expect(PLOT_DEFAULT_SENTENCE).toBe('def. after a rating means nobody typed it: it is the value Settings starts with.');
+    const row = { name: 'PA1', symbol: '1 t', ratingKg: 1000, arrayKg: 800, over: true, isDefault: true };
+    const printed = [...ratingNotes([row], 'plot'), ...ratingNotes([row], 'summary')].join(' ');
+    expect(printed).not.toContain('No flag does not mean');
+    expect(printed).not.toContain('Typed weights are not counted');
+    expect(printed).not.toContain('after a rating means');
+    expect(printed).not.toContain('OVER beside');
   });
 
   it('puts the notes about ratings after the sentence about stars on the plot, before the mirror and bridge sentences', () => {
@@ -92,19 +94,20 @@ describe('what the small print says about ratings', () => {
 
   it('gives the notes about ratings only for what is on the page, and names the symbols it cannot read on the summary only', () => {
     const row = { name: 'PA1', symbol: '1 t', ratingKg: 1000, arrayKg: 800, over: false, isDefault: false };
-    expect(ratingNotes([row], 'summary', false)).toEqual([RATING_STANDING_SENTENCE]);
-    expect(ratingNotes([{ ...row, over: true, arrayKg: 1200 }], 'summary', false)).toEqual([SUMMARY_RATING_SENTENCE, RATING_STANDING_SENTENCE]);
+    expect(ratingNotes([row], 'summary')).toEqual([]);
+    expect(ratingNotes([row], 'plot')).toEqual([]);
+    // The summary marks a rating that is over with a red sign and no sentence. The plot gives the figures compared.
+    expect(ratingNotes([{ ...row, over: true, arrayKg: 1200 }], 'summary')).toEqual([]);
+    expect(ratingNotes([{ ...row, over: true, arrayKg: 1200 }], 'plot')).toEqual([plotRatingSentence('PA1 (array 1200 kg, rating 1 t)')]);
     const swl = { ...row, name: 'PA2', symbol: 'SWL', ratingKg: null };
-    expect(ratingNotes([row, swl, swl, { ...swl, symbol: '2 tonne' }], 'summary', false)).toEqual([
-      RATING_STANDING_SENTENCE,
+    expect(ratingNotes([row, swl, swl, { ...swl, symbol: '2 tonne' }], 'summary')).toEqual([
       'No rating flag for a symbol written as "SWL", "2 tonne": a rating is read only as a number followed by t or kg, such as 1 t or 500 kg.',
     ]);
-    // Nothing can be flagged, so only a typed weight needs the standing line.
-    expect(ratingNotes([swl], 'summary', false)).toEqual([unreadableRatingSentence(['SWL'])]);
-    expect(ratingNotes([swl], 'plot', true)).toEqual([RATING_STANDING_SENTENCE]);
-    expect(ratingNotes([{ ...row, arrayKg: null }, { ...row, name: 'PA2', arrayKg: null }], 'plot', false)).toEqual([RATING_STANDING_SENTENCE, 'No array weight in the report: PA1, PA2. Not compared.']);
-    expect(ratingNotes([{ ...row, isDefault: true }], 'plot', false)).toEqual([RATING_STANDING_SENTENCE, PLOT_DEFAULT_SENTENCE]);
-    expect(ratingNotes([{ ...row, isDefault: true }], 'summary', false)).toEqual([RATING_STANDING_SENTENCE, SUMMARY_DEFAULT_SENTENCE]);
+    expect(ratingNotes([swl], 'summary')).toEqual([unreadableRatingSentence(['SWL'])]);
+    expect(ratingNotes([swl], 'plot')).toEqual([]);
+    expect(ratingNotes([{ ...row, arrayKg: null }, { ...row, name: 'PA2', arrayKg: null }], 'plot')).toEqual(['No array weight in the report: PA1, PA2. Not compared.']);
+    expect(ratingNotes([{ ...row, isDefault: true }], 'plot')).toEqual([]);
+    expect(ratingNotes([{ ...row, isDefault: true }], 'summary')).toEqual([]);
   });
 
   it('says nothing about a pickup whose rating was never looked up', () => {

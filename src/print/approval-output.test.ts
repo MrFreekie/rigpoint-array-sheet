@@ -63,13 +63,13 @@ describe('the header of a pocket panel', () => {
 });
 
 describe('the card image and the rigging summary', () => {
-  it('say who approved it after the status, in the context of a card and under the heading of the summary', () => {
+  it('say who approved it after the status, in the context of a card (under its title) and under the heading of the summary', () => {
     const doc = typed();
     const entry = sheetModel(doc, false).entries[0]!;
     const content = cardContent(entry, cardContext(doc));
-    expect(content.context).toBe(`Main stage · Venue: Grand Hall · Issued Rev B · ${LINE}`);
+    expect(content.context).toBe(`Issued Rev B · ${LINE}`);
     const layout = layoutCardImage(content, { footer: 'footer', draft: false }, estimateWidth) as ImageLayout;
-    expect(texts(layout.ops)).toContain(`Main stage · Venue: Grand Hall · Issued Rev B · ${LINE}`);
+    expect(texts(layout.ops)).toContain(`Issued Rev B · ${LINE}`);
     expect(riggingSubtitle(doc.job, statusWithApproval(panelHeader(doc)))).toBe(`Issued Rev B · ${LINE} · Main stage · Venue: Grand Hall · Soundvision Z zero: Arena floor`);
   });
 });

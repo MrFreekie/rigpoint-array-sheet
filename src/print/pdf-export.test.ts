@@ -19,6 +19,16 @@ const FOOTER = printFooter({
   printedAt: new Date(2026, 9, 22, 9, 5),
   verb: 'Exported',
 });
+const CARD_FOOTER = printFooter({
+  appVersion: '0.1.0',
+  soundvisionVersion: '2026.3.1',
+  fileName: null,
+  defaultName: 'Main stage.arraysheet.json',
+  dirty: true,
+  printedAt: new Date(2026, 9, 22, 9, 5),
+  verb: 'Exported',
+  cardFooter: true,
+});
 
 function sampleDoc(name: 'a' | 'b' | 'c' | 'e' = 'a'): Doc {
   const doc = newDoc(parseFixture(name), `${name}.pdf`);
@@ -27,7 +37,7 @@ function sampleDoc(name: 'a' | 'b' | 'c' | 'e' = 'a'): Doc {
 }
 
 async function make(doc: Doc, showMirrors = false, checks = 0) {
-  const bytes = await renderPdf({ doc, model: sheetModel(doc, showMirrors), footer: FOOTER, checks });
+  const bytes = await renderPdf({ doc, model: sheetModel(doc, showMirrors), footer: FOOTER, cardFooter: CARD_FOOTER, checks });
   // The reader takes over the buffer it is given, so give it a copy and keep the original.
   const items = await readPdfItems(bytes.slice());
   const pages = Math.max(...items.map((i) => i.page));
@@ -206,28 +216,48 @@ describe('renderPdf', () => {
     expect(page1.match(/Heights are from the Soundvision origin: Arena floor/g)).toHaveLength(4);
     expect(page1).not.toContain('Soundvision Z zero:');
     expect(page1.match(/Page 1 of 5/g)?.length).toBeGreaterThanOrEqual(4);
-    expect(page1).toContain('RigPoint Array Sheet 0.1.0 · Soundvision 2026.3.1');
+    expect(page1).toContain('Exported 22/10/2026 09:05 · Page 1 of 5');
+    expect(page1).not.toMatch(/RigPoint Array Sheet 0\.1\.0|Soundvision 2026\.3\.1|not saved/);
     // One credit line under the footer of each of the four panels, below the footer text.
     const credits = (await make(sampleDoc())).items.filter((i) => i.page === 1 && i.text === CREDIT_TEXT);
     expect(credits).toHaveLength(4);
-    expect(page1).toContain('(unsaved changes)'.replace('unsaved changes', 'not saved'));
   });
 
-  it('names no file on the cards: not the saved file in the footer, not the Soundvision project in the header', async () => {
+  it('says only when on the cards: no app name, Soundvision version, file name or saved status, and no Soundvision project in the header', async () => {
     const doc = sampleDoc();
     const stamp = { appVersion: '0.1.0', soundvisionVersion: '2026.3.1', fileName: 'Saved show.arraysheet.json', defaultName: 'x', dirty: true, printedAt: new Date(2026, 9, 22, 9, 5) };
-    const footer = printFooter({ ...stamp, withFileName: true });
-    const cardFooter = printFooter({ ...stamp, withFileName: false });
+    const footer = printFooter(stamp);
+    const cardFooter = printFooter({ ...stamp, cardFooter: true });
     const bytes = await renderPdf({ doc, model: sheetModel(doc, false), footer, cardFooter, checks: 0 });
     const items = await readPdfItems(bytes.slice());
     const text = (page: number) => items.filter((i) => i.page === page).map((i) => i.text).join(' ');
     const last = Math.max(...items.map((i) => i.page));
-    // The four cards of page 1: no file name, and the state of the file is still said.
+    // The four cards of page 1: when, and nothing about the app, the report version, the file or whether it is saved.
     expect(text(1)).not.toContain('Saved show.arraysheet.json');
     expect(text(1)).not.toContain('Example Arena - Example Show');
-    expect(text(1).match(/Unsaved changes/g)).toHaveLength(4);
-    // The plot and the rigging summary keep the file name.
-    expect(text(last)).toContain('Saved show.arraysheet.json (unsaved changes)');
+    expect(text(1)).not.toMatch(/Unsaved changes|Not saved|\(not saved\)|\(unsaved changes\)|Soundvision 2026\.3\.1|RigPoint Array Sheet 0\.1\.0/);
+    expect(text(1).match(/Printed 22\/10\/2026 09:05 · Page 1 of/g)).toHaveLength(4);
+    // The plot and the rigging summary keep the app name, the version, the file name and the saved status.
+    expect(text(last)).toContain('RigPoint Array Sheet 0.1.0 · Soundvision 2026.3.1 · Saved show.arraysheet.json (unsaved changes)');
+  });
+
+  it('draws the DRAFT mark of a pocket panel over the shading of its carts, see-through so no figure is hidden', async () => {
+    const doc = sampleDoc();
+    const bytes = await renderPdf({ doc, model: sheetModel(doc, false), footer: FOOTER, cardFooter: CARD_FOOTER, checks: 0 });
+    const pdf = await PDFDocument.load(bytes);
+    const contents = pdf.getPages()[0]!.node.Contents();
+    const streams = (contents instanceof PDFArray ? contents.asArray().map((r) => pdf.context.lookup(r)) : [contents]) as PDFRawStream[];
+    const ops = streams.map((st) => new TextDecoder('latin1').decode(decodePDFRawStream(st).decode())).join('\n');
+    // Four panels. Each fills its cart bands (#ebebeb), then sets the see-through graphics state of the mark, then draws the mark.
+    const shades = [...ops.matchAll(/0\.9215\d* 0\.9215\d* 0\.9215\d* rg/g)].map((m) => m.index!);
+    const marks = [...ops.matchAll(/\/GS\S* gs/g)].map((m) => m.index!);
+    expect(shades.length).toBeGreaterThan(4);
+    expect(marks).toHaveLength(4);
+    // Every mark comes after the shading of its own panel, and the panels are drawn one after the other.
+    const panelOf = (at: number) => marks.filter((m) => m < at).length;
+    for (const at of shades) expect(marks.some((m) => m > at)).toBe(true);
+    expect(shades.filter((at) => panelOf(at) === 0).length).toBeGreaterThan(0);
+    expect(ops).toMatch(/\/GS\S* gs\nBT/);
   });
 
   it('marks a draft on every panel, and only a draft', async () => {
@@ -261,15 +291,15 @@ describe('renderPdf', () => {
     expect(text(3)).not.toContain('KARA II L Main');
   });
 
-  it('says the carts of every card, and of the whole system on the rigging page whatever is chosen for printing', async () => {
+  it('says the carts of every card whatever is chosen for printing, and leaves the carts of the system off the rigging page', async () => {
     let doc = sampleDoc();
     doc.cartSizes = [...doc.cartSizes, ...['SB28', 'X8', 'X12'].map((type) => ({ type, size: 24 }))];
     for (const i of [0, 4, 6, 8, 9]) doc = withPrinted(doc, i, false);
     const { text } = await make(doc);
     expect(text(1)).toContain('2x KARA II');
     expect(text(1)).toContain('1x X12');
-    expect(text(3)).toContain('Carts in the system: 14 KARA II carts, 4 SB28 carts, 6 X8 carts, 4 X12 carts.');
-    expect(text(3)).toContain('Includes mirrored arrays.');
+    expect(text(3)).not.toContain('Carts in the system');
+    expect(text(3)).not.toContain('Includes mirrored arrays');
   });
 
   it('has the QR address and the approved small print on the last page', async () => {

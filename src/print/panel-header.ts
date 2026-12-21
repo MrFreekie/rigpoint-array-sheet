@@ -40,6 +40,17 @@ export const venueText = (venue: string): string => (venue.trim() === '' ? 'Venu
 export const statusText = (id: Pick<Identity, 'status' | 'revision' | 'revisionDate'>): string =>
   `${STATUS_LABELS[id.status]}${id.revision ? ` ${revisionText(id)}` : id.status === 'issued' ? ` ${NO_REVISION}` : ''}`;
 
+/**
+ * The date a printed card carries beside the show and the venue: the show date when one is typed, else the revision date, said to be
+ * that, so it is never read as the date of the show, else that no date is typed. The date of the revision also stays beside the revision.
+ */
+export function identityDate(showDate: string, revisionDate: string): string {
+  const shown = showDateText(showDate);
+  if (shown) return shown;
+  const revised = showDateText(revisionDate);
+  return revised ? `Revision date ${revised}` : 'Date not typed';
+}
+
 export interface PanelHeader {
   /** e.g. "Draft Rev B". */
   status: string;
@@ -79,6 +90,9 @@ export function projectName(doc: Doc): string {
 /** The line that says a newer revision replaced this one, or blank. */
 export const replacedLine = (doc: Pick<Doc, 'replaced'>): string => (doc.replaced ? REPLACED_LINE : '');
 
+/** The show as a panel header names it: the one typed, else the Soundvision project, else the PDF's own name. */
+export const showName = (doc: Doc): string => identity(doc).show || projectName(doc) || doc.sourceName;
+
 /**
  * The header of a panel. The Soundvision project name, which is the report's file name, is in the details line, unless `withProject` is
  * false, as on the pocket cards, which carry no file name. The title still falls back to it when no show is typed.
@@ -86,7 +100,7 @@ export const replacedLine = (doc: Pick<Doc, 'replaced'>): string => (doc.replace
 export function panelHeader(doc: Doc, withProject = true): PanelHeader {
   const project = projectName(doc);
   const id = identity(doc);
-  const show = id.show || project || doc.sourceName;
+  const show = showName(doc);
   const title = `${show} · ${venueText(id.venue)}`;
   return {
     status: statusText(id),
@@ -95,5 +109,21 @@ export function panelHeader(doc: Doc, withProject = true): PanelHeader {
     details: [showDateText(doc.job.showDate), withProject && project !== show ? project : '', doc.job.engineer.trim(), doc.job.company.trim()].filter(Boolean).join(' · '),
     zero: zAxisZeroLine(doc.job.zAxisZero),
     replaced: replacedLine(doc),
+  };
+}
+
+/** The header of a pocket card: the identity at the top, then the details with no date and no file name, since the identity has the date. */
+export interface CardHeader extends PanelHeader {
+  /** The show, the venue and the date, three parts that stay whole, set bold in up to two lines. */
+  identity: string[];
+}
+
+export function cardHeader(doc: Doc): CardHeader {
+  const head = panelHeader(doc, false);
+  const id = identity(doc);
+  return {
+    ...head,
+    identity: [showName(doc), venueText(id.venue), identityDate(doc.job.showDate, doc.revisionDate)],
+    details: [doc.job.engineer.trim(), doc.job.company.trim()].filter(Boolean).join(' · '),
   };
 }

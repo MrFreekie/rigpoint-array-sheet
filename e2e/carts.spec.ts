@@ -228,13 +228,13 @@ test('the cards and Settings do not scroll sideways', async ({ page }) => {
 // Only a model with a size in Settings is counted: the SB28, X8 and X12 have none in a new file.
 const LINE = 'Carts in the system: 14 KARA II carts. Includes mirrored arrays.';
 
-test('a card counts its carts by model, and the fly sheet and the summary count the whole system, both sides of a mirror', async ({ page }) => {
+test('a card counts its carts by model, and the screen counts the whole system, both sides of a mirror, but the summary does not', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
   await expect(card(page, MAIN).getByTestId('carts-count')).toHaveText('5x KARA II');
   await expect(card(page, 'SB28 L Front').getByTestId('carts-count')).toHaveCount(0);
   await expect(page.getByTestId('system-carts')).toHaveText(LINE);
-  await expect(page.getByTestId('rigging-carts')).toHaveText(LINE);
+  await expect(page.getByTestId('rigging-carts')).toHaveCount(0);
   // Showing the mirrors adds cards but no carts: both sides were already counted.
   await page.getByRole('button', { name: 'Show them' }).click();
   await expect(page.getByTestId('system-carts')).toHaveText(LINE);
@@ -254,17 +254,12 @@ test('the counts follow a hand cut and the sizes in Settings, and not what is ch
   await expect(page.getByTestId('system-carts')).toContainText('Carts in the system: 10 KARA II carts.');
 });
 
-test('the printed sheet has the carts on the card and the system total on the rigging page', async ({ page }) => {
+test('the printed sheet has the carts on the card and no system total on the rigging page', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
   await expect(page.locator('.card')).not.toHaveCount(0);
-  // The sheet is laid out twice, once to be measured, and the last copy is the page.
-  await expect(page.getByTestId('print-carts').last()).toHaveText(LINE);
-  // It is set like the line above it, 8 pt with 1.25 spacing, as the PDF draws it.
-  const type = await page.getByTestId('print-carts').last().evaluate((el) => ({ size: getComputedStyle(el).fontSize, line: getComputedStyle(el).lineHeight }));
-  // Browsers print the computed size to different digits (10.6667px or 10.666667px), so compare it rounded to hundredths.
-  const hundredths = (px: string) => Math.round(parseFloat(px) * 100) / 100;
-  expect({ size: hundredths(type.size), line: hundredths(type.line) }).toEqual({ size: 10.67, line: 13.33 });
+  await expect(page.getByTestId('print-carts')).toHaveCount(0);
+  await expect(page.locator('.as-rigging').last()).not.toContainText('Carts in the system');
   const facts = await page.evaluate(() => {
     const cell = [...document.querySelectorAll('.as-cell')].find((c) => c.querySelector('.pc-title')?.textContent === 'KARA II L Main');
     return [...(cell?.querySelectorAll('.pc-facts > div') ?? [])].map((d) => [d.querySelector('dt')?.textContent, d.querySelector('dd')?.textContent]).at(-1);

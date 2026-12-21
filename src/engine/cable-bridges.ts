@@ -505,28 +505,18 @@ export interface BridgeTable {
 }
 
 /**
- * The table of the rigging summary: one row for each pickup, in the order of the plot. The Additional column is there only when
- * one is typed. Loads, X, Y and Z end in a star, as each is typed or worked out from what was typed. A bridge that is not placed
- * has dashes for X, Y and Z and says why in its Bridge cell. Screen, print and PDF all use this.
+ * The table of the rigging summary: one row for each pickup, in the order of the plot, with the bridge it is on and its load. The load
+ * ends in a star, as it is worked out from what was typed. A bridge that is not placed says why in its Bridge cell. The positions,
+ * shares and additional weights of the pickups are in the cable bridge box and on the plot, not here. Screen, print and PDF all use this.
  */
-export function bridgeTable(bridges: readonly BridgePlot[], dash: string): BridgeTable {
-  const extras = bridges.some((b) => b.pickups.some((p) => p.extra !== null));
-  const columns = ['Point', 'Bridge', 'Share', ...(extras ? ['Additional (kg)'] : []), 'Guide load (kg*)', 'X (m)', 'Y (m)', 'Z (m)'];
-  const widthsMm = extras ? [13, 72.5, 12, 25.5, 27, 13, 13, 16] : [13, 93, 12, 27, 15, 15, 17];
+export function bridgeTable(bridges: readonly BridgePlot[]): BridgeTable {
+  const columns = ['Point', 'Bridge', 'Load (kg*)'];
+  const widthsMm = [13, 152, 27];
   const rows = bridges.flatMap((b) => {
     // A mirror says what it is the mirror of and leaves the size to the bridge it copies. One that is not on the plot says so in capitals.
     const what = b.notPlaced ? bridgeOffPlotText(b.notPlaced) : b.mirrorOf ? `mirror of ${b.mirrorOf}` : bridgeSizeText(b, TYPED_MARK);
     const cell = [b.label, what].filter(Boolean).join(', ');
-    return b.pickups.map((p) => [
-      p.label,
-      cell,
-      shareText(p.share),
-      ...(extras ? [p.extra === null ? dash : `${kgText(p.extra)}${TYPED_MARK}`] : []),
-      p.load === null ? NO_WEIGHT_TEXT : `${bridgeLoadText(p.load)}${TYPED_MARK}`,
-      p.at ? `${p.at.x.toFixed(2)}${TYPED_MARK}` : dash,
-      p.at ? `${p.at.y.toFixed(2)}${TYPED_MARK}` : dash,
-      p.z === null ? dash : b.heightTyped ? `${p.z.toFixed(2)}${TYPED_MARK}` : NOT_TYPED_TEXT,
-    ]);
+    return b.pickups.map((p) => [p.label, cell, p.load === null ? NO_WEIGHT_TEXT : `${bridgeLoadText(p.load)}${TYPED_MARK}`]);
   });
   return { columns, widthsMm, leftColumns: [1], rows };
 }
@@ -534,22 +524,14 @@ export function bridgeTable(bridges: readonly BridgePlot[], dash: string): Bridg
 /** The heading of the table of what each bridge weighs, which sits under the Array weights table. */
 export const BRIDGE_WEIGHTS_TITLE = 'Bridge weights';
 
-/** Said under the Bridge weights table: a bridge weight is its own, and no array carries it. */
-export const BRIDGE_WEIGHTS_NOTE = 'A bridge weight is never added to an array weight or total.';
-
 /**
- * The weights of each cable bridge, a mirror twin as its own bridge: the bridge and cable run weight typed, the sum of the additional
- * weights of its pickups, and the two added. Every figure is typed or worked out from what was typed, so it ends in a star. A bridge
- * with no weight typed says so, and its additional weights are still added. Never added to an array's weight or total.
+ * The weight of each cable bridge, a mirror twin as its own bridge: the bridge and cable run weight typed, with the number of pickups on
+ * it. The figure ends in a star, as it is typed, and a bridge with no weight typed says so. Never added to an array's weight or total.
  */
-export function bridgeWeightTable(bridges: readonly BridgePlot[], dash: string): BridgeTable {
+export function bridgeWeightTable(bridges: readonly BridgePlot[]): BridgeTable {
   const rows = bridges.map((b) => {
-    const typed = b.pickups.map((p) => p.extra).filter((e): e is number => e !== null);
-    const extra = typed.length === 0 ? null : sumKg(...typed);
-    const total = b.weight === null && extra === null ? null : sumKg(b.weight ?? 0, extra ?? 0);
     const name = [b.label, b.mirrorOf ? `mirror of ${b.mirrorOf}` : '', b.notPlaced ? 'NOT ON PLOT' : ''].filter(Boolean).join(', ');
-    const star = (n: number | null, none: string): string => (n === null ? none : `${kgText(n)}${TYPED_MARK}`);
-    return [name, String(b.pickups.length), star(b.weight, NO_WEIGHT_TEXT), star(extra, dash), star(total, NO_WEIGHT_TEXT)];
+    return [name, String(b.pickups.length), b.weight === null ? NO_WEIGHT_TEXT : `${kgText(b.weight)}${TYPED_MARK}`];
   });
-  return { columns: ['Bridge', 'Pickups', 'Bridge and cable run (kg)', 'Additional (kg)', 'Total (kg)'], widthsMm: [62, 18, 44, 34, 34], leftColumns: [0], rows };
+  return { columns: ['Bridge', 'Pickups', 'Bridge and cable run (kg)'], widthsMm: [100, 30, 62], leftColumns: [0], rows };
 }

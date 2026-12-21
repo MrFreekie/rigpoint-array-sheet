@@ -7,7 +7,7 @@ import { sheetModel } from '../ui/sheet-model';
 import { estimateWidth } from './array-image';
 import { DXF_DRAFT_NOTE, DXF_UNITS_NOTE, dxfText, plotDxf, wrapChars } from './plot-dxf';
 import { plotContent } from './plot-input';
-import { PLOT_SMALL_PRINT, RATING_STANDING_SENTENCE } from './small-print';
+import { PLOT_SMALL_PRINT } from './small-print';
 import { plotRatingNotes } from './plot-layout';
 
 type Pair = [number, string];
@@ -366,6 +366,6 @@ describe('the DXF note of pickups over their rating', () => {
       d.symbolValues = { ...d.symbolValues, one: '100 t' };
     });
     expect(noted(text)).not.toContain('A ! beside a load');
-    expect(noted(text)).toContain(RATING_STANDING_SENTENCE);
+    expect(noted(text)).not.toContain('No flag does not mean');
   });
 });

@@ -1385,3 +1385,16 @@ input[type='date']:focus-within {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
+
+/* A rating the report's total array weight is over: red text and a warning sign that also reads without colour. */
+.rating-over {
+  color: var(--danger);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rating-sign {
+  width: 1.05em;
+  height: 0.95em;
+  vertical-align: -0.1em;
+}

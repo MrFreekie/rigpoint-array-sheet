@@ -9,9 +9,11 @@ import type { Doc } from '../files/doc';
 import { NOT_STATED } from '../ui/format';
 import { extraFromFor, extraKgFor, ratingOfFor, type SheetModel } from '../ui/sheet-model';
 import { isPatchColumn } from '../engine/patch';
-import { CARD_TABLE_WIDTHS_MM, cardContent, cardContext, FIXATION_COLUMNS, FIXATION_NUMBER_MM, isLeftColumn, patchChip, systemCartsLine, warningText, type CardContent } from './card-content';
+import { CARD_TABLE_WIDTHS_MM, cardContent, cardContext, factColumns, FIXATION_COLUMNS, FIXATION_NUMBER_MM, isLeftColumn, patchChip, warningText, type CardContent, type Fact } from './card-content';
 import { CREDIT_TEXT, pageFooterText } from './footer';
-import { fitApproval, panelHeader, statusWithApproval, type PanelHeader } from './panel-header';
+import { cardHeader, fitApproval, showName, statusWithApproval, type CardHeader } from './panel-header';
+import { headerIdentity } from './identity-lines';
+import { RatingCell } from './RatingCell';
 import { qrMatrix, qrPath, qrSize } from './qr';
 import { CLOUD_LINK_HEADING, CLOUD_LINK_LABEL, cloudUrlOf } from '../files/cloud-url';
 import { PlotSvg } from './PlotSvg';
@@ -29,6 +31,7 @@ import {
   RIGGING_PICKUP_WIDTHS_MM,
   RIGGING_PICKUP_LEFT_COLUMNS,
   RIGGING_PICKUP_ARRAY_COLUMN,
+  RIGGING_PICKUP_RATING_COLUMN,
   clipRiggingCell,
   riggingNotes,
   riggingSubtitle,
@@ -39,11 +42,24 @@ import {
   PT_PER_MM,
 } from './pdf-layout';
 
+function Facts({ rows }: { rows: readonly Fact[] }) {
+  return (
+    <dl className="pc-facts">
+      {rows.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 function CardView({ content }: { content: CardContent }) {
+  const facts = factColumns(content.facts);
   return (
     <div className="pc">
       <h3 className="pc-title">{content.title}</h3>
-      <p className="pc-sub">{content.subtitle}</p>
       {content.zAxisZero ? <p className="pc-mirror">{content.zAxisZero}</p> : null}
       {content.replacedNote ? <p className="pc-mirror">{content.replacedNote}</p> : null}
       {content.statusNote ? <p className="pc-mirror">{content.statusNote}</p> : null}
@@ -61,14 +77,15 @@ function CardView({ content }: { content: CardContent }) {
           ))}
         </ul>
       ) : null}
-      <dl className="pc-facts">
-        {content.facts.map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
+      <div className="pc-facts-block">
+        {facts.left.length > 0 ? (
+          <div className="pc-facts-halves">
+            <Facts rows={facts.left} />
+            {facts.right.length > 0 ? <Facts rows={facts.right} /> : null}
           </div>
-        ))}
-      </dl>
+        ) : null}
+        {facts.full.length > 0 ? <Facts rows={facts.full} /> : null}
+      </div>
       {content.fixations.length > 0 ? (
         <table className="pc-fix">
           <colgroup>
@@ -135,21 +152,30 @@ function CardView({ content }: { content: CardContent }) {
         </tbody>
       </table>
       <p className="pc-key">{content.key}</p>
-      <p className="pc-key">{content.footnote}</p>
+      {content.panflexNote ? <p className="pc-key">{content.panflexNote}</p> : null}
     </div>
   );
 }
 
 /** Who this panel is for. On every pocket panel, so a folded card still says whose it is. */
-function PanelHead({ header, logo }: { header: PanelHeader; logo: string }) {
-  // The approval is cut to its share of the line with the date kept, here and not by the stylesheet, as the PDF does.
+function PanelHead({ header, logo }: { header: CardHeader; logo: string }) {
+  // The approval is cut to its share of the line with the date kept, and the identity is broken into its lines, here and not by the
+  // stylesheet, as the PDF does.
   const measure = canvasMeasurePt();
-  const approval = fitApproval(header.approval, (CARD_W_MM - (logo ? PANEL_LOGO_MM.w + 2 : 0)) * PT_PER_MM, (t) => measure(t, 6, false));
+  const widthPt = (CARD_W_MM - (logo ? PANEL_LOGO_MM.w + 2 : 0)) * PT_PER_MM;
+  const approval = fitApproval(header.approval, widthPt, (t) => measure(t, 6, false));
+  const identity = headerIdentity(header, widthPt, measure);
   return (
     <div className={logo ? 'as-panel-head as-panel-head-logo' : 'as-panel-head'}>
       {logo ? <img className="as-panel-logo" src={logo} alt="" /> : null}
       <p className="as-panel-top">
-        <span className="as-panel-title">{header.title}</span>
+        <span className="as-panel-identity" style={{ fontSize: `${identity.size}pt` }}>
+          {identity.lines.map((line, i) => (
+            <span key={i} className="as-panel-line">
+              {line}
+            </span>
+          ))}
+        </span>
         <span className="as-panel-status">{header.status}</span>
       </p>
       {header.details || header.approval ? (
@@ -182,7 +208,8 @@ export interface PrintOverflow {
 
 export function PrintSheet({ doc, model, footer, cardFooter = footer, checks, onOverflow }: Props) {
   const { job, status, revision, revisionDate, replaced, approvedBy, approvedOn } = doc;
-  const ctx = useMemo(() => cardContext({ job, status, revision, revisionDate, replaced, approvedBy, approvedOn }), [job, status, revision, revisionDate, replaced, approvedBy, approvedOn]);
+  const show = showName(doc);
+  const ctx = useMemo(() => cardContext({ job, status, revision, revisionDate, replaced, approvedBy, approvedOn }, show), [job, status, revision, revisionDate, replaced, approvedBy, approvedOn, show]);
   const contents = useMemo(() => model.printedCards.map((e) => ({ index: e.index, content: cardContent(e, ctx) })), [model, ctx]);
   const extraOf = useMemo(() => extraKgFor(doc, model), [doc, model]);
   const ratingOf = useMemo(() => ratingOfFor(doc, model), [doc, model]);
@@ -192,10 +219,9 @@ export function PrintSheet({ doc, model, footer, cardFooter = footer, checks, on
   const fixations = useMemo(() => riggingFixations(model.sources, model.printedSources), [model.sources, model.printedSources]);
   const pointRows = useMemo(() => pointRowsOf(doc, model), [doc, model]);
   const bridgePlots = useMemo(() => cableBridges(doc.cableBridges, doc.job.prefixCb), [doc.cableBridges, doc.job.prefixCb]);
-  const bridgeRows = useMemo(() => bridgeTable(bridgePlots, NOT_STATED), [bridgePlots]);
-  const bridgeWeights = useMemo(() => bridgeWeightTable(bridgePlots, NOT_STATED), [bridgePlots]);
+  const bridgeRows = useMemo(() => bridgeTable(bridgePlots), [bridgePlots]);
+  const bridgeWeights = useMemo(() => bridgeWeightTable(bridgePlots), [bridgePlots]);
   const showNotes = riggingNotes(doc.job);
-  const carts = useMemo(() => systemCartsLine(model), [model]);
   const statusLine = statusLineOf(doc);
   // Names too long for their column are cut with an ellipsis, by the same rule as the PDF.
   const rigMeasure = useMemo(() => canvasMeasurePt(), []);
@@ -253,7 +279,7 @@ export function PrintSheet({ doc, model, footer, cardFooter = footer, checks, on
   );
   const pageFooter = (n: number) => <p className="as-footer">{footerText(n)}</p>;
   // The pocket cards carry no file name, so the header leaves out the Soundvision project name.
-  const header = useMemo(() => panelHeader(doc, false), [doc]);
+  const header = useMemo(() => cardHeader(doc), [doc]);
   const watermark = draft ? (
     <div className="as-watermark" aria-hidden="true">
       DRAFT
@@ -299,11 +325,6 @@ export function PrintSheet({ doc, model, footer, cardFooter = footer, checks, on
               {statusLine}
             </p>
           ) : null}
-          {carts ? (
-            <p className="as-rigging-carts" data-testid="print-carts">
-              {carts}
-            </p>
-          ) : null}
         </div>
       </div>
       {rigging.length === 0 ? (
@@ -329,7 +350,7 @@ export function PrintSheet({ doc, model, footer, cardFooter = footer, checks, on
                 <tr key={i}>
                   {r.map((v, k) => (
                     <td key={k} className={RIGGING_PICKUP_LEFT_COLUMNS.includes(k) ? undefined : 'n'}>
-                      {k === RIGGING_PICKUP_ARRAY_COLUMN ? cell(v, k, RIGGING_PICKUP_WIDTHS_MM, 7) : v}
+                      {k === RIGGING_PICKUP_ARRAY_COLUMN ? cell(v, k, RIGGING_PICKUP_WIDTHS_MM, 7) : k === RIGGING_PICKUP_RATING_COLUMN ? <RatingCell text={v} /> : v}
                     </td>
                   ))}
                 </tr>

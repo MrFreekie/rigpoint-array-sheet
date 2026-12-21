@@ -9,7 +9,7 @@ import { cleanPatch, isPatchDigit, PATCH_COLOURS, PATCH_MAX, typedPatch, type Pa
 import { enclosureLabel, pickupWord } from '../engine/types';
 import type { CartsOf } from '../files/doc';
 import { zAxisZeroLine } from '../print/panel-header';
-import { CARD_FOOTNOTE, cardKey, FIXATION_COLUMNS, cartFacts, fixationName, frameFacts, mirrorNoteText, motorLoadLabels, warningText, weightFacts } from '../print/card-content';
+import { cardKey, panflexNoteFor, FIXATION_COLUMNS, cartFacts, fixationName, frameFacts, mirrorNoteText, motorLoadLabels, warningText, weightFacts } from '../print/card-content';
 import { NOTES_MAX, TITLE_MAX } from '../schema/array-file';
 import { Dialog } from './Dialog';
 import { TypedInput } from './TypedInput';
@@ -312,17 +312,16 @@ export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset,
             </tbody>
           </table>
         </div>
-        <p className="card-key muted" data-testid="patch-hint">
-          {`Feeder and Way: up to ${PATCH_MAX} characters. Notes only.`}
-        </p>
         </>
       )}
       <p className="card-key muted" data-testid="card-key">
         {cardKey(offsetInUse, zAxisZero ?? '', c.fixations.length > 0)}
       </p>
-      <p className="card-key muted" data-testid="card-footnote">
-        {CARD_FOOTNOTE}
-      </p>
+      {panflexNoteFor(c.rows) ? (
+        <p className="card-key muted" data-testid="card-panflex-note">
+          {panflexNoteFor(c.rows)}
+        </p>
+      ) : null}
       {editing ? (
         <Dialog title={`Edit ${c.name}`} onClose={() => setEditing(false)}>
           <label className="field title-field">

@@ -8,8 +8,8 @@ import { parseFixture } from '../testing/fixtures';
 import { newDoc } from '../ui/document';
 import { ratingOfFor, sheetModel } from '../ui/sheet-model';
 import { estimateWidth } from './array-image';
-import { clipRiggingCell, layoutRiggingPage, RIGGING_PICKUP_ARRAY_COLUMN, RIGGING_PICKUP_WIDTHS_MM } from './pdf-layout';
-import { RATING_STANDING_SENTENCE, SUMMARY_RATING_SENTENCE, unreadableRatingSentence } from './small-print';
+import { clipRiggingCell, layoutRiggingPage, OVER_RATING_COLOUR, RIGGING_PICKUP_ARRAY_COLUMN, RIGGING_PICKUP_WIDTHS_MM } from './pdf-layout';
+import { unreadableRatingSentence } from './small-print';
 import { PrintSheet } from './PrintSheet';
 import { qrMatrix } from './qr';
 
@@ -50,28 +50,29 @@ describe('the rating in the pickup table of the print view', () => {
     return { model, table, foot };
   };
 
-  it('has the Rating column, OVER after the load of a pickup over its rating, and the sentence under the tables, as the PDF has', () => {
+  it('has the Rating column, a red warning sign in the rating of a pickup over it, the load as it is, and no sentence about the sign, as the PDF has', () => {
     const doc = newDoc(parseFixture('c'), 'c.pdf');
     const { model, table, foot } = printed(doc);
     const rows = riggingRows(model.sources, model.printedSources, undefined, undefined, undefined, ratingOfFor(doc, model));
     const over = rows.filter((r) => r.over);
     expect(over.length).toBeGreaterThan(0);
     expect(table).toContain('>Rating (symbol, Settings)</th>');
-    expect(table.match(/<td class="n">1 t default<\/td>/g)).toHaveLength(rows.length);
-    for (const r of over) expect(table).toContain(`<td class="n">${r.load} OVER (array ${r.arrayKg})</td>`);
-    expect(table.match(/ OVER \(array [\d.]+\)<\/td>/g)).toHaveLength(over.length);
-    expect(foot).toContain(SUMMARY_RATING_SENTENCE.replace(/'/g, '&#x27;'));
-    expect(foot).toContain(RATING_STANDING_SENTENCE);
+    expect(table.match(/1 t default<\/(td|span)>/g)).toHaveLength(rows.length);
+    // The sign is the red span with its drawn triangle, one for each pickup over its rating, and the loads carry no word.
+    expect(table.match(/<span class="rating-over"[^>]*><svg class="rating-sign"/g)).toHaveLength(over.length);
+    expect(table).not.toContain('OVER');
+    expect(table).not.toContain('(array');
+    for (const r of rows) expect(table).toContain(`<td class="n">${r.load}</td>`);
+    for (const gone of ['OVER beside', 'No flag does not mean', 'default after a rating means', 'Typed weights are not counted']) expect(foot).not.toContain(gone);
     const page = layoutRiggingPage({ rows, fixations: [], subtitle: '', notes: '', qr: qrMatrix('x'), qrUrl: 'x' }, estimateWidth);
-    for (const r of over) expect(page.ops.some((o) => o.op === 'text' && o.text === `${r.load} OVER (array ${r.arrayKg})`)).toBe(true);
+    expect(page.ops.filter((o) => o.op === 'line' && o.color === OVER_RATING_COLOUR)).toHaveLength(over.length * 4);
   });
 
   it('says that a symbol it cannot read gives no flag', () => {
     const doc = withSymbolValue(newDoc(parseFixture('c'), 'c.pdf'), 'one', 'SWL');
     const { table, foot } = printed(doc);
-    expect(table).not.toMatch(/ OVER /);
+    expect(table).not.toContain('rating-over');
     expect(table).toContain('<td class="n">SWL</td>');
     expect(foot).toContain(unreadableRatingSentence(['SWL']).replace(/"/g, '&quot;'));
-    expect(foot).not.toContain('OVER beside a load');
   });
 });

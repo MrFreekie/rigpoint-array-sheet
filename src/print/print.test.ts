@@ -3,7 +3,7 @@ import { parseFixture } from '../testing/fixtures';
 import { newDoc } from '../ui/document';
 import { sheetModel } from '../ui/sheet-model';
 import { plotContent } from './plot-input';
-import { cardContent, frameFacts, warningText, type CardContext } from './card-content';
+import { cardContent, factColumns, frameFacts, PANFLEX_NOTE, panflexNoteFor, warningText, type CardContext, type Fact } from './card-content';
 import { formatStamp, printFooter } from './footer';
 import { CARDS_PER_PAGE, CELL_H_MM, fitScale, LONG_H_MM, MIN_FULL_SCALE, PX_PER_MM, planPages, type PagePlan } from './layout';
 
@@ -131,11 +131,11 @@ describe('printFooter', () => {
     expect(printFooter({ ...base, fileName: 'a.arraysheet.json', dirty: true })).toContain('a.arraysheet.json (unsaved changes)');
   });
 
-  it('names no file on a card, and still says when the file is not saved as it stands', () => {
-    const card = { ...base, withFileName: false };
-    expect(printFooter({ ...card, fileName: null })).toBe('RigPoint Array Sheet 0.1.0 · Soundvision 2026.3.1 · Not saved · Printed 22/10/2026 09:05');
-    expect(printFooter({ ...card, fileName: 'a.arraysheet.json', dirty: true })).toBe('RigPoint Array Sheet 0.1.0 · Soundvision 2026.3.1 · Unsaved changes · Printed 22/10/2026 09:05');
-    expect(printFooter({ ...card, fileName: 'a.arraysheet.json' })).toBe('RigPoint Array Sheet 0.1.0 · Soundvision 2026.3.1 · Printed 22/10/2026 09:05');
+  it('says only when on a card: no app name, Soundvision version, file name or saved status', () => {
+    const card = { ...base, cardFooter: true };
+    expect(printFooter({ ...card, fileName: null })).toBe('Printed 22/10/2026 09:05');
+    expect(printFooter({ ...card, fileName: 'a.arraysheet.json', dirty: true })).toBe('Printed 22/10/2026 09:05');
+    expect(printFooter({ ...card, fileName: 'a.arraysheet.json', verb: 'Exported' })).toBe('Exported 22/10/2026 09:05');
   });
 
   it('copes with a report that states no version, and can say Exported', () => {
@@ -169,14 +169,15 @@ describe('cardContent', () => {
   it('a flown main array', () => {
     const c = card(docA, 'KARA II L Main');
     expect(c.title).toBe('KARA II L Main');
-    // The Soundvision group (MAINS) is on the screen card only.
-    expect(c.subtitle).toBe('vertical, flown array');
-    expect(c.context).toBe('Main stage · Venue: Grand Hall · Issued Rev B');
+    // The configuration and the Soundvision group (MAINS) are on the screen card only.
+    expect(c).not.toHaveProperty('subtitle');
+    expect(c.identity).toEqual(['Main stage', 'Venue: Grand Hall', 'Date not typed']);
+    expect(c.context).toBe('Issued Rev B');
     // No offset is in use: the key names the Z zero, and the card has no line for it.
     expect(c.zAxisZero).toBeNull();
     expect(c.key).toContain('Heights are from the Soundvision origin: Arena floor. No build level offset.');
     expect(c.facts).toEqual([
-      ['Weight', '414.2 kg'], ['Front motor load', '414.2 kg'], ['Top height', '9.4 m'],
+      ['Array weight', '414.2 kg'], ['Front motor load', '414.2 kg'], ['Top height', '9.4 m'],
       ['Bottom height', '5.75 m'], ['Top site', '3.8°'], ['Azimuth', '0°'],
       ['Frame/Bar Hole', 'M-BUMP+MBAR hole A / 6'], ['Carts', '5x KARA II'],
     ]);
@@ -194,7 +195,7 @@ describe('cardContent', () => {
 
   it('a two-motor array lists both loads and both pickups', () => {
     const c = card(docB, 'FL KARA II L');
-    expect(c.facts.slice(0, 3)).toEqual([['Weight', '235.4 kg'], ['Front motor load', '182.7 kg'], ['Rear motor load', '52.7 kg']]);
+    expect(c.facts.slice(0, 3)).toEqual([['Array weight', '235.4 kg'], ['Front motor load', '182.7 kg'], ['Rear motor load', '52.7 kg']]);
     expect(c.facts.find(([l]) => l === 'Pickups')?.[1]).toBe('Front 16, Rear 0 · Spacing 0.83 m');
   });
 
@@ -212,15 +213,18 @@ describe('cardContent', () => {
     expect(c.rows[4]).toEqual(['2', 'SB18', '–', '–', '', '']);
   });
 
-  it('puts the show date, UK style, after the venue in the context, and nothing when there is none', () => {
+  it('puts the show date, UK style, after the venue in the identity, else the revision date said to be that, else that no date is typed', () => {
     const entry = sheetModel(docA, false).entries[0]!;
-    expect(cardContent(entry, { ...ctx, showDate: '2026-10-23' }).context).toBe('Main stage · Venue: Grand Hall · 23/10/2026 · Issued Rev B');
-    expect(cardContent(entry, { ...ctx, showDate: '' }).context).toBe('Main stage · Venue: Grand Hall · Issued Rev B');
+    expect(cardContent(entry, { ...ctx, showDate: '2026-10-23' }).identity).toEqual(['Main stage', 'Venue: Grand Hall', '23/10/2026']);
+    expect(cardContent(entry, { ...ctx, showDate: '2026-10-23', revisionDate: '2026-11-02' }).identity[2]).toBe('23/10/2026');
+    expect(cardContent(entry, { ...ctx, showDate: '', revisionDate: '2026-11-02' }).identity[2]).toBe('Revision date 02/11/2026');
+    expect(cardContent(entry, { ...ctx, showDate: '', revisionDate: '' }).identity[2]).toBe('Date not typed');
   });
 
-  it('drops empty context parts', () => {
+  it('drops empty identity parts, and keeps the status and approval in the context', () => {
     const entry = sheetModel(docA, false).entries[0]!;
-    expect(cardContent(entry, { show: '', venue: '', status: 'draft', revision: '', zAxisZero: '' }).context).toBe('Venue not typed · Draft');
+    expect(cardContent(entry, { show: '', venue: '', status: 'draft', revision: '', zAxisZero: '' }).identity).toEqual(['Venue not typed', 'Date not typed']);
+    expect(cardContent(entry, { show: '', venue: '', status: 'draft', revision: '', zAxisZero: '' }).context).toBe('Draft');
     expect(cardContent(entry, { show: '', venue: '', status: 'draft', revision: '', zAxisZero: '  ' }).zAxisZero).toBeNull();
   });
 
@@ -281,5 +285,72 @@ describe('the card facts that are left out or joined', () => {
     expect(frameFacts('Bar', pair)).toEqual([['Frame', 'Bar'], ['Pickups', 'Front 1, Rear 4 · Spacing 1.00 m']]);
     expect(frameFacts('Bar', [{ ...pair[0]!, which: 'front' as const }, { ...pair[1]!, which: 'front' as const }])).toEqual([['Frame', 'Bar'], ['Pickups', 'Front 1, Front 4']]);
     expect(frameFacts(null, [])).toEqual([['Frame', '–'], ['Pickups', '–']]);
+  });
+});
+
+describe('factColumns', () => {
+  const labels = (rows: Fact[]) => rows.map((f) => f[0]);
+  const f = (label: string, value = '1 m'): Fact => [label, value];
+
+  it('sets a full card as three rows left, four right, and the long ones full width', () => {
+    const cols = factColumns([f('Array weight'), f('Front motor load'), f('Rear motor load'), f('Top height'), f('Bottom height'), f('Top site'), f('Azimuth'), f('Frame'), f('Pickups', 'Front 3, Rear 5 · Spacing 2.35 m'), f('Carts', '4x K2 & 2x KARA II')]);
+    expect(labels(cols.left)).toEqual(['Array weight', 'Front motor load', 'Rear motor load']);
+    expect(labels(cols.right)).toEqual(['Top height', 'Bottom height', 'Top site', 'Azimuth']);
+    expect(labels(cols.full)).toEqual(['Frame', 'Pickups', 'Carts']);
+  });
+
+  it('keeps a pair together in one half, and a pair with one row missing is that row alone', () => {
+    const one = factColumns([f('Array weight'), f('Front motor load'), f('Top height'), f('Bottom height'), f('Top site'), f('Azimuth'), f('Frame/Bar Hole'), f('Carts')]);
+    expect(labels(one.left)).toEqual(['Array weight', 'Front motor load']);
+    expect(labels(one.right)).toEqual(['Top height', 'Bottom height', 'Top site', 'Azimuth']);
+    expect(labels(one.full)).toEqual(['Frame/Bar Hole', 'Carts']);
+  });
+
+  it('keeps the offset a single, and balances the halves with whole groups', () => {
+    const cols = factColumns([f('Array weight'), f('Front motor load'), f('Rear motor load'), f('Build level offset'), f('Top height'), f('Bottom height'), f('Top site'), f('Azimuth'), f('Frame'), f('Pickups')]);
+    expect(labels(cols.left)).toEqual(['Array weight', 'Front motor load', 'Rear motor load', 'Build level offset']);
+    expect(labels(cols.right)).toEqual(['Top height', 'Bottom height', 'Top site', 'Azimuth']);
+  });
+
+  it('puts a card of seven rows or fewer wholly in the halves, and a lone group on the left', () => {
+    const five = factColumns([f('Array weight'), f('Top height'), f('Bottom height'), f('Top site'), f('Azimuth')]);
+    expect(labels(five.left)).toEqual(['Array weight', 'Top height', 'Bottom height']);
+    expect(labels(five.right)).toEqual(['Top site', 'Azimuth']);
+    expect(factColumns([f('Array weight')])).toEqual({ left: [f('Array weight')], right: [], full: [] });
+    expect(factColumns([])).toEqual({ left: [], right: [], full: [] });
+  });
+
+  it('sends a pair that would not fit a half to the full width, before the long rows', () => {
+    const wide = factColumns([f('Array weight'), f('Top height', 'a value that is much too long for half'), f('Bottom height'), f('Top site'), f('Azimuth'), f('Pickups')]);
+    expect(labels(wide.full)).toEqual(['Top height', 'Bottom height', 'Pickups']);
+    expect(labels([...wide.left, ...wide.right])).toEqual(['Array weight', 'Top site', 'Azimuth']);
+  });
+
+  it('keeps every fact of every real card once, and the long rows full width', () => {
+    const long = ['Frame', 'Frame/Bar Hole', 'Pickups', 'Carts'];
+    for (const doc of [newDoc(parseFixture('a'), 'a.pdf'), newDoc(parseFixture('c'), 'c.pdf')]) {
+      for (const e of sheetModel(doc, true).entries) {
+        const c = cardContent(e, { show: 'S', venue: 'V', status: 'draft', revision: '', zAxisZero: '' });
+        const cols = factColumns(c.facts);
+        expect(labels([...cols.left, ...cols.right, ...cols.full]).sort()).toEqual(labels(c.facts).sort());
+        expect(labels(cols.full).filter((l) => long.includes(l))).toEqual(labels(c.facts).filter((l) => long.includes(l)));
+      }
+    }
+  });
+});
+
+describe('the Panflex line of the key', () => {
+  it('is one more key line when a Panflex figure says On or Off, and not otherwise', () => {
+    expect(PANFLEX_NOTE).toBe('Panflex: On = On Stage, Off = Off Stage.');
+    expect(panflexNoteFor([{ panflex: { side: 'on' } }, { panflex: null }])).toBe(PANFLEX_NOTE);
+    expect(panflexNoteFor([{ panflex: { side: 'off' } }])).toBe(PANFLEX_NOTE);
+    expect(panflexNoteFor([{ panflex: { side: null } }, { panflex: null }])).toBeNull();
+    expect(panflexNoteFor([])).toBeNull();
+  });
+
+  it('is on the card of an array whose table has On or Off, and not on one that has none', () => {
+    const c = (name: string) => cardContent(sheetModel(newDoc(parseFixture('a'), 'a.pdf'), true).entries.find((e) => e.column.name === name)!, { show: 'S', venue: 'V', status: 'draft', revision: '', zAxisZero: '' });
+    expect(c('KARA II L Main').panflexNote).toBe(PANFLEX_NOTE);
+    expect(c('SB28 L Front').panflexNote).toBeNull();
   });
 });

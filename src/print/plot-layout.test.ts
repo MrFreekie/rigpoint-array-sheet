@@ -12,7 +12,7 @@ import { estimateWidth } from './array-image';
 import { CREDIT_TEXT } from './footer';
 import { PT_PER_MM } from './pdf-layout';
 import { plotContent, plotForPrint } from './plot-input';
-import { PLOT_DEFAULT_SENTENCE, RATING_STANDING_SENTENCE, STATUS_LINE, noArrayWeightSentence, plotRatingSentence } from './small-print';
+import { STATUS_LINE, noArrayWeightSentence, plotRatingSentence } from './small-print';
 import {
   CHECK_BAR_MM,
   CHECK_BAR_TEXT,
@@ -976,15 +976,14 @@ describe('the rating flag on the plot', () => {
     expect(small).toContain("A ! beside a load means the report's total array weight is over the rating written for that pickup's symbol: ");
     expect(small).toContain(`${flagged.label}`);
     expect(small).toContain(`array ${flagged.rating!.arrayKg} kg, rating 1 t)`);
-    expect(small).toContain(RATING_STANDING_SENTENCE);
-    expect(small).toContain(PLOT_DEFAULT_SENTENCE);
+    expect(small).not.toContain('No flag does not mean');
+    expect(small).not.toContain('after a rating means nobody typed it');
     const none = pages('c', (d) => {
       d.symbolValues = { ...d.symbolValues, one: '100 t' };
     });
     expect(texts(none.pages[0]!.ops).some((t) => t.endsWith(' !'))).toBe(false);
     expect(texts(none.pages[0]!.ops).join(' ')).not.toContain('A ! beside a load');
-    // No flag is not a pass, so the page says so wherever a rating could have flagged.
-    expect(texts(none.pages[0]!.ops).join(' ')).toContain(RATING_STANDING_SENTENCE);
+    expect(texts(none.pages[0]!.ops).join(' ')).not.toContain('No flag does not mean');
   });
 
   it('groups the flagged pickups by the figures they were compared on, and lists the pickups with no array weight', () => {
@@ -992,12 +991,11 @@ describe('the rating flag on the plot', () => {
     const notes = plotRatingNotes({ points: [rated('PA1', 1014.9, true), rated('PA2', 1014.9, true), rated('PA3', 1180, true), rated('PA4', null, false), rated('PA5', 800, false)] });
     expect(notes).toEqual([
       plotRatingSentence('PA1, PA2 (array 1014.9 kg, rating 1 t); PA3 (array 1180 kg, rating 1 t)'),
-      RATING_STANDING_SENTENCE,
       noArrayWeightSentence(['PA4']),
     ]);
-    expect(notes[2]).toBe('No array weight in the report: PA4. Not compared.');
-    // A typed weight alone is enough to need the standing line, even with no rating that can be read.
-    expect(plotRatingNotes({ points: [{ ...point, typed: true, rating: { text: 'SWL', kg: null, arrayKg: 500, isDefault: false } }] })).toEqual([RATING_STANDING_SENTENCE]);
+    expect(notes[1]).toBe('No array weight in the report: PA4. Not compared.');
+    // A typed weight or an unreadable symbol gives no sentence of its own.
+    expect(plotRatingNotes({ points: [{ ...point, typed: true, rating: { text: 'SWL', kg: null, arrayKg: 500, isDefault: false } }] })).toEqual([]);
     expect(plotRatingNotes({ points: [point] })).toEqual([]);
   });
 
@@ -1045,7 +1043,7 @@ describe('the rating flag on the plot', () => {
 
   it('makes the notes of the DXF from the same source as the small print of the plot', () => {
     const { content } = pages('c');
-    expect(plotRatingNotes(content).length).toBeGreaterThan(1);
+    expect(plotRatingNotes(content).length).toBeGreaterThan(0);
     expect(plotRatingNotes({ ...content, points: content.points.map((q) => ({ ...q, over: false })) }).some((n) => n.startsWith('A ! beside'))).toBe(false);
   });
 });

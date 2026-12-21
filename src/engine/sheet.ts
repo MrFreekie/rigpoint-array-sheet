@@ -184,28 +184,38 @@ export function riggingRows(
 /** The mark printed beside the load of a pickup on the plot when the report's total array weight is over its rating. A character and not a colour, so it reads on a black and white print, and short enough for the plot's narrow Load column. */
 export const OVER_RATING_MARK = '!';
 
-/** The word printed beside the load on the rigging summary, which has the room for it. */
-export const OVER_RATING_WORD = 'OVER';
-
-/** A load as printed, with the mark or word beside it when its pickup is over its rating. */
+/** A load as printed, with the mark beside it when its pickup is over its rating. */
 export const loadWithMark = (load: string, over: boolean, mark: string): string => (over ? `${load} ${mark}` : load);
 
-/** The load cell of the summary: the report's load and, when the pickup is over its rating, OVER with the array weight it was compared with, in kilograms like the column. */
-export const summaryLoadCell = (r: Pick<RiggingRow, 'load' | 'over' | 'arrayKg'>, dash: string): string =>
-  loadWithMark(r.load === null ? dash : String(r.load), r.over && r.arrayKg !== null, `${OVER_RATING_WORD} (array ${r.arrayKg})`);
+/**
+ * The warning sign that starts the rating cell of the summary when the report's total array weight is over the rating. The screen, the
+ * print view and the PDF each draw it as a red triangle with an exclamation mark, since a standard PDF font has no such character,
+ * and take it off the text.
+ */
+export const OVER_RATING_SIGN = '\u26A0';
 
-/** The rating cell of the summary: the value written for the symbol, with "default" after it when nobody typed it, or a dash when the pickup has no symbol. */
-export const summaryRatingCell = (r: Pick<RiggingRow, 'symbol' | 'ratingDefault'>, dash: string): string => (r.symbol === '' ? dash : r.ratingDefault ? `${r.symbol} ${DEFAULT_RATING_WORD}` : r.symbol);
+/** The text of a rating cell with the sign taken off, and whether it had one. */
+export const splitRatingSign = (cell: string): { over: boolean; text: string } =>
+  cell.startsWith(`${OVER_RATING_SIGN} `) ? { over: true, text: cell.slice(OVER_RATING_SIGN.length + 1) } : { over: false, text: cell };
+
+/**
+ * The rating cell of the summary: the value written for the symbol, with "default" after it when nobody typed it, or a dash when the
+ * pickup has no symbol, and the warning sign in front of it when the report's total array weight is over the rating.
+ */
+export const summaryRatingCell = (r: Pick<RiggingRow, 'symbol' | 'ratingDefault' | 'over' | 'arrayKg'>, dash: string): string => {
+  if (r.symbol === '') return dash;
+  const rating = r.ratingDefault ? `${r.symbol} ${DEFAULT_RATING_WORD}` : r.symbol;
+  return r.over && r.arrayKg !== null ? `${OVER_RATING_SIGN} ${rating}` : rating;
+};
 
 /** The word printed after a rating nobody typed. */
 export const DEFAULT_RATING_WORD = 'default';
 
 /**
- * The rows of the rigging summary's table of pickups, the same on the screen, in print and in the PDF: the report's figures as printed, the load with OVER
- * and the array weight beside it when its pickup is over its rating, and the value written for the pickup's symbol. `dash` stands for a figure that is not stated.
+ * The rows of the rigging summary's table of pickups, the same on the screen, in print and in the PDF: the report's figures as printed, the load, and the value written for the pickup's symbol with a warning sign in front when its pickup is over its rating. `dash` stands for a figure that is not stated.
  */
 export function pickupTableRows(rows: readonly RiggingRow[], dash: string): string[][] {
-  return rows.map((r) => [r.point, r.source, r.location, String(r.pickupPosition), String(r.x), String(r.y), String(r.z), summaryLoadCell(r, dash), summaryRatingCell(r, dash)]);
+  return rows.map((r) => [r.point, r.source, r.location, String(r.pickupPosition), String(r.x), String(r.y), String(r.z), r.load === null ? dash : String(r.load), summaryRatingCell(r, dash)]);
 }
 
 /** The rigging point number (PA1 ...) of a pickup of the array at this position in the report, or blank when it has none. */

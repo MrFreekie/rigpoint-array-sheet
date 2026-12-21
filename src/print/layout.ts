@@ -7,8 +7,11 @@ export const PAGE_W_MM = 198;
 export const PAGE_H_MM = 284;
 /** The strip at the foot of the rigging page that holds its footer. Pocket panels and long columns carry their own. */
 export const FOOTER_MM = 6;
-/** Every pocket panel has its own header (who it is for) and footer (which version and file). */
-export const PANEL_HEADER_MM = 8;
+/**
+ * Every pocket panel has its own header (who it is for) and footer (when it was printed). The header holds the identity in two lines of
+ * 10 pt bold and the details line under it, so it is the same height on every card.
+ */
+export const PANEL_HEADER_MM = 12;
 /** The room for the custom logo at the right of a pocket panel's header. */
 export const PANEL_LOGO_MM = { w: 18, h: 6.8 };
 export const PANEL_FOOTER_MM = 10;

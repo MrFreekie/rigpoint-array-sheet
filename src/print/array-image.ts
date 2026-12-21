@@ -6,12 +6,15 @@ import { logoFit } from '../files/logo';
 import { CART_SHADE } from '../engine/carts';
 import { DRAFT_RGBA } from './draft-mark';
 import { isPatchColumn } from '../engine/patch';
-import { CARD_TABLE_WIDTHS_MM, FIXATION_COLUMNS, isLeftColumn, PATCH_CHIP, patchChip, warningText, type CardContent } from './card-content';
+import { CARD_TABLE_WIDTHS_MM, factColumns, FIXATION_COLUMNS, isLeftColumn, PATCH_CHIP, patchChip, warningText, type CardContent, type Fact } from './card-content';
 import { CREDIT_TEXT } from './footer';
+import { identityLines } from './identity-lines';
 import { CARD_W_MM } from './layout';
 
 export const IMAGE_W = 640;
 const PAD = 28;
+/** The gap between the two halves of the facts: 4 mm of the card at this width. */
+const FACT_HALF_GAP = 24;
 const FONT = "Arial, Helvetica, 'Liberation Sans', sans-serif";
 
 export type DrawOp =
@@ -132,7 +135,7 @@ export function noteLines(note: string, size: number, max: number, measure: Meas
 const IMAGE_LOGO = { w: 160, h: 60 };
 
 interface ImageOptions {
-  /** Footer text, e.g. which file and when it was exported. */
+  /** Footer text, e.g. when it was exported. */
   footer: string;
   draft: boolean;
   /** The custom logo, drawn at the top right, or blank. */
@@ -159,8 +162,14 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
     y += opts.gap ?? 0;
   };
 
+  // The identity first, in bold and large: the show, the venue and the date, in as many lines as it takes, beside the logo if there is one.
+  const identityRoom = logo ? inner - logo.w - 12 : inner;
+  for (const line of identityLines(content.identity, 18, identityRoom, identityRoom, measure)) {
+    text(line, 18, { bold: true });
+    y += Math.round(18 * 1.3);
+  }
+  y += 6;
   paragraph(content.title, 26, { bold: true, gap: 2 });
-  paragraph(content.subtitle, 14, { gap: 2 });
   if (content.context) paragraph(content.context, 12, { color: '#444', gap: 8 });
   else y += 6;
   y = Math.max(y, logoBottom + (logo ? 8 : 0));
@@ -207,16 +216,29 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
     );
   }
 
-  // Facts: label on the left, value on the right, a light line under each.
+  // Facts: label on the left, value on the right, a light line under each, with the text in the middle of the row. The first groups
+  // of rows stand in two halves side by side and the rows with long values run the full width under them, as in the printed card.
   const rowH = 25;
   // Where the text of a table cell starts, from the top of its row: the capitals and figures stand in the middle of the row, as in the printed card.
   const tableTextY = 7;
-  for (const [label, value] of content.facts) {
-    text(label, 14, { yy: y + 3 });
-    text(value, 14, { bold: true, x: IMAGE_W - PAD, align: 'right', yy: y + 3 });
-    ops.push({ op: 'line', x1: PAD, y1: y + rowH, x2: IMAGE_W - PAD, y2: y + rowH, width: 1, color: '#bbb' });
-    y += rowH;
-  }
+  const factLineH = 17;
+  /** Draws rows from `x0` across `width`, and gives the height they take. A long value wraps in the room the label leaves. */
+  const factRows = (rows: readonly Fact[], x0: number, width: number): number => {
+    let h = 0;
+    for (const [label, value] of rows) {
+      const lines = wrap(value, 14, true, width - measure(label, 14, false) - 12, measure);
+      const height = rowH + (lines.length - 1) * factLineH;
+      text(label, 14, { x: x0, yy: y + h + tableTextY });
+      lines.forEach((line, i) => text(line, 14, { bold: true, x: x0 + width, align: 'right', yy: y + h + tableTextY + i * factLineH }));
+      ops.push({ op: 'line', x1: x0, y1: y + h + height, x2: x0 + width, y2: y + h + height, width: 1, color: '#bbb' });
+      h += height;
+    }
+    return h;
+  };
+  const factCols = factColumns(content.facts);
+  const halfW = (inner - FACT_HALF_GAP) / 2;
+  y += Math.max(factRows(factCols.left, PAD, halfW), factRows(factCols.right, PAD + halfW + FACT_HALF_GAP, halfW));
+  y += factRows(factCols.full, PAD, inner);
   y += 14;
 
   // Fixations: a small table of the positions the report states, when it states any.
@@ -269,9 +291,9 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
   content.rows.forEach((row, i) => tableRow(row, false, content.cartShade[i] === true));
   y += 12;
   paragraph(content.key, 12, { color: '#333', gap: 2 });
-  paragraph(content.footnote, 12, { color: '#333', gap: 8 });
+  if (content.panflexNote) paragraph(content.panflexNote, 12, { color: '#333', gap: 2 });
 
-  // Footer: which file, which version, when.
+  // Footer: when the card was exported.
   for (const line of wrap(options.footer, 11, false, inner, measure)) {
     text(line, 11, { color: '#333' });
     y += 15;

@@ -28,17 +28,17 @@ test('a weight typed on a card is added on the plot and listed on its own on the
   await expect(page.getByTestId('rigging-extra-weights')).toHaveCount(0);
   // Every card shows one weight line, the report's own total array weight, and no typed weight is in it.
   const facts = card(page, MAIN).locator('dl.facts');
-  await expect(facts).toContainText('Weight414.2 kg');
+  await expect(facts).toContainText('Array weight414.2 kg');
   await expect(facts).not.toContainText('additional');
   await expect(card(page, MAIN).getByTestId('card-key')).toContainText('build level offset');
-  await expect(card(page, MAIN).getByTestId('card-footnote')).toContainText('A dash means the report did not state it');
+  await expect(card(page, MAIN)).not.toContainText('A dash means');
   await type(page, MAIN, '10');
   await type(page, OUT, '0.35');
   await expect(page.getByText('● Unsaved changes')).toBeVisible();
   await expect(preview(page)).toContainText('Total 424.2* kg');
   await expect(preview(page)).toContainText('184.65* kg');
   // The plot and the summary give the total, starred. The card keeps the report's array weight only.
-  await expect(facts).toContainText('Weight414.2 kg');
+  await expect(facts).toContainText('Array weight414.2 kg');
   await expect(facts).not.toContainText('additional');
   await expect(facts).not.toContainText('424.2');
   await expect(weightsRow(page, MAIN)).toContainText('424.2*');

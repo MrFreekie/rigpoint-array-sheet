@@ -8,9 +8,8 @@ import type { ArrayWeights } from '../engine/sheet';
 import { enclosureLabel, pickupName } from '../engine/types';
 import { approvalOf } from '../files/approval';
 import { isIssuedStatus, type Doc, type Status } from '../files/doc';
-import { showDateText } from '../files/show-date';
-import { identity, statusText, venueText, zAxisZeroLine } from './panel-header';
-import { MISSING_FIGURE_SENTENCE, REPLACED_LINE, STATUS_LINE } from './small-print';
+import { identity, identityDate, statusText, venueText, zAxisZeroLine } from './panel-header';
+import { REPLACED_LINE, STATUS_LINE } from './small-print';
 import { degrees, kg, metres, NOT_STATED, num } from '../ui/format';
 import type { SheetEntry, SheetModel } from '../ui/sheet-model';
 
@@ -33,9 +32,13 @@ export interface CardContext {
   approval?: string;
 }
 
-/** What every card of a sheet is given of the show, the same for the screen, the print view, the PDF and the images. */
-export const cardContext = (doc: Pick<Doc, 'job' | 'status' | 'revision' | 'revisionDate' | 'replaced' | 'approvedBy' | 'approvedOn'>): CardContext => ({
+/**
+ * What every card of a sheet is given of the show, the same for the screen, the print view, the PDF and the images. `show` is the name the
+ * card header gives the show (showName in panel-header.ts), so the image names the show the same way when none is typed.
+ */
+export const cardContext = (doc: Pick<Doc, 'job' | 'status' | 'revision' | 'revisionDate' | 'replaced' | 'approvedBy' | 'approvedOn'>, show?: string): CardContext => ({
   ...identity(doc),
+  ...(show ? { show } : {}),
   zAxisZero: doc.job.zAxisZero,
   showDate: doc.job.showDate,
   approval: approvalOf(doc),
@@ -43,9 +46,9 @@ export const cardContext = (doc: Pick<Doc, 'job' | 'status' | 'revision' | 'revi
 
 export interface CardContent {
   title: string;
-  /** The configuration, or that it is not stated. The Soundvision group is on the screen card only. */
-  subtitle: string;
-  /** Show, venue, date and status, so a card on its own is still traceable. */
+  /** The show, the venue and the date: three parts that stay whole, set bold at the top of the card image so a card on its own is still traceable. */
+  identity: string[];
+  /** The status and the approval, under the title. */
   context: string;
   /** "Soundvision Z zero: " and the typed text, on a line of its own so it is shown in full. Null when none is typed, and when no offset is in use, as the key then names it. */
   zAxisZero: string | null;
@@ -55,7 +58,7 @@ export interface CardContent {
   statusNote: string | null;
   /** What the person wrote for the crew, trimmed, with its line breaks. Null when blank. */
   note: string | null;
-  facts: [label: string, value: string][];
+  facts: Fact[];
   /** One row per fixation: name, X, Y, Z as the report prints them. Empty when the report states none. */
   fixations: string[][];
   warnings: { severity: string; title: string; message: string }[];
@@ -65,8 +68,8 @@ export interface CardContent {
   cartShade: boolean[];
   /** The key under the table: what a star means, what heights are measured above, and what the build level offset is. */
   key: string;
-  /** The footnote under the key: what a dash means. */
-  footnote: string;
+  /** One more key line: what On and Off mean in the Panflex column. Null when no figure of the table says On or Off. */
+  panflexNote: string | null;
 }
 
 /** What the fixation names are, on a card that has a fixation table: the report's own, with no side the app can name. */
@@ -85,8 +88,12 @@ export function cardKey(offsetInUse: boolean, zeroText: string, hasFixations = f
   return [heights, ...(hasFixations ? [FIXATION_KEY] : [])].join(' ');
 }
 
-/** The footnote printed on every card: what a dash stands for. */
-export const CARD_FOOTNOTE = MISSING_FIGURE_SENTENCE;
+/** What On and Off mean beside a Panflex figure. */
+export const PANFLEX_NOTE = 'Panflex: On = On Stage, Off = Off Stage.';
+
+/** The Panflex line of the key, one more key line: only when a Panflex figure of the table says On or Off. The screen card and every printed card use it. */
+export const panflexNoteFor = (rows: readonly { panflex: { side: 'on' | 'off' | null } | null }[]): string | null =>
+  rows.some((r) => r.panflex?.side) ? PANFLEX_NOTE : null;
 
 /**
  * The weight row of a card: the total array weight as the Soundvision report states it, and nothing else, a dash when the report does
@@ -94,7 +101,72 @@ export const CARD_FOOTNOTE = MISSING_FIGURE_SENTENCE;
  * The screen card and every printed card use it.
  */
 export function weightFacts(w: ArrayWeights): [label: string, value: string][] {
-  return [['Weight', kg(w.array)]];
+  return [['Array weight', kg(w.array)]];
+}
+
+/** One row of the facts above the table of a printed card. */
+export type Fact = [label: string, value: string];
+
+/** The gap between the two halves of the facts, in millimetres. */
+export const FACT_HALF_GAP_MM = 4;
+/** What a half may hold, in ems of the card's font, so the same test serves the PDF (7 pt) and the image (14 px): (CARD_W_MM less the gap) / 2 at 7 pt. */
+const HALF_EM = 17.5;
+
+/** Which facts belong together. Both rows of a pair sit in one half, one above the other; a pair with one row missing is that row alone. */
+const FACT_PAIRS: readonly (readonly string[])[] = [
+  ['Front motor load', 'Rear motor load'],
+  ['Left motor load', 'Right motor load'],
+  ['Top height', 'Bottom height'],
+  ['Top site', 'Azimuth'],
+];
+/** The facts with long values: always the full width, under the two halves, in the order they come. */
+const FULL_WIDTH_FACTS: ReadonlySet<string> = new Set(['Frame', 'Frame/Bar Hole', 'Pickups', 'Carts']);
+
+/** A rough width in ems, cautious for a bold value, of a row with its gap, to tell whether a pair can stand in a half. */
+const rowEm = ([label, value]: Fact): number => 0.55 * label.length + 0.6 * value.length + 0.8;
+
+export interface FactColumns {
+  left: Fact[];
+  right: Fact[];
+  full: Fact[];
+}
+
+/**
+ * How the facts of a card are set: whole groups (a pair, or a single row) fill the left half and then the right half, in the order
+ * they come, so the two halves are as near equal in rows as whole groups allow, the left the shorter when they cannot be equal. The
+ * rows with long values (frame, pickups, carts), and any group whose row would not fit a half, run the full width under them. The
+ * screen card, the print view, the PDF and the image all draw this.
+ */
+export function factColumns(facts: readonly Fact[]): FactColumns {
+  const groups: Fact[][] = [];
+  const full: Fact[] = [];
+  const held: Fact[][] = [];
+  for (const fact of facts) {
+    const label = fact[0];
+    if (FULL_WIDTH_FACTS.has(label)) {
+      full.push(fact);
+      continue;
+    }
+    const mate = FACT_PAIRS.find((pair) => pair.includes(label));
+    const group = mate ? groups.find((g) => mate.includes(g[0]?.[0] ?? '')) : undefined;
+    if (group) group.push(fact);
+    else groups.push([fact]);
+  }
+  const fits: Fact[][] = [];
+  for (const group of groups) (group.every((f) => rowEm(f) <= HALF_EM) ? fits : held).push(group);
+  const total = fits.reduce((n, g) => n + g.length, 0);
+  // Where to cut: the left half takes whole groups until it is the nearest to half of the rows.
+  let cut = 0;
+  let best = Infinity;
+  let rows = 0;
+  fits.forEach((g, i) => {
+    rows += g.length;
+    if (Math.abs(2 * rows - total) < best) {
+      best = Math.abs(2 * rows - total);
+      cut = i + 1;
+    }
+  });
+  return { left: fits.slice(0, cut).flat(), right: fits.slice(cut).flat(), full: [...held.flat(), ...full] };
 }
 
 /**
@@ -102,15 +174,15 @@ export function weightFacts(w: ArrayWeights): [label: string, value: string][] {
  * have a size in Settings. No word cart, no split of the sizes. None when no model has one. Counts this array only, so a card that
  * stands for a mirror pair still says its own. None for an array with no enclosure table. The screen card and every printed card use it.
  */
-export function cartFacts(counts: readonly CartCount[]): [label: string, value: string][] {
+export function cartFacts(counts: readonly CartCount[]): Fact[] {
   return counts.length === 0 ? [] : [['Carts', cartsShort(counts)]];
 }
 
 /**
  * The line that gives the carts of the whole system: "Carts in the system: 6 KARA carts, 4 K2 carts. Includes mirrored arrays." It counts
  * every array that is not deleted, whatever is chosen for printing, and a card that stands for a mirror pair counts twice, because both
- * sides are built. The second sentence is there when the report has a pair. Null when there are no carts. The summary, on screen and on
- * paper, and the screen above the cards all use it.
+ * sides are built. The second sentence is there when the report has a pair. Null when there are no carts. Only the screen above the cards
+ * shows it: the rigging summary and the printed pages leave it out.
  */
 export function systemCartsLine(model: SheetModel): string | null {
   const counts = systemCarts(model.entries.map((e) => ({ counts: e.carts.counts, copies: e.mirrorIndex === undefined ? 1 : 2 })));
@@ -242,8 +314,8 @@ export function cardContent(entry: SheetEntry, ctx: CardContext): CardContent {
   const status = statusText({ ...ctx, revisionDate: ctx.revisionDate ?? '' });
   return {
     title: c.name,
-    subtitle: c.configuration ?? 'configuration not stated',
-    context: [ctx.show.trim(), venueText(ctx.venue), showDateText(ctx.showDate ?? ''), status, ctx.approval?.trim() ?? ''].filter(Boolean).join(' · '),
+    identity: [ctx.show.trim(), venueText(ctx.venue), identityDate(ctx.showDate ?? '', ctx.revisionDate ?? '')].filter(Boolean),
+    context: [status, ctx.approval?.trim() ?? ''].filter(Boolean).join(' · '),
     zAxisZero: entry.offset.value === 0 ? null : zAxisZeroLine(ctx.zAxisZero) || null,
     replacedNote: ctx.replaced ? REPLACED_LINE : null,
     statusNote: isIssuedStatus(ctx.status) ? STATUS_LINE : null,
@@ -255,6 +327,6 @@ export function cardContent(entry: SheetEntry, ctx: CardContext): CardContent {
     rows,
     cartShade: c.rows.map((_, i) => entry.carts.shade[i] === true),
     key: cardKey(entry.offset.value !== 0, ctx.zAxisZero, c.fixations.length > 0),
-    footnote: CARD_FOOTNOTE,
+    panflexNote: panflexNoteFor(c.rows),
   };
 }

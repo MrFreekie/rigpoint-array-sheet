@@ -13,7 +13,7 @@ const docB = newDoc(parseFixture('b'), 'b.pdf');
 const docD = newDoc(parseFixture('d'), 'd.pdf');
 const docE = newDoc(parseFixture('e'), 'e.pdf');
 const content = (doc: typeof docA, name: string) => cardContent(sheetModel(doc, true).entries.find((e) => e.column.name === name)!, ctx);
-const options = { footer: 'RigPoint Array Sheet 0.1.0 · a.arraysheet.json · Exported 22/10/2026 09:05', draft: false };
+const options = { footer: 'Exported 22/10/2026 09:05', draft: false };
 const texts = (ops: DrawOp[]) => ops.flatMap((o) => (o.op === 'text' ? [o.text] : []));
 
 describe('wrap', () => {
@@ -56,9 +56,14 @@ describe('layoutCardImage', () => {
     const t = texts(layout.ops);
     expect(layout.width).toBe(IMAGE_W);
     expect(t).toContain('KARA II L Main');
-    expect(t).toContain('vertical, flown array');
+    // The configuration and the Soundvision group are on the screen card only.
+    expect(t).not.toContain('vertical, flown array');
     expect(t.join(' ')).not.toContain('MAINS');
-    expect(t).toContain('Main stage · Venue: Grand Hall · Issued Rev B');
+    // The identity is the first line, in bold, above the title.
+    const [identity] = layout.ops.filter((o): o is Extract<DrawOp, { op: 'text' }> => o.op === 'text');
+    expect(identity).toMatchObject({ text: 'Main stage · Venue: Grand Hall · Date not typed', size: 18, bold: true });
+    expect(t.indexOf('KARA II L Main')).toBeGreaterThan(t.indexOf('Main stage · Venue: Grand Hall · Date not typed'));
+    expect(t).toContain('Issued Rev B');
     // With no offset in use the Soundvision Z zero is named in the key under the table, and with one it has a line of its own.
     expect(c.zAxisZero).toBeNull();
     expect(t.join(' ')).toContain('Heights are from the Soundvision origin: Arena floor. No build level offset.');

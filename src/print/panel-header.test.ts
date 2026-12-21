@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { parseFixture } from '../testing/fixtures';
 import { newDoc } from '../ui/document';
-import { identity, panelHeader, projectName, revisionText, statusText, venueText } from './panel-header';
+import { cardContext, cardContent } from './card-content';
+import { sheetModel } from '../ui/sheet-model';
+import { cardHeader, identity, showName, identityDate, panelHeader, projectName, revisionText, statusText, venueText } from './panel-header';
 
 const doc = () => newDoc(parseFixture('a'), 'a.pdf');
 
@@ -107,5 +109,43 @@ describe('identity', () => {
     d.status = 'issued';
     d.revision = 'Rev C';
     expect(panelHeader(d).status).toBe(statusText(identity(d)));
+  });
+});
+
+describe('the header of a pocket card', () => {
+  it('puts the show, the venue and the date first as three parts, and keeps only the engineer and company in the details', () => {
+    const d = doc();
+    d.job = { ...d.job, show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme Audio', showDate: '2026-10-23' };
+    const head = cardHeader(d);
+    expect(head.identity).toEqual(['Main stage', 'Venue: Grand Hall', '23/10/2026']);
+    expect(head.details).toBe('Sam · Acme Audio');
+    expect(head.status).toBe(panelHeader(d).status);
+  });
+
+  it('names the Soundvision project as the show when none is typed, and says the venue and date are not typed', () => {
+    expect(cardHeader(doc()).identity).toEqual(['Example Arena - Example Show', 'Venue not typed', 'Date not typed']);
+    expect(cardHeader(doc()).details).toBe('');
+  });
+
+  it('takes the show date, else the revision date said to be that, else says no date is typed', () => {
+    expect(identityDate('2026-10-23', '2026-11-02')).toBe('23/10/2026');
+    expect(identityDate('', '2026-11-02')).toBe('Revision date 02/11/2026');
+    expect(identityDate('', '')).toBe('Date not typed');
+    expect(identityDate('not a date', '')).toBe('Date not typed');
+  });
+
+  it('leaves the header of the tuning sheet and the rest as it was', () => {
+    const d = doc();
+    d.job = { ...d.job, show: 'Main stage', showDate: '2026-10-23' };
+    expect(panelHeader(d).details).toBe('23/10/2026 · Example Arena - Example Show');
+  });
+
+  it('gives the card image the same show, venue and date as the header, with the Soundvision project as the show when none is typed', () => {
+    for (const typed of ['', 'Main stage']) {
+      const d = doc();
+      d.job = { ...d.job, show: typed, venue: 'Grand Hall', showDate: '2026-10-23' };
+      const entry = sheetModel(d, false).entries[0]!;
+      expect(cardContent(entry, cardContext(d, showName(d))).identity).toEqual(cardHeader(d).identity);
+    }
   });
 });

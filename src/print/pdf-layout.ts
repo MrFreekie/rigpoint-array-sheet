@@ -2,19 +2,19 @@
 // browser): one pocket card, and the rigging summary page. pdf-export.ts draws them with pdf-lib.
 // Sizes match the print stylesheet, so the downloaded PDF and the printed sheet look alike.
 
-import { BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_NOTE, BRIDGE_WEIGHTS_TITLE, type BridgeTable } from '../engine/cable-bridges';
+import { BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_TITLE, type BridgeTable } from '../engine/cable-bridges';
 import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE, POINT_TABLE_WIDTHS_MM } from '../engine/extra-points';
-import { EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, EXTRA_TABLE_WIDTHS_MM, extraTableRows, extrasUsed, mirrorWeightNotes, pickupTableRows, weightTableColumns, weightTableRows, weightTableWidthsMm, type FixationRow, type RiggingRow, type RiggingWeight } from '../engine/sheet';
+import { splitRatingSign, EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, EXTRA_TABLE_WIDTHS_MM, extraTableRows, extrasUsed, mirrorWeightNotes, pickupTableRows, weightTableColumns, weightTableRows, weightTableWidthsMm, type FixationRow, type RiggingRow, type RiggingWeight } from '../engine/sheet';
 import { CLOUD_LINK_HEADING, CLOUD_LINK_LABEL } from '../files/cloud-url';
 import { showDateText } from '../files/show-date';
 import { NOT_STATED } from '../ui/format';
 import { clipMiddle, clipToWidth, noteLines, wrap, wrapAfterLead, type DrawOp, type Measure } from './array-image';
 import { CART_SHADE } from '../engine/carts';
 import { isPatchColumn } from '../engine/patch';
-import { CARD_TABLE_WIDTHS_MM, FIXATION_COLUMNS, FIXATION_NUMBER_MM, isLeftColumn, PATCH_CHIP, patchChip, warningText, type CardContent } from './card-content';
+import { CARD_TABLE_WIDTHS_MM, FACT_HALF_GAP_MM, factColumns, FIXATION_COLUMNS, FIXATION_NUMBER_MM, isLeftColumn, PATCH_CHIP, patchChip, warningText, type CardContent, type Fact } from './card-content';
 import { CARD_W_MM, PX_PER_MM } from './layout';
 import { venueText, zAxisZeroLine } from './panel-header';
-import { BRIDGE_GUIDE_SENTENCE, MISSING_FIGURE_SENTENCE, smallPrintFor, summaryRatingNotes, TYPED_MARK, TYPED_VALUES_SENTENCE } from './small-print';
+import { BRIDGE_GUIDE_SENTENCE, smallPrintFor, summaryRatingNotes, TYPED_MARK, TYPED_VALUES_SENTENCE } from './small-print';
 
 export const PT_PER_MM = 72 / 25.4;
 const mm = (n: number) => n * PT_PER_MM;
@@ -48,7 +48,7 @@ const TABLE_EDGE_PT = BORDER_PT;
 /** The gap between a fact's label and its value (2 mm in the print stylesheet). */
 const FACT_GAP_PT = mm(2);
 
-const FONT_SIZES = { title: 11, subtitle: 7, note: 6.5, body: 7 };
+const FONT_SIZES = { title: 11, note: 6.5, body: 7 };
 
 /**
  * Where the text of a table cell starts, from the top of its row, so the capitals and figures stand in the middle of the row as the
@@ -76,7 +76,6 @@ export function layoutPocketCard(content: CardContent, measure: Measure): Laid {
   };
 
   paragraph(content.title, FONT_SIZES.title, 1.15, { bold: true });
-  paragraph(content.subtitle, FONT_SIZES.subtitle, 1.2);
   y += mm(0.5);
 
   const padX = mm(1);
@@ -131,20 +130,30 @@ export function layoutPocketCard(content: CardContent, measure: Measure): Laid {
   // The last box's gap and the list's own margin collapse into one of 1 mm.
   if (content.warnings.length > 0) y += mm(0.4);
 
-  // Facts: label on the left, value in bold on the right, a light line under each.
-  // Chromium lays a fact row out at 14.0625 CSS pixels (10.546875 pt), the line, the padding and the hairline together.
-  // A long value wraps in the space the label leaves (the sheet gives it overflow-wrap: anywhere) and each extra line
+  // Facts: label on the left, value in bold on the right, a light line under each. The first groups of rows stand in two halves side
+  // by side, and the rows with long values run the full width under them (factColumns). Each row has the height of a table row, with its
+  // text in the middle of it. Chromium lays a fact row out at 14.0625 CSS pixels (10.546875 pt), the line, the padding and the hairline
+  // together. A long value wraps in the space the label leaves (the sheet gives it overflow-wrap: anywhere) and each extra line
   // makes the row one line taller.
   const factLineH = FONT_SIZES.body * 1.2;
-  for (const [label, value] of content.facts) {
-    const room = W - measure(label, FONT_SIZES.body, false) - FACT_GAP_PT;
-    const lines = wrap(value, FONT_SIZES.body, true, room, measure);
-    const rowH = ROW_PT + (lines.length - 1) * factLineH;
-    ops.push(textOp(0, y + 0.5, label, FONT_SIZES.body));
-    lines.forEach((line, i) => ops.push(textOp(W, y + 0.5 + i * factLineH, line, FONT_SIZES.body, { bold: true, align: 'right' })));
-    ops.push({ op: 'line', x1: 0, y1: y + rowH, x2: W, y2: y + rowH, width: 0.4, color: '#bbbbbb' });
-    y += rowH;
-  }
+  /** Draws rows from `x0` across `width`, and gives the height they take. */
+  const factRows = (rows: readonly Fact[], x0: number, width: number): number => {
+    let h = 0;
+    for (const [label, value] of rows) {
+      const room = width - measure(label, FONT_SIZES.body, false) - FACT_GAP_PT;
+      const lines = wrap(value, FONT_SIZES.body, true, room, measure);
+      const rowH = ROW_PT + (lines.length - 1) * factLineH;
+      ops.push(textOp(x0, y + h + TABLE_TEXT_Y, label, FONT_SIZES.body));
+      lines.forEach((line, i) => ops.push(textOp(x0 + width, y + h + TABLE_TEXT_Y + i * factLineH, line, FONT_SIZES.body, { bold: true, align: 'right' })));
+      ops.push({ op: 'line', x1: x0, y1: y + h + rowH, x2: x0 + width, y2: y + h + rowH, width: 0.4, color: '#bbbbbb' });
+      h += rowH;
+    }
+    return h;
+  };
+  const factCols = factColumns(content.facts);
+  const halfW = (W - mm(FACT_HALF_GAP_MM)) / 2;
+  y += Math.max(factRows(factCols.left, 0, halfW), factRows(factCols.right, halfW + mm(FACT_HALF_GAP_MM), halfW));
+  y += factRows(factCols.full, 0, W);
   y += mm(1);
 
   // Tables. Fixed columns, and one column that takes whatever they leave. The print stylesheet's table rows come out
@@ -199,10 +208,10 @@ export function layoutPocketCard(content: CardContent, measure: Measure): Laid {
     y += mm(1);
   }
   table(content.columns, content.rows, content.columns.findIndex(isLeftColumn), CARD_TABLE_WIDTHS_MM, content.cartShade);
-  // The key and the footnote under the table, with a 1 mm gap above (.pc-key in print.css).
+  // The key under the table, with a 1 mm gap above (.pc-key in print.css).
   y += mm(1);
   paragraph(content.key, FONT_SIZES.note, 1.2);
-  paragraph(content.footnote, FONT_SIZES.note, 1.2);
+  if (content.panflexNote) paragraph(content.panflexNote, FONT_SIZES.note, 1.2);
 
   return { width: W, height: y, ops };
 }
@@ -210,11 +219,13 @@ export function layoutPocketCard(content: CardContent, measure: Measure): Laid {
 export const RIGGING_PICKUP_COLUMNS = ['Point', 'Array', 'Pickup', 'Position no.', 'X (m)', 'Y (m)', 'Z (m)', 'Load (kg)', 'Rating (symbol, Settings)'];
 export const RIGGING_FIXATION_COLUMNS = ['Array', 'Fixation', 'X (m)', 'Y (m)', 'Z (m)'];
 /** Column widths on the 192 mm rigging page; the print stylesheet's tables use the same shares. */
-export const RIGGING_PICKUP_WIDTHS_MM = [13, 41, 13, 17.5, 12, 12, 12, 38, 33.5];
+export const RIGGING_PICKUP_WIDTHS_MM = [13, 55, 13, 17.5, 12, 12, 12, 24, 33.5];
 /** The columns of the Soundvision Array Pickup Points table that are left aligned: Array and Pickup. Every other column is centred. */
 export const RIGGING_PICKUP_LEFT_COLUMNS = [1, 2];
 /** Where the Array column sits in the Rigging Points table. */
 export const RIGGING_PICKUP_ARRAY_COLUMN = 1;
+/** Where the Rating column sits, the one that carries the warning sign. */
+export const RIGGING_PICKUP_RATING_COLUMN = 8;
 export const RIGGING_FIXATION_WIDTHS_MM = [80, 40, 24, 24, 24];
 /** What a cell keeps free of text: its padding on both sides and the border (1.2 mm each side, as the stylesheet pads). */
 export const RIGGING_CELL_PAD_PT = mm(2.4) + 2;
@@ -235,15 +246,12 @@ export const typedValuesOnSummary = (rows: readonly Pick<RiggingRow, 'extra'>[],
 
 /** The footnotes under the tables of the rigging summary. The print preview and the PDF both use them. */
 export function riggingFootnotes(typedValues: boolean, bridges = false, mirrorWeights: readonly string[] = [], ratings: readonly string[] = []): string[] {
-  // With a cable bridge table on the page the report's X, Y and Z are named as the Soundvision tables', and the bridge's are said to be the person's.
   return [
-    bridges ? 'X, Y and Z in the Soundvision tables are measured from the Soundvision origin, as the report prints them, with no build level offset taken off. In the pickup table Z is the pickup Z.' : 'X, Y and Z are measured from the Soundvision origin, as the report prints them, with no build level offset taken off. In the pickup table Z is the pickup Z.',
-    ...(bridges ? ['X, Y and Z in the cable bridge table are typed, or worked out from what is typed. Z is the typed height, with no build level offset taken off.'] : []),
+    'X, Y and Z are measured from the Soundvision origin, as the report prints them, with no build level offset taken off. In the pickup table Z is the pickup Z.',
     ...(typedValues ? [TYPED_VALUES_SENTENCE] : []),
     ...mirrorWeights,
     ...ratings,
-    MISSING_FIGURE_SENTENCE,
-    ...(bridges ? [BRIDGE_WEIGHTS_NOTE, BRIDGE_GUIDE_SENTENCE] : []),
+    ...(bridges ? [BRIDGE_GUIDE_SENTENCE] : []),
   ];
 }
 
@@ -274,8 +282,6 @@ interface RiggingInput {
   notes: string;
   /** True when a value ending in a star is on the page, so the footnotes say what the star means. */
   typedValues?: boolean;
-  /** The carts of the whole system, one line (systemCartsLine), or none. Printed under the show and venue line. */
-  carts?: string | null;
   /** The line an Issued sheet prints under the heading, at the same size as the line above it, or blank. */
   statusLine?: string;
   /** Dark squares of the QR code, and the address it holds. */
@@ -304,6 +310,21 @@ function pushQr(ops: DrawOp[], qr: boolean[][], x: number, y: number, size: numb
   });
 }
 
+/** The red of a rating the array weight is over: dark enough to print as a dark grey on a black and white printer, with the sign beside it. */
+export const OVER_RATING_COLOUR = '#b00020';
+
+/** A warning sign, a triangle with an exclamation mark, drawn as lines and a dot, `size` points wide with its middle at `middle` from the top. */
+function pushWarningSign(ops: DrawOp[], x: number, middle: number, size: number) {
+  const h = size * 0.88;
+  const top = middle - h / 2;
+  const line = (x1: number, y1: number, x2: number, y2: number) => ops.push({ op: 'line', x1, y1, x2, y2, width: 0.8, color: OVER_RATING_COLOUR });
+  line(x + size / 2, top, x, top + h);
+  line(x, top + h, x + size, top + h);
+  line(x + size, top + h, x + size / 2, top);
+  line(x + size / 2, top + h * 0.38, x + size / 2, top + h * 0.64);
+  ops.push({ op: 'rect', x: x + size / 2 - 0.45, y: top + h * 0.76, w: 0.9, h: 0.9, fill: OVER_RATING_COLOUR, stroke: null, lineWidth: 0 });
+}
+
 /** The rigging summary page, with the small print and, at the bottom, the QR code. Width is the page less the margins. */
 export function layoutRiggingPage(input: RiggingInput, measure: Measure, widthMm = 192): Laid {
   const W = mm(widthMm);
@@ -324,13 +345,6 @@ export function layoutRiggingPage(input: RiggingInput, measure: Measure, widthMm
       y += 8 * 1.25;
     }
   }
-  // The carts of the system, a line of the same size under it. The print stylesheet's .as-rigging-carts matches.
-  if (input.carts) {
-    for (const line of wrap(input.carts, 8, false, W, measure)) {
-      ops.push(textOp(0, y, line, 8));
-      y += 8 * 1.25;
-    }
-  }
   y += 8 * 0.25 + mm(3);
 
   /** A table whose first columns are text (left) and the rest numbers (centred in their column). Text that does not fit its column is cut with an ellipsis. */
@@ -342,10 +356,24 @@ export function layoutRiggingPage(input: RiggingInput, measure: Measure, widthMm
     const rowH = compact ? ROW_PT : 8 * 1.2 + mm(1.2);
     const row = (cells: string[], header: boolean) => {
       if (header) ops.push({ op: 'rect', x: 0, y, w: W, h: rowH, fill: '#e4e4e4', stroke: null, lineWidth: 0 });
-      cells.forEach((text, i) => {
+      cells.forEach((cellText, i) => {
         const left = isLeft(i);
-        const shown = clipRiggingCell(text, ((xs[i + 1] ?? W) - (xs[i] ?? 0)) / PT_PER_MM, header, measure, size);
-        ops.push(textOp(left ? (xs[i] ?? 0) + 3 : ((xs[i] ?? 0) + (xs[i + 1] ?? W)) / 2, y + (compact ? 0.5 : 2), shown, size, { bold: header, align: left ? 'left' : 'center' }));
+        const { over, text } = header ? { over: false, text: cellText } : splitRatingSign(cellText);
+        const room = ((xs[i + 1] ?? W) - (xs[i] ?? 0)) / PT_PER_MM;
+        const textY = y + (compact ? 0.5 : 2);
+        if (over) {
+          // A rating the array weight is over: the warning sign in red, drawn by hand since Helvetica has none, then the rating in bold red.
+          const sign = size * 1.0;
+          const gap = size * 0.3;
+          const shown = clipRiggingCell(text, room - (sign + gap) / PT_PER_MM, true, measure, size);
+          const group = sign + gap + measure(shown, size, true);
+          const x0 = ((xs[i] ?? 0) + (xs[i + 1] ?? W)) / 2 - group / 2;
+          pushWarningSign(ops, x0, textY + 0.44 * size, sign);
+          ops.push(textOp(x0 + sign + gap, textY, shown, size, { bold: true, color: OVER_RATING_COLOUR }));
+          return;
+        }
+        const shown = clipRiggingCell(text, room, header, measure, size);
+        ops.push(textOp(left ? (xs[i] ?? 0) + 3 : ((xs[i] ?? 0) + (xs[i + 1] ?? W)) / 2, textY, shown, size, { bold: header, align: left ? 'left' : 'center' }));
       });
       ops.push({ op: 'line', x1: 0, y1: y + rowH, x2: W, y2: y + rowH, width: 0.4, color: '#777777' });
       xs.forEach((x) => ops.push({ op: 'line', x1: x, y1: y, x2: x, y2: y + rowH, width: 0.4, color: '#777777' }));

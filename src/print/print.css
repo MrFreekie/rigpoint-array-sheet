@@ -194,6 +194,7 @@
   font-size: 11pt;
   font-weight: 700;
   line-height: 1.15;
+  margin-bottom: 0.5mm;
   overflow-wrap: anywhere;
 }
 
@@ -202,11 +203,6 @@
   display: block;
   margin-top: 1mm;
   white-space: nowrap;
-}
-
-.pc-sub {
-  font-size: 7pt;
-  margin-bottom: 0.5mm;
 }
 
 .pc-mirror {
@@ -242,8 +238,20 @@
   font-size: 6.5pt;
 }
 
-.pc-facts {
+.pc-facts-block {
   margin-bottom: 1mm;
+}
+
+/* The first facts in two halves side by side (FACT_HALF_GAP_MM), the rows with long values full width under them. */
+.pc-facts-halves {
+  display: flex;
+  gap: 4mm;
+  align-items: flex-start;
+}
+
+.pc-facts-halves > .pc-facts {
+  flex: none;
+  width: calc((100% - 4mm) / 2);
 }
 
 .pc-facts div {
@@ -371,10 +379,10 @@
   font-size: 14pt;
 }
 
+/* The status line of an Issued sheet is set the same, under the subtitle. */
 .as-rigging-sub,
-.as-rigging-status,
-.as-rigging-carts {
-  /* The PDF sets this line at 8 pt with 1.25 spacing and 2 pt more under it, and wraps it the same way. The carts line is set the same, under it. */
+.as-rigging-status {
+  /* The PDF sets this line at 8 pt with 1.25 spacing and 2 pt more under it, and wraps it the same way. */
   margin: 0 0 calc(3mm + 2pt);
   font-size: 8pt;
   line-height: 1.25;
@@ -464,8 +472,7 @@
 
 .as-rigging-head h2,
 .as-rigging-head .as-rigging-sub,
-.as-rigging-head .as-rigging-status,
-.as-rigging-head .as-rigging-carts {
+.as-rigging-head .as-rigging-status {
   margin-bottom: 0;
 }
 
@@ -555,7 +562,7 @@
 /* Who a panel is for: app, status, show and project. Repeated on every pocket panel. */
 .as-panel-head {
   flex: none;
-  height: 8mm;
+  height: 12mm;
   overflow: hidden;
   border-bottom: 0.3mm solid #000;
   padding-bottom: 0.8mm;
@@ -576,12 +583,15 @@
   gap: 2mm;
 }
 
-.as-panel-title {
+/* The show, the venue and the date in bold, in lines the sheet has already broken (identity-lines.ts), as the PDF draws them. */
+.as-panel-identity {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 8.5pt;
   font-weight: 700;
+}
+
+.as-panel-line {
+  display: block;
+  white-space: nowrap;
 }
 
 .as-panel-status {
@@ -593,12 +603,13 @@
 }
 
 /* The details at the left, cut with an ellipsis when long, and the approval at the right, which is never cut short by them. */
-.as-panel-meta {
+.as-panel-head .as-panel-meta {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   gap: 2mm;
   font-size: 6pt;
+  margin-top: 1pt;
 }
 
 .as-panel-details {
@@ -612,7 +623,7 @@
   text-align: right;
 }
 
-/* Which version, which file and when: on every pocket panel as well as on the page. */
+/* When it was printed, the checks and the page: on every pocket panel as well as on the page. The page footer adds the version and file. */
 .as-panel-footer {
   flex: none;
   height: 10mm;
@@ -640,4 +651,17 @@
   height: 6.8mm;
   object-fit: contain;
   object-position: right top;
+}
+
+/* A rating the report's total array weight is over: dark red, bold, with the warning sign (the PDF draws the same). */
+.as-rigging .rating-over {
+  color: #b00020;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.as-rigging .rating-sign {
+  width: 1em;
+  height: 0.88em;
+  vertical-align: -0.08em;
 }

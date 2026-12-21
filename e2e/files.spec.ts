@@ -294,7 +294,7 @@ test('the show date is picked in Show details, saved as YYYY-MM-DD, printed UK s
 
   // The print view carries it on the panels, the plot and the rigging page, written day, month, year.
   await page.emulateMedia({ media: 'print' });
-  await expect(page.getByTestId('print-page').first().locator('.as-panel-details').first()).toContainText('23/10/2026');
+  await expect(page.getByTestId('print-page').first().locator('.as-panel-identity').first()).toContainText('23/10/2026');
   await expect(page.getByTestId('print-page').last()).toContainText('23/10/2026');
   await expect(page.getByTestId('print-page').last()).not.toContainText('2026-10-23');
   await page.emulateMedia({ media: 'screen' });

@@ -2,11 +2,10 @@
 
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cableBridgeChanges, withBridgeChanges, BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_NOTE, BRIDGE_WEIGHTS_TITLE, bridgeTable, bridgeWeightTable, cableBridges, newBridgePickup, newCableBridge, type CableBridge } from '../engine/cable-bridges';
+import { cableBridgeChanges, withBridgeChanges, BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_TITLE, bridgeTable, bridgeWeightTable, cableBridges, newBridgePickup, newCableBridge, type CableBridge } from '../engine/cable-bridges';
 import { newCustomPoint } from '../engine/extra-points';
 import { parseFixture } from '../testing/fixtures';
 import { CableBridgesDialog } from '../ui/CableBridgesDialog';
-import { NOT_STATED } from '../ui/format';
 import { newDoc, withCableBridges, withCustomPoints, type Doc } from '../ui/document';
 import { RiggingPlotPreview } from '../ui/RiggingPlotPreview';
 import { RiggingSummary } from '../ui/RiggingSummary';
@@ -18,7 +17,7 @@ import { plotDxf } from './plot-dxf';
 import { plotContent } from './plot-input';
 import { bridgesOffPage, firstPageRows, layoutPlotPages, placedBridgesOf, plotPageCount, plotRowCount, type PlotOp } from './plot-layout';
 import { qrMatrix } from './qr';
-import { BRIDGE_GUIDE_SENTENCE, MISSING_FIGURE_SENTENCE, PLOT_SMALL_PRINT, plotSmallPrint, SMALL_PRINT, smallPrintFor, TYPED_VALUES_SENTENCE } from './small-print';
+import { BRIDGE_GUIDE_SENTENCE, PLOT_SMALL_PRINT, plotSmallPrint, SMALL_PRINT, smallPrintFor, TYPED_VALUES_SENTENCE } from './small-print';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -220,16 +219,16 @@ describe('Update from PDF with cable bridges', () => {
 });
 
 describe('the rigging summary with cable bridges', () => {
-  const table = bridgeTable(cableBridges(bridgeDoc().cableBridges), NOT_STATED);
-  const cells = table.rows.flat().filter((c) => c !== NOT_STATED);
+  const table = bridgeTable(cableBridges(bridgeDoc().cableBridges));
+  const cells = table.rows.flat();
 
-  it('lists every pickup of every bridge, the one not placed with the reason, and the Additional column when one is typed', () => {
-    expect(table.columns).toEqual(['Point', 'Bridge', 'Share', 'Additional (kg)', 'Guide load (kg*)', 'X (m)', 'Y (m)', 'Z (m)']);
+  it('lists every pickup of every bridge with its bridge and its load, the one not placed with the reason', () => {
+    expect(table.columns).toEqual(['Point', 'Bridge', 'Load (kg*)']);
     expect(table.rows.map((r) => r[0])).toEqual(['CB1', 'CB2', 'CB3', 'CB4', 'CB5', 'CB6', 'CB7', 'CB8', 'CB9', 'CB10']);
-    expect(table.rows[0]).toEqual(['CB1', 'Bridge A, plan 3.00* m, along 3.06* m, tilt 11.3*°', '13.3%*', '10*', '50*', '-6.00*', '-8.00*', '9.00*']);
-    expect(table.rows[4]?.[1]).toBe('Bridge B, mirror of Bridge A');
-    expect(table.rows[4]?.slice(5)).toEqual(['6.00*', '-8.00*', '9.00*']);
-    expect(table.rows[8]).toEqual(['CB9', 'Bridge C, NOT ON PLOT: type X and Y', '50.0%*', NOT_STATED, 'not typed', NOT_STATED, NOT_STATED, NOT_STATED]);
+    expect(table.rows[0]).toEqual(['CB1', 'Bridge A, plan 3.00* m, along 3.06* m, tilt 11.3*°', '50*']);
+    expect(table.rows[4]).toEqual(['CB5', 'Bridge B, mirror of Bridge A', expect.stringMatching(/^\d+\*$/)]);
+    expect(table.rows[8]).toEqual(['CB9', 'Bridge C, NOT ON PLOT: type X and Y', 'not typed']);
+    for (const gone of ['Share', 'Additional (kg)', 'X (m)', 'Y (m)', 'Z (m)', 'Guide load (kg*)']) expect(table.columns).not.toContain(gone);
   });
 
   it('shows the same table on screen, in the print view and in the PDF', () => {
@@ -256,16 +255,16 @@ describe('the rigging summary with cable bridges', () => {
   it('shows the same Bridge weights table under the Array weights on screen, in the print view and in the PDF, only when a bridge is listed', () => {
     vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) });
     const doc = bridgeDoc();
-    const weights = bridgeWeightTable(cableBridges(doc.cableBridges), NOT_STATED);
+    const weights = bridgeWeightTable(cableBridges(doc.cableBridges));
     expect(weights.rows.map((r) => r[0])).toEqual(['Bridge A', 'Bridge B, mirror of Bridge A', 'Bridge C, NOT ON PLOT']);
-    expect(weights.rows[0]).toEqual(['Bridge A', '4', '300*', '10*', '310*']);
+    expect(weights.columns).toEqual(['Bridge', 'Pickups', 'Bridge and cable run (kg)']);
+    expect(weights.rows[0]).toEqual(['Bridge A', '4', '300*']);
     const screen = renderToStaticMarkup(<RiggingSummary rows={[]} bridges={table} bridgeWeights={weights} />);
     const print = renderToStaticMarkup(<PrintSheet doc={doc} model={sheetModel(doc, false)} footer="" checks={0} />);
     const printed = /<table class="as-table as-table-second" data-testid="print-bridge-weights">[\s\S]*?<\/table>/.exec(print)?.[0] ?? '';
     const pdf = drawTexts(layoutRiggingPage({ rows: [], fixations: [], bridges: table, bridgeWeights: weights, subtitle: '', notes: '', qr: qrMatrix('x'), qrUrl: 'x' }, estimateWidth).ops);
-    expect(screen).toContain(BRIDGE_WEIGHTS_NOTE);
-    expect(print).toContain(BRIDGE_WEIGHTS_NOTE);
-    expect(pdf.join(' ')).toContain(BRIDGE_WEIGHTS_NOTE);
+    expect(pdf.join(' ')).not.toContain('never added to an array weight');
+    expect(print).not.toContain('never added to an array weight');
     expect(print).toContain(BRIDGE_WEIGHTS_TITLE);
     expect(pdf).toContain(BRIDGE_WEIGHTS_TITLE);
     for (const h of weights.columns) {
@@ -285,7 +284,7 @@ describe('the rigging summary with cable bridges', () => {
     expect(drawTexts(layoutRiggingPage({ rows: [], fixations: [], subtitle: '', notes: '', qr: qrMatrix('x'), qrUrl: 'x' }, estimateWidth).ops)).not.toContain(BRIDGE_WEIGHTS_TITLE);
   });
 
-  it('fits every cell and heading in its column, with the Additional column and without, when cut by the same clip as the print view and the PDF', () => {
+  it('fits every cell and heading in its column, with an additional weight typed and without, when cut by the same clip as the print view and the PDF', () => {
     // The widest things a bridge can say: far positions, a long level run, a 30 m run with a tilt, a three-figure pickup number, a long prefix, and every reason.
     // Eight bridges with their mirrors take the letters A to P, so the letters stay one wide.
     const far: Partial<CableBridge> = { x: '-99.99', y: '-99.99', z1: '-99.99', z2: '', length: '99.99', azimuth: '-359.9', width: '5', weight: '99999.99' };
@@ -308,32 +307,27 @@ describe('the rigging summary with cable bridges', () => {
     for (const extra of [false, true]) {
       for (const list of lists) {
         const typed = list.map((b) => ({ ...b, pickups: b.pickups.map((p, k) => (extra && k === 0 ? { ...p, extra: '99999.99' } : p)) }));
-        const t = bridgeTable(cableBridges(typed, 'Stg'), NOT_STATED);
-        expect(t.columns.includes('Additional (kg)')).toBe(extra);
+        const t = bridgeTable(cableBridges(typed, 'Stg'));
         for (const [k, h] of t.columns.entries()) expect(clipRiggingCell(h, t.widthsMm[k]!, true, estimateWidth, 7)).toBe(h);
         for (const r of t.rows) for (const [k, c] of r.entries()) expect(clipRiggingCell(c, t.widthsMm[k]!, false, estimateWidth, 7)).toBe(c);
       }
     }
   });
 
-  it('leaves the table out when there are none, and has no Additional column when none is typed', () => {
+  it('leaves the table out when there are none', () => {
     expect(renderToStaticMarkup(<RiggingSummary rows={[]} />)).not.toContain(BRIDGE_TABLE_TITLE);
     const none = drawTexts(layoutRiggingPage({ rows: [], fixations: [], subtitle: '', notes: '', qr: qrMatrix('x'), qrUrl: 'x' }, estimateWidth).ops);
     expect(none).not.toContain(BRIDGE_TABLE_TITLE);
-    expect(bridgeTable(cableBridges(bridgeDoc(false).cableBridges), NOT_STATED).columns).not.toContain('Additional (kg)');
   });
 
   it('says in the footnotes that the loads are a guide, only when a bridge is listed, and counts its stars as typed values', () => {
     vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) });
     expect(riggingFootnotes(true, true)).toContain(BRIDGE_GUIDE_SENTENCE);
     expect(riggingFootnotes(true)).not.toContain(BRIDGE_GUIDE_SENTENCE);
-    expect(riggingFootnotes(false)).toEqual(['X, Y and Z are measured from the Soundvision origin, as the report prints them, with no build level offset taken off. In the pickup table Z is the pickup Z.', MISSING_FIGURE_SENTENCE]);
-    expect(riggingFootnotes(false, true).slice(0, 2)).toEqual([
-      'X, Y and Z in the Soundvision tables are measured from the Soundvision origin, as the report prints them, with no build level offset taken off. In the pickup table Z is the pickup Z.',
-      'X, Y and Z in the cable bridge table are typed, or worked out from what is typed. Z is the typed height, with no build level offset taken off.',
-    ]);
-    expect(riggingFootnotes(false, true)).toContain(BRIDGE_WEIGHTS_NOTE);
-    expect(riggingFootnotes(false)).not.toContain(BRIDGE_WEIGHTS_NOTE);
+    const origin = 'X, Y and Z are measured from the Soundvision origin, as the report prints them, with no build level offset taken off. In the pickup table Z is the pickup Z.';
+    expect(riggingFootnotes(false)).toEqual([origin]);
+    // The bridge table has no X, Y or Z, so the origin sentence is the same with a bridge listed, and only the guide sentence is added.
+    expect(riggingFootnotes(false, true)).toEqual([origin, BRIDGE_GUIDE_SENTENCE]);
     expect(typedValuesOnSummary([], [], table.rows)).toBe(true);
     expect(typedValuesOnSummary([], [], [])).toBe(false);
     const withBridge = drawTexts(layoutRiggingPage({ rows: [], fixations: [], bridges: table, typedValues: true, subtitle: '', notes: '', qr: qrMatrix('x'), qrUrl: 'x' }, estimateWidth).ops);
@@ -361,7 +355,7 @@ describe('the small print of the rigging summary', () => {
     expect(without).not.toContain('Cable bridge pickup loads use simple maths');
     expect(bridge.text).toContain('as a continuous beam over equal spans on rigid supports');
     const pdf = (bridges: typeof table | undefined) => drawTexts(layoutRiggingPage({ rows: [], fixations: [], ...(bridges ? { bridges } : {}), subtitle: '', notes: '', qr: qrMatrix('x'), qrUrl: 'x' }, estimateWidth).ops).join(' ');
-    const table = bridgeTable(cableBridges(bridgeDoc().cableBridges), NOT_STATED);
+    const table = bridgeTable(cableBridges(bridgeDoc().cableBridges));
     expect(pdf(table)).toContain('Cable bridge pickup loads use simple maths');
     expect(pdf(undefined)).not.toContain('Cable bridge pickup loads use simple maths');
   });

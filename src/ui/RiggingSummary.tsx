@@ -1,20 +1,16 @@
 import { EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, extraTableRows, extrasUsed, mirrorWeightNotes, pickupTableRows, weightTableColumns, weightTableRows, type FixationRow, type RiggingRow, type RiggingWeight } from '../engine/sheet';
 import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE } from '../engine/extra-points';
-import { BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_NOTE, BRIDGE_WEIGHTS_TITLE, type BridgeTable } from '../engine/cable-bridges';
-import { RIGGING_PICKUP_COLUMNS, RIGGING_PICKUP_LEFT_COLUMNS } from '../print/pdf-layout';
-import { MISSING_FIGURE_SENTENCE, summaryRatingNotes } from '../print/small-print';
+import { BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_TITLE, type BridgeTable } from '../engine/cable-bridges';
+import { RIGGING_PICKUP_COLUMNS, RIGGING_PICKUP_LEFT_COLUMNS, RIGGING_PICKUP_RATING_COLUMN } from '../print/pdf-layout';
+import { RatingCell } from '../print/RatingCell';
+import { summaryRatingNotes } from '../print/small-print';
 import { NOT_STATED } from './format';
 
-export function RiggingSummary({ rows, weights = [], fixations = [], points = [], bridges, bridgeWeights, carts = null }: { rows: readonly RiggingRow[]; weights?: readonly RiggingWeight[]; fixations?: readonly FixationRow[]; points?: readonly string[][]; bridges?: BridgeTable; bridgeWeights?: BridgeTable; carts?: string | null }) {
+export function RiggingSummary({ rows, weights = [], fixations = [], points = [], bridges, bridgeWeights }: { rows: readonly RiggingRow[]; weights?: readonly RiggingWeight[]; fixations?: readonly FixationRow[]; points?: readonly string[][]; bridges?: BridgeTable; bridgeWeights?: BridgeTable }) {
   const used = extrasUsed(rows);
   return (
     <section className="panel" aria-labelledby="rigging-heading">
       <h2 id="rigging-heading">Rigging summary</h2>
-      {carts ? (
-        <p className="muted" data-testid="rigging-carts">
-          {carts}
-        </p>
-      ) : null}
       {rows.length === 0 ? (
         <p className="muted">No flown array in this report has a pickup position.</p>
       ) : (
@@ -38,7 +34,7 @@ export function RiggingSummary({ rows, weights = [], fixations = [], points = []
                       <th key={k} scope="row">{v}</th>
                     ) : (
                       <td key={k} className={RIGGING_PICKUP_LEFT_COLUMNS.includes(k) ? undefined : 'n'}>
-                        {v}
+                        {k === RIGGING_PICKUP_RATING_COLUMN ? <RatingCell text={v} /> : v}
                       </td>
                     ),
                   )}
@@ -193,7 +189,6 @@ export function RiggingSummary({ rows, weights = [], fixations = [], points = []
               ))}
             </tbody>
           </table>
-          <p className="muted">{BRIDGE_WEIGHTS_NOTE}</p>
         </div>
       ) : null}
       {fixations.length > 0 ? (
@@ -228,9 +223,6 @@ export function RiggingSummary({ rows, weights = [], fixations = [], points = []
           {t}
         </p>
       ))}
-      <p className="muted" data-testid="rigging-footnote">
-        {MISSING_FIGURE_SENTENCE}
-      </p>
     </section>
   );
 }

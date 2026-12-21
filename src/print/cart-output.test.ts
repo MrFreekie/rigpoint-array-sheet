@@ -248,14 +248,10 @@ describe('the carts of the system', () => {
     expect(systemLine(one)).toBeNull();
   });
 
-  it('is one line on the rigging summary page, under the show line', () => {
-    const line = systemLine(doc('a'));
+  it('is left off the rigging summary page: the summary has no line about the carts of the system', () => {
     const base = { rows: [], fixations: [], subtitle: 'Main stage', notes: '', qr: [[true]], qrUrl: 'https://example.com/' };
-    const withLine = layoutRiggingPage({ ...base, carts: line }, estimateWidth);
-    const without = layoutRiggingPage(base, estimateWidth);
-    const text = withLine.ops.filter((o): o is Extract<DrawOp, { op: 'text' }> => o.op === 'text').map((o) => o.text);
-    expect(text.join(' ')).toContain('Carts in the system: 14 KARA II carts');
-    expect(withLine.height - without.height).toBeGreaterThan(8 * 1.25 - 0.001);
-    expect(layoutRiggingPage({ ...base, carts: null }, estimateWidth)).toEqual(without);
+    const text = layoutRiggingPage(base, estimateWidth).ops.filter((o): o is Extract<DrawOp, { op: 'text' }> => o.op === 'text').map((o) => o.text);
+    expect(text.join(' ')).not.toContain('Carts in the system');
+    expect(layoutRiggingPage({ ...base, carts: systemLine(doc('a')) } as typeof base, estimateWidth)).toEqual(layoutRiggingPage(base, estimateWidth));
   });
 });
