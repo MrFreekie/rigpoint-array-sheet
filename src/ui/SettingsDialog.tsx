@@ -1,18 +1,19 @@
 // Settings: the choices that apply to the whole job rather than to one card. The cart sizes, the side labels, the value written
 // for each plot symbol, and whether the exact mirror images are shown. Each keeps its saved behaviour and is switched off in a read-only
-// file. The Origin (P0) note, the ground offset every array uses and the venue sit under the rigging plot preview.
+// file. The Origin (P0) note and the venue sit under the rigging plot preview.
 
 import { useId, useState } from 'react';
-import { CART_SIZE_MAX, defaultCartSizes, sizeFor, type CartSize } from '../engine/carts';
-import { readTyped } from '../engine/typed-number';
-import { GRID_DEFAULT_M, GRID_MAX_M, GRID_MIN_M, gridText, parseGridM } from '../engine/grid';
+import { checkCartSize, defaultCartSizes, parseCartSize, sizeFor, type CartSize } from '../engine/carts';
+import { checkGrid, GRID_DEFAULT_M, GRID_MAX_M, GRID_MIN_M, gridText, parseGridM } from '../engine/grid';
 import { isTypingPrefix, isValidPrefix, PREFIX_MAX, PREFIXES_DEFAULT, prefixesOf, sharedPrefixes } from '../engine/prefixes';
 import { cleanSymbolValue, DEFAULT_SYMBOL_VALUES, SHAPE_NAME, SHAPES, SYMBOL_VALUE_MAX, symbolValue, type Shape } from '../engine/markers';
+import { CART_SIZE_LIMIT, GRID_LIMIT } from '../engine/typed-limits';
 import { Dialog } from './Dialog';
 import type { Doc, Job } from './document';
 import type { SheetModel } from './sheet-model';
 import { SymbolIcon } from './SymbolIcon';
 import { LogoField } from './LogoField';
+import { TypedInput } from './TypedInput';
 
 interface Props {
   doc: Doc;
@@ -45,50 +46,42 @@ export function reportTypes(model: SheetModel): string[] {
   return out;
 }
 
-/** One type's boxes per cart. Blank means the type is not cut into carts. A value that is not a whole number from 1 to 24 is not kept. */
+/**
+ * One type's boxes per cart. Blank means the type is not cut into carts. Digits only, from 1 to 24: anything else stays in the box,
+ * red, with the message, and the type is not cut into carts until it is fixed. The red text lasts as long as Settings is open.
+ */
 function SizeField({ type, size, disabled, onSize }: { type: string; size: number | undefined; disabled: boolean; onSize: (size: number | undefined) => void }) {
   const id = useId();
   const [text, setText] = useState(size === undefined ? '' : String(size));
   // When the size changes from outside (Reset to the usual sizes), show it. Adjusting state while rendering, not in an effect.
+  // A size this box set itself is the one its text reads as, and the text stays as typed.
   const [seen, setSeen] = useState(size);
   if (size !== seen) {
     setSeen(size);
-    setText(size === undefined ? '' : String(size));
+    if (size !== (parseCartSize(text) ?? undefined)) setText(size === undefined ? '' : String(size));
   }
-  const n = /^\d+$/.test(text.trim()) ? Number(text.trim()) : NaN;
-  const bad = text.trim() !== '' && !(Number.isInteger(n) && n >= 1 && n <= CART_SIZE_MAX);
   return (
     <div className="settings-size">
       <label htmlFor={id}>
         {type}
       </label>
-      <input
+      <TypedInput
         id={id}
-        type="text"
         inputMode="numeric"
         value={text}
         disabled={disabled}
-        maxLength={12}
         placeholder="one block"
-        aria-invalid={bad}
-        aria-describedby={bad ? `${id}-error` : undefined}
         autoComplete="off"
-        onChange={(e) => {
-          // What is not a whole number is kept in the box, with the message, and not turned into another figure.
-          const next = e.target.value;
+        unit="whole"
+        check={checkCartSize}
+        example="4"
+        limit={CART_SIZE_LIMIT.limitText}
+        consequence="This type is not cut into carts until it is fixed."
+        onText={(next) => {
           setText(next);
-          if (next.trim() === '') onSize(undefined);
-          else if (/^\d+$/.test(next.trim())) {
-            const k = Number(next.trim());
-            if (k >= 1 && k <= CART_SIZE_MAX) onSize(k);
-          }
+          onSize(parseCartSize(next) ?? undefined);
         }}
       />
-      {bad ? (
-        <span id={`${id}-error`} className="field-error">
-          Enter a whole number from 1 to {CART_SIZE_MAX}, or leave it blank.
-        </span>
-      ) : null}
     </div>
   );
 }
@@ -179,41 +172,37 @@ function PrefixField({ label, value, usual, disabled, onValue }: { label: string
 function GridField({ value, disabled, onValue }: { value: number; disabled: boolean; onValue: (m: number) => void }) {
   const id = useId();
   const [text, setText] = useState(gridText(value));
+  // The grid in use is 10 m whenever the box cannot be read, so the text a box set itself is the one its figure reads as.
   const [seen, setSeen] = useState(value);
   if (value !== seen) {
     setSeen(value);
-    setText(gridText(value));
+    if (value !== (parseGridM(text) ?? GRID_DEFAULT_M)) setText(gridText(value));
   }
-  const bad = text.trim() !== '' && parseGridM(text) === null;
   return (
     <div className="field">
       <label htmlFor={id}>Grid size (m)</label>
-      <input
+      <TypedInput
         id={id}
-        type="text"
         inputMode="decimal"
         value={text}
         disabled={disabled}
-        maxLength={20}
-        aria-invalid={bad}
         aria-describedby={`${id}-hint`}
         autoComplete="off"
-        onChange={(e) => {
-          // A comma is a decimal point and "m" may follow. Anything else stays in the box, with the message.
-          const next = readTyped(e.target.value, 'm');
+        unit="m"
+        check={checkGrid}
+        example="10"
+        limit={GRID_LIMIT.limitText}
+        consequence={`The grid uses ${GRID_DEFAULT_M} m until it is fixed.`}
+        onText={(next) => {
           setText(next);
-          const m = parseGridM(next);
-          if (m !== null) onValue(m);
+          onValue(parseGridM(next) ?? GRID_DEFAULT_M);
         }}
         onBlur={() => {
-          if (text.trim() === '') {
-            onValue(GRID_DEFAULT_M);
-            setText(gridText(GRID_DEFAULT_M));
-          }
+          if (text.trim() === '') setText(gridText(GRID_DEFAULT_M));
         }}
       />
-      <span id={`${id}-hint`} className={bad ? 'field-error' : 'field-hint'}>
-        {bad ? `Enter a number from ${GRID_MIN_M} to ${GRID_MAX_M}.` : `The spacing of the grid lines on the plot, from ${GRID_MIN_M} to ${GRID_MAX_M} m. Usually ${GRID_DEFAULT_M}. It does not change the scale.`}
+      <span id={`${id}-hint`} className="field-hint">
+        {`The spacing of the grid lines on the plot, from ${GRID_MIN_M} to ${GRID_MAX_M} m. Usually ${GRID_DEFAULT_M}. It does not change the scale.`}
       </span>
     </div>
   );
@@ -280,7 +269,7 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
               Symbols
             </h4>
             <span className="field-hint">
-              The value written for each pickup symbol in the plot table, the key and the symbol lists. Change one to suit the show, for example 1.5 t. A blank field goes back to the usual value.
+              The rating written for each pickup symbol, for example 1.5 t or 500 kg. It is printed beside the load, and these values drive the OVER mark: a pickup is flagged when the report's total array weight is over its rating. The starting values print as default until you type one. A blank field goes back to the starting value.
             </span>
             <div className="settings-sizes">
               {SHAPES.map((shape) => (

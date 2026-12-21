@@ -54,6 +54,10 @@ export interface PlotPoint {
   load: number | null;
   /** True when an additional weight typed in the app is part of load. */
   typed?: boolean;
+  /** True when the report's total array weight is over the rating written for this pickup's symbol. The typed weight is not counted. */
+  over?: boolean;
+  /** What the rating comparison read for this pickup: the value written for its symbol, what that reads as, the array weight it was compared with, and whether nobody typed the value. Absent when no comparison was made. */
+  rating?: { text: string; kg: number | null; arrayKg: number | null; isDefault: boolean };
   /** On a front pickup whose array also has a rear one: the plan distance between the two, in metres to 2 decimals. */
   spacing: number | null;
   /** The symbol chosen for this pickup. */

@@ -7,7 +7,7 @@ import { estimateWidth, IMAGE_W, layoutCardImage, wrap, type DrawOp } from './ar
 import { cardContent } from './card-content';
 import { CREDIT_TEXT } from './footer';
 
-const ctx = { show: 'Main stage', venue: 'Grand Hall', status: 'issued' as const, revision: 'B', zAxisZero: 'Arena floor' };
+const ctx = { show: 'Main stage', venue: 'Grand Hall', status: 'issued' as const, revision: 'Rev B', zAxisZero: 'Arena floor' };
 const docA = newDoc(parseFixture('a'), 'a.pdf');
 const docB = newDoc(parseFixture('b'), 'b.pdf');
 const docD = newDoc(parseFixture('d'), 'd.pdf');
@@ -43,6 +43,13 @@ describe('wrap', () => {
 });
 
 describe('layoutCardImage', () => {
+  it('draws a line of its own that a newer revision replaced the sheet, only when it did', () => {
+    const entry = sheetModel(docA, true).entries.find((e) => e.column.name === 'KARA II L Main')!;
+    const replaced = layoutCardImage(cardContent(entry, { ...ctx, replaced: true }), options);
+    expect(texts(replaced.ops)).toContain('This revision was replaced by a newer one.');
+    expect(texts(layoutCardImage(cardContent(entry, ctx), options).ops)).not.toContain('This revision was replaced by a newer one.');
+  });
+
   it('draws every fact and every enclosure row of a flown array', () => {
     const c = content(docA, 'KARA II L Main');
     const layout = layoutCardImage(c, options);
@@ -50,8 +57,12 @@ describe('layoutCardImage', () => {
     expect(layout.width).toBe(IMAGE_W);
     expect(t).toContain('KARA II L Main');
     expect(t).toContain('MAINS · vertical, flown array');
-    expect(t).toContain('Main stage · Grand Hall · Issued Rev B');
-    expect(t).toContain('Z-axis zero: Arena floor');
+    expect(t).toContain('Main stage · Venue: Grand Hall · Issued Rev B');
+    // With no offset in use the Soundvision Z zero is named in the key under the table, and with one it has a line of its own.
+    expect(c.zAxisZero).toBeNull();
+    expect(t.join(' ')).toContain('Heights are from the Soundvision origin: Arena floor. No build level offset.');
+    const offset = cardContent({ ...sheetModel(docA, false).entries.find((e) => e.column.name === 'KARA II L Main')!, offset: { value: 0.5, badField: null } }, ctx);
+    expect(texts(layoutCardImage(offset, options).ops)).toContain('Soundvision Z zero: Arena floor');
     for (const [label, value] of c.facts) {
       expect(t).toContain(label);
       expect(t).toContain(value);
@@ -155,10 +166,10 @@ describe('fixations on the card', () => {
   it('draws the heading and every fixation in the image, under the facts and above the enclosures', () => {
     const layout = layoutCardImage(stack, options);
     const t = texts(layout.ops);
-    for (const word of ['Fixations', 'X (m)', 'Y (m)', 'Z (m)', 'Fr', 'Fl', 'Rr', 'Rl', '-2.84', '-2.16', '4.6', '3.9']) expect(t).toContain(word);
+    for (const word of ['Fixations from Soundvision origin', 'X (m)', 'Y (m)', 'Z (m)', 'Fr', 'Fl', 'Rr', 'Rl', '-2.84', '-2.16', '4.6', '3.9']) expect(t).toContain(word);
     const at = (text: string) => layout.ops.find((o) => o.op === 'text' && o.text === text) as Extract<DrawOp, { op: 'text' }>;
-    expect(at('Fixations').y).toBeGreaterThan(at('Azimuth').y);
-    expect(at('Fixations').y).toBeLessThan(at('Type').y);
+    expect(at('Fixations from Soundvision origin').y).toBeGreaterThan(at('Azimuth').y);
+    expect(at('Fixations from Soundvision origin').y).toBeLessThan(at('Type').y);
   });
 
   it('cuts a very long fixation name so it stays in its column', () => {
@@ -173,6 +184,6 @@ describe('fixations on the card', () => {
     const without = layoutCardImage({ ...stack, fixations: [] }, options).height;
     expect(layoutCardImage(stack, options).height - without).toBe(5 * 25 + 14);
     const plain = content(docA, 'X8 2');
-    expect(texts(layoutCardImage(plain, options).ops)).not.toContain('Fixations');
+    expect(texts(layoutCardImage(plain, options).ops)).not.toContain('Fixations from Soundvision origin');
   });
 });

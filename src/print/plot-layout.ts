@@ -10,20 +10,22 @@ import { type ExtraPoint } from '../engine/extra-points';
 import { kgText } from '../engine/extra-weight';
 import { markerPrims, SHAPES, symbolValue, type Shape, type SymbolValues } from '../engine/markers';
 import { type PlotArray, type PlotPoint, type Pt2 } from '../engine/plot';
+import { comparePoints, loadWithMark, OVER_RATING_MARK } from '../engine/sheet';
 import { pickupName } from '../engine/types';
 import { UNDERLAY_STEPS, type UnderlayLayer } from '../engine/underlay';
 import { NOT_STATED } from '../ui/format';
 import { clipMiddle, clipToWidth, wrap, type Measure } from './array-image';
+import { DRAFT_GREY } from './draft-mark';
 import { CREDIT_TEXT } from './footer';
 import { CLOUD_LINK_HEADING, CLOUD_LINK_LABEL } from '../files/cloud-url';
 import { QUIET } from './qr';
 import { PT_PER_MM } from './pdf-layout';
-import { plotSmallPrint, TYPED_MARK } from './small-print';
+import { plotSmallPrint, ratingNotes, TYPED_MARK, type RatedPickup } from './small-print';
 
 export const PLOT_W_MM = 284;
 export const PLOT_H_MM = 198;
 
-type PlotColor = 'ink' | 'grey' | 'grid' | 'dot' | 'axisX' | 'axisY' | 'under0' | 'under1' | 'under2' | 'under3';
+type PlotColor = 'mark' | 'ink' | 'grey' | 'grid' | 'dot' | 'axisX' | 'axisY' | 'under0' | 'under1' | 'under2' | 'under3';
 
 export type PlotOp =
   | { op: 'line'; x1: number; y1: number; x2: number; y2: number; width: number; color: PlotColor; dash?: number[] }
@@ -31,14 +33,15 @@ export type PlotOp =
   | { op: 'segs'; pts: number[]; width: number; color: PlotColor }
   | { op: 'image'; x: number; y: number; w: number; h: number; href: string }
   | { op: 'circle'; cx: number; cy: number; r: number; width: number; color: PlotColor; fill: boolean }
-  | { op: 'text'; x: number; y: number; text: string; size: number; bold: boolean; align: 'left' | 'center' | 'right'; color: PlotColor };
+  // A text with `rotate` is turned that many degrees anticlockwise as it reads and is centred, across and up, on x, y.
+  | { op: 'text'; x: number; y: number; text: string; size: number; bold: boolean; align: 'left' | 'center' | 'right'; color: PlotColor; rotate?: number };
 
 export type PlotPalette = Record<PlotColor, string>;
 
 /** On screen the axes are red and green and the array Position is red. */
-export const SCREEN_PALETTE: PlotPalette = { ink: '#000000', grey: '#555555', grid: '#d6d6d6', dot: '#d00000', axisX: '#d00000', axisY: '#0a8a0a', under0: '#8c8c8c', under1: '#a6a6a6', under2: '#c0c0c0', under3: '#d8d8d8' };
+export const SCREEN_PALETTE: PlotPalette = { mark: DRAFT_GREY, ink: '#000000', grey: '#555555', grid: '#d6d6d6', dot: '#d00000', axisX: '#d00000', axisY: '#0a8a0a', under0: '#8c8c8c', under1: '#a6a6a6', under2: '#c0c0c0', under3: '#d8d8d8' };
 /** On paper the axes are black and grey and the dot is black. */
-export const PRINT_PALETTE: PlotPalette = { ink: '#000000', grey: '#555555', grid: '#d0d0d0', dot: '#000000', axisX: '#000000', axisY: '#555555', under0: '#8c8c8c', under1: '#a6a6a6', under2: '#c0c0c0', under3: '#d8d8d8' };
+export const PRINT_PALETTE: PlotPalette = { mark: DRAFT_GREY, ink: '#000000', grey: '#555555', grid: '#d0d0d0', dot: '#000000', axisX: '#000000', axisY: '#555555', under0: '#8c8c8c', under1: '#a6a6a6', under2: '#c0c0c0', under3: '#d8d8d8' };
 
 /** The standard ratios, 1:n, the plot may use. The largest drawing that fits is chosen. */
 const STANDARD_RATIOS = [50, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 2500];
@@ -58,9 +61,12 @@ export const CHECK_BAR_TEXT = 'This bar is 100 mm long when printed at 100 perce
 const DOWNLOAD_NOTE = 'For the right scale, print the file from Download PDF at 100 percent.';
 
 // The page, in millimetres.
-const FRAME = { x0: 0, y0: 15, x1: 210, y1: 176 };
-const COLUMN = { x0: 214, w: 70 };
-const COLUMN_WIDTHS = [6.5, 13.6, 7.6, 8.7, 8, 8.4, 8.4, 8.8];
+const FRAME = { x0: 0, y0: 20, x1: 210, y1: 176 };
+/** Where the table and the key beside the plan start. The status line of an Issued sheet runs only as far as the plan, so they stay where they were. */
+const COLUMN_TOP = 15;
+const COLUMN = { x0: 213, w: 71 };
+// Load takes four digits, two decimals, a star and the over rating mark. Symbol takes the value written for it and "def.".
+const COLUMN_WIDTHS = [6.5, 12.5, 7.8, 9.4, 10, 8, 8, 8.8];
 const COLUMN_HEADS: readonly (readonly string[])[] = [['Point'], ['Array'], ['Pickup'], ['Load kg'], ['Symbol'], ['X (m)'], ['Y (m)'], ['Spacing', '(m)']];
 const ROW_MM = 4;
 /** The dashes of the lines a cable pick is found from. */
@@ -107,9 +113,11 @@ export interface PlotInput {
   mirrorWeights?: readonly string[];
   /** How far the person moved the venue along Y, in metres, or 0. Said in the key when a venue is drawn. */
   venueMoveY?: number;
+  /** The names of the venue layers that are on and how many layers the file holds. Said in the key when a venue is drawn. */
+  venueLayers?: { on: readonly string[]; total: number };
   /** The value written for each of the four symbols, such as "1 t". */
   symbolValues: Readonly<SymbolValues>;
-  /** The line under the heading: show, venue and Z-axis zero. */
+  /** The line under the heading: show, venue and Soundvision Z zero. */
   subtitle: string;
   /** The second line under the heading: company, system engineer and revision, with the empty ones left out. */
   details?: string;
@@ -121,6 +129,10 @@ export interface PlotInput {
   cloud?: { url: string; qr: boolean[][] };
   /** e.g. "Draft Rev B". */
   status: string;
+  /** True for a Draft: a large DRAFT mark is drawn under every page. */
+  draft?: boolean;
+  /** The line an Issued sheet prints in the small print of the plot, or blank. */
+  statusLine?: string;
   /** The footer for page n of the plot pages, counting from 0. */
   footer: (page: number) => string;
 }
@@ -386,9 +398,9 @@ function arrow(ops: PlotOp[], x1: number, y1: number, x2: number, y2: number, co
 const LOGO_BOX_MM = { w: 40, h: 13 };
 const LOGO_RIGHT_MM = 34;
 
-/** The line under the plot heading, cut to the width of the line but never in its Z-axis zero: the show and venue give way first. */
+/** The line under the plot heading, cut to the width of the line but never in its Soundvision Z zero: the show and venue give way first. */
 function clipSubtitle(subtitle: string, width: number, measure: Measure): string {
-  const at = subtitle.lastIndexOf(' · Z-axis zero: ');
+  const at = subtitle.lastIndexOf(' · Soundvision Z zero: ');
   if (at < 0 || measure(subtitle, 8, false) <= width) return clipToWidth(subtitle, 8, false, width, measure);
   const tail = subtitle.slice(at);
   const room = width - measure(tail, 8, false);
@@ -404,10 +416,17 @@ const headerOps = (input: PlotInput, title: string, ratio: number, measure: Meas
   const approval = input.approval ? clipApproval(input.approval, (t) => measure(t, 7, false) <= lineW * 0.6) : '';
   if (input.details) ops.push(text(0, 11.1, clipToWidth(input.details, 7, false, lineW - (approval ? measure(approval, 7, false) + 2 * PT_PER_MM : 0), measure), 7));
   if (approval) ops.push(text(lineW / PT_PER_MM, 11.1, approval, 7, { align: 'right' }));
+  // The status line of an Issued sheet, in its own words at the size of the details, under the title block, as wide as the plan: at most two lines.
+  if (input.statusLine) wrap(input.statusLine, 7, false, FRAME.x1 * PT_PER_MM, measure).slice(0, 2).forEach((line, i) => ops.push(text(0, 14.9 + i * 2.6, line, 7)));
   ops.push(text(PLOT_W_MM, 0.4, input.status.toUpperCase(), 6, { bold: true, align: 'right' }));
   ops.push(text(PLOT_W_MM, 3.8, ratio > 0 ? `Plan view, scale 1:${ratio}` : 'Plan view', 6, { align: 'right' }));
   return ops;
 };
+
+/** The large DRAFT mark of a Draft, across the middle of the page and under everything else. Every page of the plot carries it, on screen, in print, in the PDF and in the image. */
+export const DRAFT_MARK = { text: 'DRAFT', size: 130, angle: 35 };
+const draftOps = (input: Pick<PlotInput, 'draft'>): PlotOp[] =>
+  input.draft ? [{ op: 'text', x: PLOT_W_MM / 2, y: PLOT_H_MM / 2, text: DRAFT_MARK.text, size: DRAFT_MARK.size, bold: true, align: 'center', color: 'mark', rotate: DRAFT_MARK.angle }] : [];
 
 function footerOps(input: PlotInput, page: number, measure: Measure): PlotOp[] {
   const t = clipToWidth(input.footer(page), 6, false, PLOT_W_MM * PT_PER_MM, measure);
@@ -416,8 +435,12 @@ function footerOps(input: PlotInput, page: number, measure: Measure): PlotOp[] {
 
 /** The table rows as strings. */
 export function tableRow(p: PlotPoint, values: Readonly<SymbolValues>): string[] {
-  return [p.label, p.source, p.single ? 'Single' : pickupName(p), p.load === null ? NOT_STATED : `${p.load}${p.typed ? TYPED_MARK : ''}`, symbolValue(values, p.marker.shape), p.at.x.toFixed(2), p.at.y.toFixed(2), p.spacing === null ? '' : p.spacing.toFixed(2)];
+  const symbol = symbolValue(values, p.marker.shape);
+  return [p.label, p.source, p.single ? 'Single' : pickupName(p), loadWithMark(p.load === null ? NOT_STATED : `${p.load}${p.typed ? TYPED_MARK : ''}`, p.over === true, OVER_RATING_MARK), p.rating?.isDefault === true ? `${symbol} ${DEFAULT_RATING_SHORT}` : symbol, p.at.x.toFixed(2), p.at.y.toFixed(2), p.spacing === null ? '' : p.spacing.toFixed(2)];
 }
+
+/** What the plot's narrow Symbol column prints after a rating nobody typed. The summary writes "default". */
+export const DEFAULT_RATING_SHORT = 'def.';
 
 type Placed = ExtraPoint & { at: Pt2 };
 
@@ -508,17 +531,42 @@ const SMALL_LINE_MM = (5 / PT_PER_MM) * 1.2;
 const KEY_NOTE_PITCH_MM = 2.4;
 
 /** The lines under the key's symbols: which way is which, and the venue when one is drawn. */
-function keyNoteLines(input: Pick<PlotInput, 'venue' | 'venueMoveY'>, measure: Measure): string[] {
-  const notes = ['+X is towards house left and +Y towards the audience.', ...(input.venue && input.venue.length > 0 ? [venueNote(input.venueMoveY ?? 0)] : [])];
+function keyNoteLines(input: Pick<PlotInput, 'venue' | 'venueMoveY' | 'venueLayers'>, measure: Measure): string[] {
+  const notes = ['+X is towards house left and +Y towards the audience.', ...(input.venue && input.venue.length > 0 ? [venueNote(input)] : [])];
   return notes.flatMap((t) => wrap(t, 5, false, COLUMN.w * PT_PER_MM, measure));
 }
 
-/** What the key says about the venue drawn under the plot. Not a clearance drawing, and moved when the person moved it. */
-export const venueNote = (moveY: number): string =>
-  `Venue: pale plan lines from an imported file, shade follows height, not a clearance drawing${moveY === 0 ? '' : `. Moved ${moveY > 0 ? '+' : ''}${moveY} m along Y`}.`;
+/** The names of the layers that are on are listed when there are few of them and they are short. */
+const LAYER_NAMES_MAX = 3;
+const LAYER_NAMES_CHARS = 60;
+
+/**
+ * What the key and the DXF notes say about the venue drawn under the plot: a design and visual guide for the crew, the
+ * Soundvision origin governs, which layers are on, the move when there is one, and the shade. Step 0, the lowest part of
+ * the venue, is the darkest grey. The one source of this text for every output.
+ */
+export function venueNote(input: Pick<PlotInput, 'venueMoveY' | 'venueLayers'>): string {
+  const moveY = input.venueMoveY ?? 0;
+  const layers = input.venueLayers;
+  const names = layers && layers.on.length <= LAYER_NAMES_MAX && layers.on.join(', ').length <= LAYER_NAMES_CHARS ? `: ${layers.on.join(', ')}` : '';
+  return [
+    'Venue lines are a design and visual guide for crew on site.',
+    'The Soundvision origin governs.',
+    ...(layers ? [`${layers.on.length} of ${layers.total} ${layers.total === 1 ? 'layer' : 'layers'} on${names}.`] : []),
+    ...(moveY === 0 ? [] : [`Venue moved ${moveY > 0 ? '+' : ''}${moveY} m along Y.`]),
+    'Shade follows height, darker is lower.',
+    'Not a clearance drawing.',
+  ].join(' ');
+}
+
+/** The notes about ratings for the plot's small print and the DXF notes: from the pickups the plot lists, one source for both. */
+export function plotRatingNotes(input: Pick<PlotInput, 'points'>): string[] {
+  const rated: RatedPickup[] = input.points.flatMap((p) => (p.rating ? [{ name: p.label, symbol: p.rating.text, ratingKg: p.rating.kg, arrayKg: p.rating.arrayKg, over: p.over === true, isDefault: p.rating.isDefault }] : []));
+  return ratingNotes(rated, 'plot', input.points.some((p) => p.typed === true));
+}
 
 function smallPrint(input: Omit<PlotInput, 'footer'>, measure: Measure): { lines: string[]; top: number } {
-  const lines = wrap(plotSmallPrint(input.typedValues === true, placedBridgesOf(input).length > 0, input.mirrorWeights), 5, false, COLUMN.w * PT_PER_MM, measure);
+  const lines = wrap(plotSmallPrint(input.typedValues === true, placedBridgesOf(input).length > 0, input.mirrorWeights, plotRatingNotes(input)), 5, false, COLUMN.w * PT_PER_MM, measure);
   return { lines, top: PLOT_H_MM - 6 - lines.length * SMALL_LINE_MM - 1 };
 }
 
@@ -526,7 +574,8 @@ const cloudTop = (smallTop: number) => smallTop - CLOUD_BOX_MM - 1.5;
 
 function tableLinesOf(input: PlotInput): TableLine[] {
   return [
-    ...input.points.map((p) => ({ cells: tableRow(p, input.symbolValues), name: p.source })),
+    // The pickups in point number order, as on the summary, so PA10 comes after PA9 whatever the order on the plan.
+    ...[...input.points].sort((p, q) => comparePoints(p.label, q.label)).map((p) => ({ cells: tableRow(p, input.symbolValues), name: p.source })),
     // Every placed point is in the table, like every pickup, even one outside a plot that cannot fit, so the page count agrees.
     ...placedExtras(input).map((p) => {
       const cells = extraTableRow(p, input.symbolValues);
@@ -536,9 +585,12 @@ function tableLinesOf(input: PlotInput): TableLine[] {
   ];
 }
 
-/** How many rows of the table go on the first page. With a cloud link the table stops early enough to leave room for it under the key. */
+/**
+ * How many rows of the table go on the first page. The table stops early enough to leave room for the key and its notes above the
+ * small print, which grows with the status line, the venue note, the mirror note and the typed sentence, and, with a cloud link,
+ * for the link too. When even one row leaves no room the page reports overflow.
+ */
 export function firstPageRows(input: Omit<PlotInput, 'footer'>, measure: Measure): number {
-  if (!input.cloud) return PLOT_TABLE_ROWS;
   const all = tableLinesOf({ ...input, footer: () => '' });
   const outlines = input.showOutlines !== false;
   const keys =
@@ -550,9 +602,10 @@ export function firstPageRows(input: Omit<PlotInput, 'footer'>, measure: Measure
     (placedBridgesOf(input).length > 0 ? 1 : 0);
   // Under the table: a space, the Key heading, its entries and the two lines of pickup symbols.
   const under = 4 + 4.2 + keys * 4 + 8 + keyNoteLines(input, measure).length * KEY_NOTE_PITCH_MM;
-  const room = cloudTop(smallPrint(input, measure).top) - 1;
+  const smallTop = smallPrint(input, measure).top;
+  const room = (input.cloud ? cloudTop(smallTop) : smallTop) - 1;
   let rows = Math.min(PLOT_TABLE_ROWS, all.length);
-  while (rows > 1 && tableOps(all.slice(0, rows), 0, FRAME.y0, measure).bottom + under > room) rows--;
+  while (rows > 1 && tableOps(all.slice(0, rows), 0, COLUMN_TOP, measure).bottom + under > room) rows--;
   return rows < all.length ? rows : PLOT_TABLE_ROWS;
 }
 
@@ -724,7 +777,7 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
   const pages: PlotPage[] = [];
 
   // ---- The plan ----
-  const ops: PlotOp[] = [];
+  const ops: PlotOp[] = [...draftOps(input)];
   const { ratio, fits, s, ox, oy, X, Y, bounds, inside } = fitOf(input);
   const arrays = fits ? input.arrays : input.arrays.filter((a) => (a.corners ?? []).every((c) => inside(c.x, c.y)) && inside(a.position.x, a.position.y));
   const kept = new Set(arrays.map((a) => a.index));
@@ -788,9 +841,8 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
   arrow(ops, ox0, oy0, ox0, oy0 - 14, 'axisY');
   ops.push(text(ox0 + 15, oy0 - 3.4, '+X', 6, { bold: true, color: 'axisX' }), text(ox0 + 1.2, oy0 - 18.6, '+Y', 6, { bold: true, color: 'axisY' }));
   plan.texts.push({ kind: 'axis', text: '+X', bold: true, x: ox0 + 15, y: oy0 - 3.4, size: 6 }, { kind: 'axis', text: '+Y', bold: true, x: ox0 + 1.2, y: oy0 - 18.6, size: 6 });
-  // A venue moved along Y is named in the label, as in Soundvision origin Y+5m, then the reference text.
-  const move = input.venue && input.venue.length > 0 && input.venueMoveY ? ` Y${input.venueMoveY > 0 ? '+' : ''}${input.venueMoveY}m` : '';
-  const originFull = `Soundvision origin${move}${input.origin.trim() ? `: ${input.origin.trim()}` : ''}`;
+  // The label never names the venue move: that stays in the venue note.
+  const originFull = input.origin.trim() ? `Soundvision origin: ${input.origin.trim()}` : 'Origin location not typed';
   occupied.push({ x0: ox0, y0: oy0 - 14, x1: ox0 + 18, y1: oy0 + 0.5 }, { x0: ox0 - 0.5, y0: oy0 - 20, x1: ox0 + 4, y1: oy0 });
 
   // Which way is which.
@@ -910,7 +962,7 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
   const requests: LabelRequest[] = points.map((p, i) => ({
     anchor: markerRects[i] as Rect,
     ignore: [boxRects.get(p.arrayIndex)].filter((r): r is Rect => !!r),
-    lines: [{ text: `${p.label}  ${p.load === null ? 'load not stated' : `${p.load}${p.typed ? TYPED_MARK : ''} kg`}`, bold: true }],
+    lines: [{ text: `${p.label}  ${p.load === null ? 'load not stated' : `${p.load}${p.typed ? TYPED_MARK : ''} kg`}${p.over === true ? ` ${OVER_RATING_MARK}` : ''}`, bold: true }],
   }));
   extras.forEach((p, i) => requests.push({ anchor: extraRects[i] as Rect, lines: [{ text: p.weight === null ? p.label : `${p.label}  ${kgText(p.weight)}${TYPED_MARK} kg`, bold: true }] }));
   bridgePickups.forEach((p) => {
@@ -1027,7 +1079,7 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
   }
 
   // ---- The side column: table, legend, small print ----
-  const tbl = tableOps(first, COLUMN.x0, FRAME.y0, measure);
+  const tbl = tableOps(first, COLUMN.x0, COLUMN_TOP, measure);
   ops.push(...tbl.ops);
   let y = tbl.bottom + 4;
   const sw = 6;
@@ -1082,8 +1134,9 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
   for (let i = 0; i < more.length; i += CONTINUED_ROWS) {
     const rows = more.slice(i, i + CONTINUED_ROWS);
     const page = pages.length;
-    const cont: PlotOp[] = [...headerOps(input, 'Rigging plot (continued)', 0, measure)];
-    cont.push(...tableOps(rows, 0, FRAME.y0, measure).ops);
+    const cont: PlotOp[] = [...draftOps(input), ...headerOps(input, 'Rigging plot (continued)', 0, measure)];
+    // Under the status line of an Issued sheet when there is one, which runs across the top of every page.
+    cont.push(...tableOps(rows, 0, input.statusLine ? FRAME.y0 : COLUMN_TOP, measure).ops);
     cont.push(...footerOps(input, page, measure));
     pages.push({ ops: cont, ratio: 0, overflow: false });
   }

@@ -46,7 +46,7 @@ test('a cable bridge with four pickups lands on the plot with its loads, mirrors
   await expect(weights).toContainText('300');
   await expect(weights).toContainText('A bridge weight is never added to an array weight or total.');
   const saved = await save(page);
-  expect(saved.json['format']).toBe('arraysheet/27');
+  expect(saved.json['format']).toBe('arraysheet/28');
   const [saved1] = saved.json['cable_bridges'] as { weight: string; mirror: boolean; x: string; pickups: unknown[] }[];
   expect(saved1).toMatchObject({ x: '-10', weight: '300', mirror: true });
   expect(saved1?.pickups).toHaveLength(4);
@@ -66,9 +66,12 @@ test('the prefix of the bridge labels is set in Settings, and an additional weig
   // The prefix is not a box of the bridge any more.
   await expect(bridge.getByLabel('Label prefix')).toHaveCount(0);
   await bridge.getByLabel('Additional weight (kg), pickup 1').fill('10');
-  // Only a weight can be typed.
+  // Only a weight can be typed: anything else stays in the box, red, and counts as blank.
   await bridge.getByLabel('Additional weight (kg), pickup 1').pressSequentially('x');
-  await expect(bridge.getByLabel('Additional weight (kg), pickup 1')).toHaveValue('10');
+  await expect(bridge.getByLabel('Additional weight (kg), pickup 1')).toHaveValue('10x');
+  await expect(bridge.getByLabel('Additional weight (kg), pickup 1')).toHaveAttribute('aria-invalid', 'true');
+  await bridge.getByLabel('Additional weight (kg), pickup 1').fill('10');
+  await expect(bridge.getByLabel('Additional weight (kg), pickup 1')).not.toHaveAttribute('aria-invalid', 'true');
   await expect(bridge.getByTestId('bridge-label')).toHaveText(['CB1', 'CB2', 'CB3']);
   await dialog.getByRole('button', { name: 'Close' }).click();
   await inSettings(page, async (settings) => {
@@ -181,14 +184,16 @@ test('a figure that is wrong stops the bridge being placed and says which to che
   await expect(where).toContainText('Not placed: check the width');
   await bridge.getByLabel('Width (m)').fill('0.3');
   await expect(where).not.toContainText('Not placed');
-  // The wrong figure is saved as typed and the file opens with the bridge still not placed.
+  // The wrong figure is saved as typed, so the file opens with the bridge still not placed and the box still red.
   await bridge.getByLabel('Azimuth (degrees)').fill('400');
   await dialog.getByRole('button', { name: 'Close' }).click();
   const saved = await save(page);
   expect((saved.json['cable_bridges'] as { azimuth: string }[])[0]?.azimuth).toBe('400');
   await openJson(page, 'bridge.arraysheet.json', saved.text);
   await page.getByTestId('cable-bridges-button').click();
-  await expect(page.getByRole('dialog', { name: 'Cable bridges' }).getByTestId('cable-bridge-where')).toContainText('Not placed: check the azimuth');
+  const reopenedDialog = page.getByRole('dialog', { name: 'Cable bridges' });
+  await expect(reopenedDialog.getByTestId('cable-bridge-where')).toContainText('Not placed: check the azimuth');
+  await expect(reopenedDialog.getByLabel('Azimuth (degrees)')).toHaveAttribute('aria-invalid', 'true');
   // Remove pickup takes the last one that is not an end one, and Remove bridge takes the bridge.
   const reopened = page.getByRole('dialog', { name: 'Cable bridges' });
   const first = reopened.getByTestId('cable-bridge').first();

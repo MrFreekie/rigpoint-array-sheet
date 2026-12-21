@@ -475,13 +475,17 @@ export function parseSoundvision(items: readonly TextItem[]): ParseResult {
   }
   finishSource();
 
-  if (document.weightUnit === null) problems.push({ level: 'error', source: null, message: msg.missingUnit('weight unit') });
-  else if (document.weightUnit !== 'kg')
-    problems.push({ level: 'error', source: null, message: msg.unitProblem('The weight unit', document.weightUnit, 'kg') });
-  if (document.distanceUnit === null) problems.push({ level: 'error', source: null, message: msg.missingUnit('distance unit') });
-  else if (document.distanceUnit !== 'm')
-    problems.push({ level: 'error', source: null, message: msg.unitProblem('The distance unit', document.distanceUnit, 'metres') });
-  if (sources.length === 0) problems.push({ level: 'error', source: null, message: msg.NOT_A_REPORT });
+  if (sources.length === 0) {
+    // Not a report: that is the one thing to say, first. Units that are missing from something that is no report are not a second problem.
+    problems.push({ level: 'error', source: null, message: msg.NOT_A_REPORT });
+  } else {
+    if (document.weightUnit === null) problems.push({ level: 'error', source: null, message: msg.missingUnit('weight unit') });
+    else if (document.weightUnit !== 'kg')
+      problems.push({ level: 'error', source: null, message: msg.unitProblem('The weight unit', document.weightUnit, 'kg') });
+    if (document.distanceUnit === null) problems.push({ level: 'error', source: null, message: msg.missingUnit('distance unit') });
+    else if (document.distanceUnit !== 'm')
+      problems.push({ level: 'error', source: null, message: msg.unitProblem('The distance unit', document.distanceUnit, 'metres') });
+  }
 
   function finishSource() {
     if (!source) return;

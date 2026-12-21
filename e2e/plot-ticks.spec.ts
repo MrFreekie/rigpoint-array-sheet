@@ -61,7 +61,7 @@ test('the choices are saved with the file and come back', async ({ page }) => {
   await onPlot(page, OUT).uncheck();
   await printPlot(page).uncheck();
   const saved = await save(page);
-  expect(saved.json['format']).toBe('arraysheet/27');
+  expect(saved.json['format']).toBe('arraysheet/28');
   expect((saved.json['plot'] as boolean[]).filter((p) => !p)).toHaveLength(1);
   expect(saved.json['print_plot']).toBe(false);
 });
@@ -101,12 +101,12 @@ test('Show position and Show outlines take the dots, the boxes and their key ent
   await expect(keyEntry(page, BOX_KEY)).toHaveCount(1);
 });
 
-test('the row under the plot keeps the origin, the ground offset, Print rigging plot and Download DXF together, inside the page, with the plot still in its white frame', async ({ page }) => {
+test('the row under the plot keeps the origin, Print rigging plot and Download DXF together, inside the page, with the plot still in its white frame', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
   const row = plotControls(page);
   await expect(row.getByLabel('Origin (P0)')).toBeVisible();
-  await expect(row.getByLabel('Ground offset for every array (m)')).toBeVisible();
+  await expect(row.getByLabel(/offset/)).toHaveCount(0);
   await expect(row.getByLabel(/Print rigging plot/)).toBeVisible();
   await expect(row.getByRole('button', { name: 'Download DXF' })).toBeVisible();
   const box = await row.boundingBox();
@@ -120,14 +120,13 @@ test('the row under the plot keeps the origin, the ground offset, Print rigging 
   await expect(frame).toHaveCSS('padding-top', '14px');
 });
 
-test('the origin and the ground offset are switched off on a read-only file, and the row still has Print rigging plot', async ({ page }) => {
+test('the origin is switched off on a read-only file, and the row still has Print rigging plot', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
-  await page.getByLabel('Status').selectOption('approved');
+  await page.getByLabel('Status').selectOption('issued');
   await save(page);
   const row = plotControls(page);
   await expect(row.getByLabel('Origin (P0)')).toBeDisabled();
-  await expect(row.getByLabel('Ground offset for every array (m)')).toBeDisabled();
   await expect(row.getByLabel(/Print rigging plot/)).toBeEnabled();
 });
 
@@ -189,7 +188,7 @@ test.describe('printing', () => {
   test('on a read-only file Show position and Show outlines work for this session, and are not saved', async ({ page }) => {
     await start(page);
     await openPdf(page, samplePdf('a'));
-    await page.getByLabel('Status').selectOption('approved');
+    await page.getByLabel('Status').selectOption('issued');
     const approved = await save(page);
     await expect(showPosition(page)).toBeEnabled();
     await expect(showOutlines(page)).toBeEnabled();
@@ -202,7 +201,7 @@ test.describe('printing', () => {
   test('on a read-only file the choices still work for this session, and are not saved', async ({ page }) => {
     await start(page);
     await openPdf(page, samplePdf('a'));
-    await page.getByLabel('Status').selectOption('approved');
+    await page.getByLabel('Status').selectOption('issued');
     const approved = await save(page);
     await expect(page.locator('.tag-check', { hasText: 'READ-ONLY' })).toBeVisible();
     await expect(onPlot(page, OUT)).toBeEnabled();

@@ -17,7 +17,7 @@ import { layoutPocketCard, PT_PER_MM, ptToPx } from './pdf-layout';
 import { plotDxf } from './plot-dxf';
 import { plotContent } from './plot-input';
 
-const ctx = { show: 'Main stage', venue: 'Grand Hall', status: 'issued' as const, revision: 'B', zAxisZero: 'Arena floor' };
+const ctx = { show: 'Main stage', venue: 'Grand Hall', status: 'issued' as const, revision: 'Rev B', zAxisZero: 'Arena floor' };
 const FIXTURES = ['a', 'b', 'c', 'd', 'e'] as const;
 const docOf = (name: (typeof FIXTURES)[number]) => newDoc(parseFixture(name), `${name}.pdf`);
 const mm = (n: number) => n * PT_PER_MM;
@@ -54,6 +54,14 @@ describe('the columns of the card table', () => {
     const rows = cardContent(entryOf(set, 'KARA II L Main'), ctx).rows;
     expect(rows[1]?.slice(at, at + 2)).toEqual(['4', '0']);
     expect(rows[0]?.slice(at, at + 2)).toEqual(['', '']);
+  });
+
+  it('hold text as typed, with no space at either end, and a single digit as a digit', () => {
+    const set = withPatch(withPatch(withPatch(docOf('a'), 0, 0, 'feeder', 'L12-04'), 0, 0, 'way', ' A '), 0, 1, 'feeder', '7');
+    const content = cardContent(entryOf(set, 'KARA II L Main'), ctx);
+    const at = content.columns.indexOf('Feeder');
+    expect(content.rows[0]?.slice(at, at + 2)).toEqual(['L12-04', 'A']);
+    expect(content.rows[1]?.slice(at, at + 2)).toEqual(['7', '']);
   });
 
   it('leave room: the fixed columns of the widest table leave Type at least 35 mm of the 93 mm card', () => {
@@ -121,6 +129,61 @@ describe('the pocket card in the PDF', () => {
     }
   });
 
+  it('draws a feeder or way typed as text as plain centred text with no chip, and keeps a digit on its chip', () => {
+    const doc = withPatch(withPatch(withPatch(docOf('a'), 0, 0, 'feeder', 'L12-04'), 0, 0, 'way', 'A'), 0, 1, 'way', '3');
+    const laid = card(doc, 'KARA II L Main');
+    const boxes = laid.ops.filter((o): o is Extract<DrawOp, { op: 'rect' }> => o.op === 'rect' && o.fill !== null && o.fill !== '#e4e4e4' && o.w < mm(5));
+    // Thirty cells, and the two that hold text have no box at all.
+    expect(boxes).toHaveLength(28);
+    expect(boxes.filter((o) => o.fill === PATCH_COLOURS['3'].fill)).toHaveLength(1);
+    const typed = text(laid.ops).filter((o) => o.text === 'L12-04' || o.text === 'A');
+    expect(typed.map((o) => o.text).sort()).toEqual(['A', 'L12-04']);
+    for (const o of typed) {
+      expect(o.align).toBe('center');
+      expect(o.bold).toBe(false);
+      expect(o.size).toBe(7);
+    }
+  });
+
+  it('cuts a feeder or way that is wider than its column with an ellipsis, so the row keeps its height', async () => {
+    const pdf = await PDFDocument.create();
+    const regular = await pdf.embedFont(StandardFonts.Helvetica);
+    const wide = withPatch(withPatch(docOf('a'), 0, 0, 'feeder', 'MMMMMM'), 0, 0, 'way', 'WWWWWW');
+    const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+    // Measured in Helvetica, as the PDF is.
+    const helvetica = (t: string, size: number, isBold: boolean) => (isBold ? bold : regular).widthOfTextAtSize(t, size);
+    const laid = layoutPocketCard(cardContent(entryOf(wide, 'KARA II L Main'), ctx), helvetica);
+    const cells = text(laid.ops).filter((o) => /^[MW]+…?$/.test(o.text) && o.size === 7);
+    expect(cells).toHaveLength(2);
+    for (const o of cells) expect(o.text.endsWith('…')).toBe(true);
+    expect(regular.widthOfTextAtSize(cells.find((o) => o.text.startsWith('M'))?.text ?? '', 7)).toBeLessThanOrEqual(mm(CARD_TABLE_WIDTHS_MM['Feeder'] ?? 0));
+    expect(regular.widthOfTextAtSize(cells.find((o) => o.text.startsWith('W'))?.text ?? '', 7)).toBeLessThanOrEqual(mm(CARD_TABLE_WIDTHS_MM['Way'] ?? 0));
+    expect(laid.height).toBe(layoutPocketCard(cardContent(entryOf(docOf('a'), 'KARA II L Main'), ctx), helvetica).height);
+  });
+
+  it('keeps the usual values of a loom whole in their columns: six digits in Way, and a mix of capitals and digits in Feeder', async () => {
+    const pdf = await PDFDocument.create();
+    const regular = await pdf.embedFont(StandardFonts.Helvetica);
+    expect(regular.widthOfTextAtSize('000000', 7) + 4).toBeLessThanOrEqual(mm(CARD_TABLE_WIDTHS_MM['Way'] ?? 0));
+    expect(regular.widthOfTextAtSize('LB12-4', 7) + 4).toBeLessThanOrEqual(mm(CARD_TABLE_WIDTHS_MM['Feeder'] ?? 0));
+  });
+
+  it('keeps a six character feeder and way such as MC12-3 and LOOM12 whole, in the PDF drawing and in the image, in Helvetica', async () => {
+    const pdf = await PDFDocument.create();
+    const regular = await pdf.embedFont(StandardFonts.Helvetica);
+    const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+    const helvetica = (t: string, size: number, isBold: boolean) => (isBold ? bold : regular).widthOfTextAtSize(t, size);
+    for (const value of ['MC12-3', 'LOOM12']) {
+      for (const column of ['Feeder', 'Way']) expect(regular.widthOfTextAtSize(value, 7) + 4, `${value} in ${column}`).toBeLessThanOrEqual(mm(CARD_TABLE_WIDTHS_MM[column] ?? 0));
+    }
+    const doc = withPatch(withPatch(withPatch(withPatch(docOf('a'), 0, 0, 'feeder', 'MC12-3'), 0, 0, 'way', 'LOOM12'), 0, 1, 'feeder', 'LOOM12'), 0, 1, 'way', 'MC12-3');
+    const content = cardContent(entryOf(doc, 'KARA II L Main'), ctx);
+    const kept = text(layoutPocketCard(content, helvetica).ops).filter((o) => o.size === 7 && /^(MC12-3|LOOM12)…?$/.test(o.text));
+    expect(kept.map((o) => o.text)).toEqual(['MC12-3', 'LOOM12', 'LOOM12', 'MC12-3']);
+    const image = layoutCardImage(content, { footer: '', draft: false }, helvetica);
+    expect(image.ops.filter((o) => o.op === 'text' && /^(MC12-3|LOOM12)…?$/.test(o.text)).map((o) => (o.op === 'text' ? o.text : ''))).toEqual(['MC12-3', 'LOOM12', 'LOOM12', 'MC12-3']);
+  });
+
   it('draws an empty pencil box in every blank feeder and way cell: white, with a thin black outline, and no digit', () => {
     const laid = card(docOf('a'), 'KARA II L Main');
     const boxes = laid.ops.filter((o): o is Extract<DrawOp, { op: 'rect' }> => o.op === 'rect' && o.fill !== null && o.fill !== '#e4e4e4' && o.w < mm(5));
@@ -176,6 +239,8 @@ describe('the card as an image', () => {
     expect(chips).toHaveLength(30);
     expect(chips.find((o) => o.fill === '#ffffff')?.stroke).toBe('#000000');
     expect(chips.find((o) => o.fill === '#000000')?.stroke).toBeNull();
+    const wordy = layoutCardImage(cardContent(entryOf(withPatch(docOf('a'), 0, 0, 'feeder', 'L12-04'), 'KARA II L Main'), ctx), options, estimateWidth);
+    expect(text(wordy.ops).find((o) => o.text === 'L12-04')?.align).toBe('center');
     for (const o of chips) {
       expect(o.x).toBeGreaterThanOrEqual(0);
       expect(o.x + o.w).toBeLessThanOrEqual(laid.width);

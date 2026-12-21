@@ -24,6 +24,26 @@ const readAutosave = async (store: AutosaveStore): Promise<Restorable | null> =>
   return r;
 };
 
+describe('a safety copy of a version 27 file', () => {
+  it('opens unlocked and says it becomes read-only when saved', async () => {
+    const store = memoryStore();
+    const doc = newDoc(parseFixture('a'), 'a.pdf');
+    await writeAutosave(store, doc, '0.1.0');
+    const f = JSON.parse(store.record!.text) as Record<string, unknown>;
+    f['format'] = 'arraysheet/27';
+    f['status'] = 'approved';
+    f['job'] = { ...(f['job'] as object), default_offset: '' };
+    delete f['revision_date'];
+    delete f['replaced'];
+    store.record = { ...store.record!, text: JSON.stringify(f) };
+    const back = await readAutosave(store);
+    expect(back?.doc.status).toBe('issued');
+    expect(back?.doc.locked).toBe(false);
+    expect(back?.warning).toMatch(/This copy was saved as Approved.*It becomes read-only when you save it\./);
+    expect(back?.warning).not.toMatch(/has opened read-only|create a new revision/i);
+  });
+});
+
 describe('autosave', () => {
   it('gives nothing back when nothing was kept', async () => {
     expect(await readAutosave(memoryStore())).toBeNull();
@@ -43,6 +63,25 @@ describe('autosave', () => {
     expect(back?.doc.offsets).toEqual({ 2: '0.5' });
     expect(back?.doc.fileName).toBe('Main stage.arraysheet.json');
     expect(back?.doc.savedKey).toBeNull();
+  });
+
+  it('keeps a red box blank, as a save does, and says which box when the copy is restored', async () => {
+    const store = memoryStore();
+    const doc = newDoc(parseFixture('a'), 'a.pdf');
+    const i = doc.result.report.sources.findIndex((src) => src.name === 'KARA II L Main');
+    doc.extras[i] = { front: '12,5', rear: '' };
+    doc.depths[i] = '1.5';
+    await writeAutosave(store, doc, '0.1.0');
+    expect(store.record?.blanked).toEqual(['KARA II L Main: additional weight']);
+    const back = await readAutosave(store);
+    expect(back?.doc.extras).toEqual({});
+    expect(back?.doc.depths).toEqual({ [i]: '1.5' });
+    expect(back?.warning).toBe('The safety copy held this red box blank: KARA II L Main: additional weight.');
+    // A copy with nothing red, or one kept before the names were stored, restores with nothing to say.
+    doc.extras[i] = { front: '12.5', rear: '' };
+    await writeAutosave(store, doc, '0.1.0');
+    expect(store.record?.blanked).toBeUndefined();
+    expect((await readAutosave(store))?.warning).toBeNull();
   });
 
   it('replaces the earlier copy as the person keeps working', async () => {

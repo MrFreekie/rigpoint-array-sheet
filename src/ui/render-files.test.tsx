@@ -13,9 +13,11 @@ const noop = () => {};
 describe('JobForm status and revision', () => {
   it('offers every status and explains the lock', () => {
     const html = renderToStaticMarkup(<JobForm doc={doc()} locked={false} onJob={noop} onStatus={noop} onRevision={noop} onApproval={noop} />);
-    for (const label of ['Draft', 'Issued', 'Approved', 'Superseded']) expect(html).toContain(`>${label}</option>`);
-    expect(html).toContain('Approved and superseded files are read-only.');
-    expect(html).toContain('Blank for the first issue, then A, B, C.');
+    for (const label of ['Draft', 'Issued']) expect(html).toContain(`>${label}</option>`);
+    expect(html).not.toContain('Approved</option>');
+    expect(html).not.toContain('Superseded</option>');
+    expect(html).toContain('An Issued file is read-only.');
+    expect(html).toContain('Free text, up to 20 characters, such as Rev 3 or Option 2.');
     expect(html).not.toContain('disabled');
   });
 
@@ -30,7 +32,7 @@ describe('JobForm status and revision', () => {
     d.approvedBy = 'Sam Example';
     d.approvedOn = '2026-10-23';
     const html = renderToStaticMarkup(<JobForm doc={d} locked={false} onJob={noop} onStatus={noop} onRevision={noop} onApproval={noop} />);
-    expect(html).toContain('Approved by');
+    expect(html).toContain('Approved by (person or department)');
     expect(html).toContain('value="Sam Example"');
     expect(html).toContain('maxLength="60"');
     expect(html).toContain('value="2026-10-23"');
@@ -39,8 +41,9 @@ describe('JobForm status and revision', () => {
 
   it('shows the revision that was typed', () => {
     const d = doc();
-    d.revision = 'B';
-    expect(renderToStaticMarkup(<JobForm doc={d} locked={false} onJob={noop} onStatus={noop} onRevision={noop} onApproval={noop} />)).toContain('value="B"');
+    d.revision = 'Rev B';
+    expect(renderToStaticMarkup(<JobForm doc={d} locked={false} onJob={noop} onStatus={noop} onRevision={noop} onApproval={noop} />)).toContain('value="Rev B"');
+    expect(renderToStaticMarkup(<JobForm doc={d} locked={false} onJob={noop} onStatus={noop} onRevision={noop} onApproval={noop} />)).toContain('maxLength="20"');
   });
 });
 
@@ -67,8 +70,21 @@ describe('CompareDialog', () => {
   });
 
   it('says it keeps what was typed', () => {
-    expect(html).toContain('Your show details, ground offsets, titles, notes, plot symbols, additional weights and cable patches are kept');
+    expect(html).toContain('Your show details, build level offsets, titles, notes, plot symbols, additional weights and cable patches are kept');
     expect(html).toContain('An array you deleted comes back if the new PDF has it');
+  });
+
+  it('tells a position or azimuth that moved by how far, and offers each renamed array as a tick box that starts unticked', () => {
+    const moved: Change[] = [{ kind: 'changed', array: 'A', what: 'Azimuth', saved: '0', now: '10', difference: '+10 deg' }];
+    const offered = [{ from: 3, to: 5, fromName: 'Old left', toName: 'New left' }];
+    const out = renderToStaticMarkup(<CompareDialog changes={moved} sourceName="n.pdf" offered={offered} chosen={[]} onChoose={noop} onUpdate={noop} onKeep={noop} />);
+    expect(out).toContain('was <q>0</q>, now <q>10</q> (+10 deg)');
+    expect(out).toContain('data-testid="rename-offer"');
+    expect(out).toMatch(/<input type="checkbox"\/?>? ?(?:[^>]*)\/?> Treat Old left as New left/);
+    expect(out).not.toMatch(/checked/);
+    const ticked = renderToStaticMarkup(<CompareDialog changes={moved} sourceName="n.pdf" offered={offered} chosen={[3]} onChoose={noop} onUpdate={noop} onKeep={noop} />);
+    expect(ticked).toMatch(/checked/);
+    expect(html).not.toContain('rename-offer');
   });
 
   it('lists at most 60 differences and says how many more', () => {

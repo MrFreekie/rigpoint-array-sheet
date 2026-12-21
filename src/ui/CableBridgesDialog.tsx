@@ -4,6 +4,7 @@
 import { useId, useState } from 'react';
 import {
   BRIDGE_FIELD,
+  BRIDGE_FIGURE_MAX,
   bridgeLoadText,
   BRIDGE_PICKUPS_MIN,
   BRIDGE_WIDTH_DEFAULT,
@@ -11,13 +12,15 @@ import {
   bridgeNotPlacedText,
   bridgeSizeText,
   CABLE_BRIDGES_MAX,
-  isTypingAzimuth,
-  isTypingBridgeCoord,
-  isTypingLength,
-  isTypingWidth,
-  isValidAzimuth,
-  isValidLength,
-  isValidWidth,
+  AZIMUTH_LIMIT_TEXT,
+  checkAzimuth,
+  checkBridgeCoord,
+  checkBridgeHeight,
+  checkBridgeWeight,
+  checkLength,
+  checkWidth,
+  LENGTH_LIMIT_TEXT,
+  WIDTH_LIMIT_TEXT,
   maxPickups,
   parseLength,
   newCableBridge,
@@ -29,12 +32,15 @@ import {
   type BridgePlot,
   type CableBridge,
 } from '../engine/cable-bridges';
-import { isValidCoord } from '../engine/extra-points';
-import { isTypingExtra, isValidExtra, parseExtra, TYPED_MARK } from '../engine/extra-weight';
+import { checkExtra, parseExtra, TYPED_MARK } from '../engine/extra-weight';
 import type { SymbolValues } from '../engine/markers';
+import { ADDITIONAL_WEIGHT_LIMIT, BRIDGE_WEIGHT_LIMIT, COORD_XY_LIMIT, COORD_Z_LIMIT } from '../engine/typed-limits';
 import { Dialog } from './Dialog';
 import { TypedInput } from './TypedInput';
 import { SymbolSelect } from './PointsDialogs';
+
+/** What a bridge figure that cannot be used does to the bridge: it is never read as another figure. */
+const NOT_PLACED = 'The bridge is not placed until it is fixed.';
 
 /** The words under each bridge's pickups: the loads are a guide, not a rating, and the person checks them. */
 export const BRIDGE_HINT =
@@ -42,7 +48,7 @@ export const BRIDGE_HINT =
 
 /** Said once at the top of the box, and again in the user guide: the order of the letters and the datum of the heights. */
 const BRIDGE_INTRO =
-  'A cable bridge carries cable runs between array pickups. Type where its first end is, its length and azimuth, and the weight of the bridge with its cable run. The pickups are spread evenly along it, no closer than a metre on the plan. Bridges are lettered A, B, C in the order of this list, and a mirror takes the next letter. Heights are the Z heights you typed, with no ground offset taken off. Point 2 is point 1 plus the rise, so Z only sets heights and a tilt.';
+  'A cable bridge carries cable runs between array pickups. Type where its first end is, its length and azimuth, and the weight of the bridge with its cable run. The pickups are spread evenly along it, no closer than a metre on the plan. Bridges are lettered A, B, C in the order of this list, and a mirror takes the next letter. Heights are the Z heights you typed, with no build level offset taken off. Point 2 is point 1 plus the rise, so Z only sets heights and a tilt.';
 
 interface Props {
   bridges: readonly CableBridge[];
@@ -115,7 +121,10 @@ export function CableBridgesDialog({ bridges, placed, symbolValues, otherLabels 
           const n = b.pickups.length;
           // The labels of this bridge and its mirror that more than one point on the plot carries.
           const clashes = [...new Set(placed.filter((p) => p.source === i).flatMap((p) => p.pickups.map((q) => q.label)))].filter((l) => repeated.has(l));
-          const coord = (key: 'x' | 'y' | 'z1' | 'z2', name: string) => (
+          const coord = (key: 'x' | 'y' | 'z1' | 'z2', name: string) => {
+            const height = key === 'z1' || key === 'z2';
+            const range = height ? COORD_Z_LIMIT : COORD_XY_LIMIT;
+            return (
             <label className="field" htmlFor={`${id}-${key}${i}`}>
               <span>{name}</span>
               <TypedInput
@@ -123,15 +132,19 @@ export function CableBridgesDialog({ bridges, placed, symbolValues, otherLabels 
                 inputMode="decimal"
                 value={b[key]}
                 disabled={locked}
-                aria-invalid={!isValidCoord(b[key])}
+                maxLength={BRIDGE_FIGURE_MAX}
                 unit="m"
-                typing={isTypingBridgeCoord}
+                check={height ? checkBridgeHeight : checkBridgeCoord}
                 example="12.5"
+                limit={range.limitText}
+                soft={range.softText}
+                consequence={NOT_PLACED}
                 onText={(text) => set(i, { [key]: text })}
               />
             </label>
-          );
-          const figure = (key: 'length' | 'azimuth' | 'width', name: string, typing: (t: string) => boolean, valid: (t: string) => boolean, blank: string) => (
+            );
+          };
+          const figure = (key: 'length' | 'azimuth' | 'width', name: string, check: typeof checkLength, limit: string, blank: string) => (
             <label className="field" htmlFor={`${id}-${key}${i}`}>
               <span>
                 {name} <span className="muted">{blank}</span>
@@ -141,10 +154,13 @@ export function CableBridgesDialog({ bridges, placed, symbolValues, otherLabels 
                 inputMode="decimal"
                 value={b[key]}
                 disabled={locked}
-                aria-invalid={!valid(b[key])}
+                maxLength={BRIDGE_FIGURE_MAX}
                 unit={key === 'azimuth' ? 'deg' : 'm'}
-                typing={typing}
+                decimals={key === 'azimuth' ? 1 : 2}
+                check={check}
                 example={key === 'azimuth' ? '90' : '2.5'}
+                limit={limit}
+                consequence={NOT_PLACED}
                 onText={(text) => set(i, { [key]: text })}
                 onBlur={key === 'length' ? () => fit(i) : undefined}
               />
@@ -168,9 +184,9 @@ export function CableBridgesDialog({ bridges, placed, symbolValues, otherLabels 
                   {coord('z1', BRIDGE_FIELD.z1)}
                   {coord('z2', BRIDGE_FIELD.z2)}
                 </div>
-                {figure('length', BRIDGE_FIELD.length, isTypingLength, isValidLength, '')}
-                {figure('azimuth', BRIDGE_FIELD.azimuth, isTypingAzimuth, isValidAzimuth, `(blank means ${BRIDGE_AZIMUTH_DEFAULT})`)}
-                {figure('width', BRIDGE_FIELD.width, isTypingWidth, isValidWidth, `(blank means ${BRIDGE_WIDTH_DEFAULT})`)}
+                {figure('length', BRIDGE_FIELD.length, checkLength, LENGTH_LIMIT_TEXT, '')}
+                {figure('azimuth', BRIDGE_FIELD.azimuth, checkAzimuth, AZIMUTH_LIMIT_TEXT, `(blank means ${BRIDGE_AZIMUTH_DEFAULT})`)}
+                {figure('width', BRIDGE_FIELD.width, checkWidth, WIDTH_LIMIT_TEXT, `(blank means ${BRIDGE_WIDTH_DEFAULT})`)}
                 <label className="field" htmlFor={`${id}-w${i}`}>
                   <span>{BRIDGE_FIELD.weight}</span>
                   <TypedInput
@@ -178,10 +194,11 @@ export function CableBridgesDialog({ bridges, placed, symbolValues, otherLabels 
                     inputMode="decimal"
                     value={b.weight}
                     disabled={locked}
-                    aria-invalid={!isValidExtra(b.weight)}
                     unit="kg"
-                    typing={isTypingExtra}
+                    check={checkBridgeWeight}
                     example="12.5"
+                    limit={BRIDGE_WEIGHT_LIMIT.limitText}
+                    soft={BRIDGE_WEIGHT_LIMIT.softText}
                     onText={(text) => set(i, { weight: text })}
                   />
                 </label>
@@ -212,10 +229,11 @@ export function CableBridgesDialog({ bridges, placed, symbolValues, otherLabels 
                               aria-label={`${BRIDGE_FIELD.extra}, pickup ${k + 1}`}
                               value={p.extra}
                               disabled={locked}
-                              aria-invalid={!isValidExtra(p.extra)}
                               unit="kg"
-                              typing={isTypingExtra}
+                              check={checkExtra}
                               example="12.5"
+                              limit={ADDITIONAL_WEIGHT_LIMIT.limitText}
+                              soft={ADDITIONAL_WEIGHT_LIMIT.softText}
                               onText={(text) => setPickup(i, k, { extra: text })}
                             />
                           </td>

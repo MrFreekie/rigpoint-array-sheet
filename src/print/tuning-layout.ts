@@ -5,7 +5,7 @@
 import { CREDIT_TEXT } from './footer';
 import { clipToWidth, wrap, type DrawOp, type ImageLayout, type Measure } from './array-image';
 import { fitApproval, type PanelHeader } from './panel-header';
-import { TUNING_COLUMNS, type TuningRow } from '../ui/tuning-rows';
+import { TUNING_COLUMNS, tuningFootnotes, type TuningRow } from '../ui/tuning-rows';
 
 export const TUNING_TITLE = 'Tuning sheet';
 
@@ -93,11 +93,12 @@ export function layoutTuningPages(input: TuningSheetInput, measure: Measure, geo
   });
 
   const headerH = lineH(font) + 2 * padY;
-  // The Z-axis zero has its own lines and wraps, so it is shown in full.
-  const zeroLines = input.header.zero ? wrap(input.header.zero, small, false, inner, measure) : [];
+  // The Soundvision Z zero and the line that a newer revision replaced this one have lines of their own and wrap, so they are shown in full.
+  const zeroLines = [input.header.zero, input.header.replaced ?? ''].filter(Boolean).flatMap((t) => wrap(t, small, false, inner, measure));
   const topBlockH = lineH(font * 1.6) + lineH(font) + (input.header.details || input.header.approval ? lineH(small) : 0) + zeroLines.length * lineH(small) + font * 0.8;
   const footerH = 2 * lineH(foot) + font * 0.5;
-  const noteH = lineH(small) + font * 0.5;
+  const notes = tuningFootnotes(input.rows);
+  const noteH = notes.length * lineH(small) + font * 0.5;
   const limit = geometry.height === null ? Infinity : geometry.height - margin - footerH;
 
   // Share the rows out over the pages: the heading row repeats at the top of each, and the footnote follows the last row.
@@ -157,6 +158,9 @@ export function layoutTuningPages(input: TuningSheetInput, measure: Measure, geo
       ops.push({ op: 'line', x1: margin, y1: top + row.height, x2: right, y2: top + row.height, width: 0.7, color: '#777' });
       top += row.height;
     }
+
+    // The footnote follows the last row, on the last page.
+    if (n === pages.length - 1) notes.forEach((note, k) => text(clipToWidth(note, small, false, inner, measure), margin, top + font * 0.3 + k * lineH(small), small, { color: GREY }));
 
     const bottom = geometry.height ?? top + noteH + footerH + margin;
     const footY = bottom - margin - footerH + font * 0.5;

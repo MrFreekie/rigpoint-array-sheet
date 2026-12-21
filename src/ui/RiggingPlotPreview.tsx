@@ -1,14 +1,15 @@
-import { useId, useMemo, useRef, useState } from 'react';
-import { localDateText, suggestedDxfName, suggestedPlotImageName } from '../files/file-name';
+import { useMemo, useState } from 'react';
+import { nameDate, suggestedDxfName, suggestedPlotImageName } from '../files/file-name';
 import { downloadBlob } from '../files/download';
 import { canvasMeasurePt, estimateWidth } from '../print/array-image';
 import { PlotSvg } from '../print/PlotSvg';
 import { DXF_MIME, DXF_UNITS_NOTE, plotDxf } from '../print/plot-dxf';
 import { plotContent } from '../print/plot-input';
+import { pageFooterText } from '../print/footer';
 import { layoutPlotPages, SCREEN_PALETTE } from '../print/plot-layout';
 import { ORIGIN_MAX } from '../schema/array-file';
 import type { Underlay } from '../engine/underlay';
-import { effectiveOffset, fileTitle, plotShown, type Doc, type Job, type PlotShow } from './document';
+import { fileTitle, plotShown, type Doc, type Job, type PlotShow } from './document';
 import type { SheetModel } from './sheet-model';
 import { VenueDialog, venueButtonLabel } from './VenueDialog';
 import { CablePicksDialog, CustomPointsDialog, pointsButtonLabel } from './PointsDialogs';
@@ -19,6 +20,14 @@ import { CableBridgesDialog } from './CableBridgesDialog';
 export const PLOT_DEVELOPMENT_NOTE = 'The rigging plot is under development and may include errors. Check it against the Soundvision report.';
 
 const measure = () => (typeof document === 'undefined' ? estimateWidth : canvasMeasurePt());
+
+/** What the plot's downloads need of the app: the export footer, how many items need checking, and the question asked before an Issued sheet from an unsaved file leaves. */
+export interface PlotExport {
+  footer: () => string;
+  checks: number;
+  /** Asks, naming what is being made, and says whether to go on. */
+  confirm: (what: string) => boolean;
+}
 
 /** The rigging plot as it will print, for the arrays on the plot, with the controls that belong to it under it. */
 interface Props {
@@ -33,15 +42,13 @@ interface Props {
   onCablePicks: (picks: CablePick[]) => void;
   onCustomPoints: (points: CustomPoint[]) => void;
   onCableBridges: (bridges: CableBridge[]) => void;
+  plotExport: PlotExport;
   /** Print the rigging plot and the rigging summary without the array cards (the print window also saves as PDF). Null when nothing can be printed. */
   onPrintPlot: (() => void) | null;
   onDownloadPlotPdf: (() => void) | null;
 }
 
-export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, onPlotShow, onUnderlay, onLayer, onCablePicks, onCustomPoints, onCableBridges, onPrintPlot, onDownloadPlotPdf }: Props) {
-  const framesRef = useRef<HTMLDivElement>(null);
-  const hintId = useId();
-  const badDefault = effectiveOffset({ ...doc, offsets: {} }, 0).value === null;
+export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, onPlotShow, onUnderlay, onLayer, onCablePicks, onCustomPoints, onCableBridges, plotExport, onPrintPlot, onDownloadPlotPdf }: Props) {
   const [error, setError] = useState<string | null>(null);
   // Whether the DXF carries the venue. A choice for this download, not saved.
   const [venueInDxf, setVenueInDxf] = useState(false);
@@ -55,23 +62,28 @@ export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, o
   const otherLabels = useMemo(() => [...(content?.points ?? []).map((p) => p.label), ...(content?.extras ?? []).map((p) => p.label)], [content]);
 
   async function onSaveImage() {
+    if (!plotExport.confirm('the image')) return;
     setError(null);
     try {
-      const svgs = Array.from(framesRef.current?.querySelectorAll<SVGSVGElement>('svg') ?? []);
+      // Laid out again for the download, with the export footer on each page, as the PDF is.
+      const content = plotContent(doc, model);
+      const footer = plotExport.footer();
+      const laid = content ? layoutPlotPages({ ...content, footer: (i) => pageFooterText(footer, plotExport.checks, i + 1, pages.length) }, measure()) : [];
       const { plotImageBlob } = await import('../print/plot-image');
-      downloadBlob(suggestedPlotImageName(fileTitle(doc), doc.revision, localDateText()), await plotImageBlob(svgs));
+      downloadBlob(suggestedPlotImageName(fileTitle(doc), doc.revision, nameDate(doc.revisionDate)), await plotImageBlob(laid));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The rigging plot image could not be made.');
     }
   }
 
   function onDownloadDxf() {
+    if (!plotExport.confirm('the DXF')) return;
     setError(null);
     try {
       const content = plotContent(doc, model);
       const text = content ? plotDxf({ ...content, footer: () => '' }, measure(), { venue: venueInDxf }) : null;
       if (text === null) return;
-      downloadBlob(suggestedDxfName(fileTitle(doc), doc.revision, localDateText()), new Blob([text], { type: DXF_MIME }));
+      downloadBlob(suggestedDxfName(fileTitle(doc), doc.revision, nameDate(doc.revisionDate)), new Blob([text], { type: DXF_MIME }));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The DXF could not be made.');
     }
@@ -88,7 +100,7 @@ export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, o
             : 'No array is on the plot. Tick Include on rigging plot on an array card to put it here.'}
         </p>
       ) : (
-        <div ref={framesRef}>
+        <div>
           {pages.map((p, i) => (
             // White space around the page on screen only. The plot stays on white in both themes, as it prints.
             <div key={i} className="plot-frame">
@@ -110,23 +122,6 @@ export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, o
             autoComplete="off"
           />
           <span className="field-hint">Where the Soundvision origin is. Printed on the rigging plot.</span>
-        </label>
-        <label className="field">
-          <span>Ground offset for every array (m)</span>
-          <input
-            type="text"
-            inputMode="decimal"
-            value={doc.job.defaultOffset}
-            disabled={locked}
-            onChange={(e) => onJob({ defaultOffset: e.target.value })}
-            aria-invalid={badDefault}
-            aria-describedby={hintId}
-            placeholder="0"
-            autoComplete="off"
-          />
-          <span id={hintId} className={badDefault ? 'field-error' : 'field-hint'}>
-            {badDefault ? 'Enter a number of metres, such as 0.3.' : 'Taken off the report heights. Each array can have its own.'}
-          </span>
         </label>
         <div className="plot-venue">
           <button type="button" className="button" data-testid="venue-button" onClick={() => setVenueOpen(true)}>
@@ -178,7 +173,7 @@ export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, o
             data-testid="print-plot-button"
             disabled={onPrintPlot === null}
             onClick={() => onPrintPlot?.()}
-            title={onPrintPlot === null ? 'Fix the problems with the report or the ground offsets first' : 'Print the rigging plot and the rigging summary without the array cards'}
+            title={onPrintPlot === null ? 'Fix the problems with the report or the build level offsets first' : 'Print the rigging plot and the rigging summary without the array cards'}
           >
             Print rigging plot and summary
           </button>
@@ -188,7 +183,7 @@ export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, o
             data-testid="download-plot-pdf-button"
             disabled={onDownloadPlotPdf === null}
             onClick={() => onDownloadPlotPdf?.()}
-            title={onDownloadPlotPdf === null ? 'Fix the problems with the report or the ground offsets first' : 'Download the rigging plot and the rigging summary as a PDF, without the array cards'}
+            title={onDownloadPlotPdf === null ? 'Fix the problems with the report or the build level offsets first' : 'Download the rigging plot and the rigging summary as a PDF, without the array cards'}
           >
             Download rigging plot PDF
           </button>

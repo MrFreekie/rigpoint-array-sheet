@@ -5,16 +5,17 @@ import { SHAPES, symbolValue, type PickupSide, type SymbolValues } from '../engi
 import { numberPickups, plotArrays } from '../engine/plot';
 import { prefixesOf } from '../engine/prefixes';
 import { depthOf, markerOf, plotShown, type Doc } from '../files/doc';
-import { choicesFrom, extraFromFor, extraKgFor, type SheetModel } from '../ui/sheet-model';
-import { addKg, sumKg } from '../engine/extra-weight';
-import { mirrorWeightNotes, type PointLabel } from '../engine/sheet';
-import { panelHeader } from './panel-header';
+import { choicesFrom, extraFromFor, extraKgFor, ratingOfFor, type SheetModel } from '../ui/sheet-model';
+import { addKg } from '../engine/extra-weight';
+import { arrayWeights, mirrorWeightNotes, type PointLabel } from '../engine/sheet';
+import { identity, revisionText, statusText } from './panel-header';
 import { riggingSubtitle } from './pdf-layout';
 import { placedLayers } from '../engine/underlay';
 import { parseCoord, pointTableRows } from '../engine/extra-points';
 import { NOT_STATED } from '../ui/format';
 import type { PlotInput } from './plot-layout';
 import { approvalOf } from '../files/approval';
+import { statusLineOf } from './small-print';
 import { cloudUrlOf } from '../files/cloud-url';
 import { qrMatrix } from './qr';
 import { extraPoints, type ExtraPoint } from '../engine/extra-points';
@@ -69,15 +70,19 @@ export function plotContent(doc: Doc, model: SheetModel): PlotContent | null {
     const at = from(arrayIndex, side);
     return markerOf(doc, at.index, at.side);
   };
-  // An additional weight typed for a pickup is added to its motor load and to its array's stated total, in whole hundredths.
+  // An additional weight typed for a pickup is added to its motor load, and the array's total weight is its stated array weight plus what was typed, in whole hundredths.
   const extraOf = extraKgFor(doc, model);
+  // A pickup is flagged when the report's own total array weight is over the rating of its symbol, before anything typed is added.
+  const ratingOf = ratingOfFor(doc, model);
   const points = numberPickups(drawn, undefined, symbolOf, doc.job.prefixPa).map((p) => {
     const extra = extraOf(p.arrayIndex, p.which);
-    return extra === null ? p : { ...p, load: addKg(p.load, extra), typed: true };
+    const r = ratingOf(p.arrayIndex, p.which);
+    const rated = r === null ? p : { ...p, ...(r.over ? { over: true } : {}), rating: { text: r.symbol, kg: r.ratingKg, arrayKg: r.arrayKg, isDefault: r.isDefault } };
+    return extra === null ? rated : { ...rated, load: addKg(p.load, extra), typed: true };
   });
   const arrays = drawn.map((a) => {
-    const extras = a.pickups.map((p) => extraOf(a.index, p.which)).filter((v): v is number => v !== null);
-    return extras.length === 0 || a.totalWeight === null ? a : { ...a, totalWeight: sumKg(a.totalWeight, ...extras), typedTotal: true };
+    const weights = arrayWeights(a.totalWeight, a.pickups.map((p) => extraOf(a.index, p.which)));
+    return !weights.typed || weights.total === null ? a : { ...a, totalWeight: weights.total, typedTotal: true };
   });
   const extraFrom = extraFromFor(model);
   const mirrorWeights = mirrorWeightNotes(arrays.map((a) => ({ source: a.name, extraFrom: a.pickups.some((p) => extraOf(a.index, p.which) !== null) ? extraFrom(a.index) : null })));
@@ -101,13 +106,22 @@ export function plotContent(doc: Doc, model: SheetModel): PlotContent | null {
     symbolValues: Object.fromEntries(SHAPES.map((shape) => [shape, symbolValue(doc.symbolValues, shape)])) as SymbolValues,
     venue: placedLayers(doc.underlay),
     venueMoveY: parseCoord(doc.underlay?.offsetY ?? '') ?? 0,
+    ...(doc.underlay ? { venueLayers: { on: placedLayers(doc.underlay).map((l) => l.name), total: doc.underlay.layers.length } } : {}),
     subtitle: riggingSubtitle(doc.job),
     details: plotDetails(doc),
     approval: approvalOf(doc),
     logo: doc.job.logo,
     ...cloudOf(doc),
-    status: panelHeader(doc).status,
+    status: statusText(identity(doc)),
+    draft: doc.status === 'draft',
+    ...statusLineFor(doc),
   };
+}
+
+/** The printed line for an Issued sheet, or nothing for any other status. */
+function statusLineFor(doc: Doc): Pick<PlotInput, 'statusLine'> {
+  const line = statusLineOf(doc);
+  return line ? { statusLine: line } : {};
 }
 
 function cloudOf(doc: Doc): Pick<PlotInput, 'cloud'> {
@@ -119,5 +133,6 @@ function cloudOf(doc: Doc): Pick<PlotInput, 'cloud'> {
 function plotDetails(doc: Doc): string {
   const company = doc.job.company.trim();
   const engineer = doc.job.engineer.trim();
-  return [company && `Company: ${company}`, engineer && `System engineer: ${engineer}`, doc.revision && `Revision: ${doc.revision}`].filter(Boolean).join(' · ');
+  const revision = revisionText(identity(doc));
+  return [company && `Company: ${company}`, engineer && `System engineer: ${engineer}`, revision && `Revision: ${revision}`].filter(Boolean).join(' · ');
 }

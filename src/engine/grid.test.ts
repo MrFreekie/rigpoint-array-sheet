@@ -4,7 +4,8 @@ import { GRID_DEFAULT_M, gridText, parseGridM } from './grid';
 describe('grid size', () => {
   it('reads whole and half metres from 1 to 100', () => {
     expect(parseGridM('10')).toBe(10);
-    expect(parseGridM(' 2,5 ')).toBe(2.5);
+    expect(parseGridM(' 2.5 ')).toBe(2.5);
+    expect(parseGridM('2,5')).toBeNull();
     expect(parseGridM('100')).toBe(100);
     expect(parseGridM('1')).toBe(1);
   });

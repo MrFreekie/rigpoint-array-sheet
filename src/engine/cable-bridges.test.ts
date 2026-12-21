@@ -11,6 +11,10 @@ import {
   canonicalAzimuth,
   canonicalLength,
   canonicalWidth,
+  savedAzimuth,
+  savedCoord,
+  savedLength,
+  savedWidth,
   isTypingAzimuth,
   isTypingLength,
   isTypingWidth,
@@ -21,15 +25,12 @@ import {
   parseLength,
   parseWidth,
   repeatedLabels,
-  savedAzimuth,
-  savedCoord,
-  savedLength,
-  savedWidth,
   withPickupAdded,
   withPickupRemoved,
   withPickupsFitted,
   type CableBridge,
 } from './cable-bridges';
+import { canonicalCoord } from './extra-points';
 
 const bridge = (patch: Partial<CableBridge> = {}): CableBridge => ({ ...newCableBridge(), x: '0', y: '10', ...patch });
 const withPickups = (n: number, patch: Partial<CableBridge> = {}): CableBridge => bridge({ pickups: Array.from({ length: n }, newBridgePickup), ...patch });
@@ -64,7 +65,8 @@ describe('typed figures', () => {
     expect(parseLength('0')).toBeNull();
     expect(parseLength('2.555')).toBeNull();
     expect(parseAzimuth('-360')).toBe(-360);
-    expect(parseAzimuth('45,5')).toBe(45.5);
+    expect(parseAzimuth('45.5')).toBe(45.5);
+    expect(parseAzimuth('45,5')).toBeNull();
     expect(parseAzimuth('361')).toBeNull();
     expect(parseAzimuth('12.25')).toBeNull();
     expect(parseWidth('0.2')).toBe(0.2);
@@ -223,13 +225,27 @@ describe('cableBridges', () => {
     expect(bridgeNotPlacedText('too close')).toBe('Not placed: pickups under 1 m apart');
   });
 
-  it('is saved as typed when it is not a number, so it reopens as wrong and not as the default', () => {
+  it('is saved as typed when it cannot be used, so it reopens as wrong and not as the default', () => {
     expect(savedAzimuth(' 400 ')).toBe('400');
     expect(savedAzimuth('90.0')).toBe('90');
     expect(savedLength('.5')).toBe('.5');
     expect(savedWidth('')).toBe('');
     expect(savedCoord('1.50')).toBe('1.5');
+    expect(savedCoord('1,5')).toBe('1,5');
     expect(savedCoord('x')).toBe('x');
+  });
+
+  it('is written blank by the canonical functions when it cannot be used, and plainly when it can', () => {
+    expect(canonicalAzimuth(' 400 ')).toBe('');
+    expect(canonicalAzimuth('90.25')).toBe('');
+    expect(canonicalAzimuth('90.0')).toBe('90');
+    expect(canonicalAzimuth('90')).toBe('90');
+    expect(canonicalLength('.5')).toBe('');
+    expect(canonicalLength('2.50')).toBe('2.5');
+    expect(canonicalWidth('')).toBe('');
+    expect(canonicalCoord('1.50')).toBe('1.5');
+    expect(canonicalCoord('x')).toBe('');
+    expect(canonicalCoord('1,5')).toBe('');
   });
 
   it('names the labels that more than one point on the plot carries', () => {

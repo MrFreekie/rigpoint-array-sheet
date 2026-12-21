@@ -34,7 +34,7 @@ describe('sheetModel', () => {
     expect(m.entries[1]?.column.topHeight).toBe(9.4);
   });
 
-  it('collapses a pair whatever offsets are typed: the shown card uses its own offset, else the one on its partner, else the default', () => {
+  it('collapses a pair whatever offsets are typed: the shown card uses its own offset, else the one on its partner, else none', () => {
     const own = docA();
     own.offsets[0] = '0.4';
     own.offsets[1] = '0.2';
@@ -48,10 +48,13 @@ describe('sheetModel', () => {
 
   it('hides heights and flags a bad offset', () => {
     const doc = docA();
-    doc.job.defaultOffset = 'x';
+    doc.offsets[0] = 'x';
     const m = sheetModel(doc, false);
     expect(m.badOffsets).toBe(true);
-    expect(m.entries.every((e) => e.column.topHeight === null && e.column.bottomHeight === null)).toBe(true);
+    // Only the array with the offset that cannot be read loses its heights: no other array is held to it.
+    expect(m.entries[0]?.column.topHeight).toBeNull();
+    expect(m.entries[0]?.column.bottomHeight).toBeNull();
+    expect(m.entries.slice(1).every((e) => e.column.topHeight !== null && e.column.bottomHeight !== null)).toBe(true);
   });
 
   it('is fine with no offsets typed', () => {

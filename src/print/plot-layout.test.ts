@@ -1,7 +1,10 @@
+import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { defaultSymbolValues } from '../engine/markers';
-import { numberPickups, plotArrays } from '../engine/plot';
+import { numberPickups, plotArrays, type PlotPoint } from '../engine/plot';
 import { parseFixture } from '../testing/fixtures';
+import { parseVenue } from '../engine/underlay';
+import { newBridgePickup, newCableBridge } from '../engine/cable-bridges';
 import { newDoc, withDeleted, withPlotPrinted } from '../ui/document';
 import { sheetModel } from '../ui/sheet-model';
 import { NOT_STATED } from '../ui/format';
@@ -9,17 +12,21 @@ import { estimateWidth } from './array-image';
 import { CREDIT_TEXT } from './footer';
 import { PT_PER_MM } from './pdf-layout';
 import { plotContent, plotForPrint } from './plot-input';
+import { PLOT_DEFAULT_SENTENCE, RATING_STANDING_SENTENCE, STATUS_LINE, noArrayWeightSentence, plotRatingSentence } from './small-print';
 import {
   CHECK_BAR_MM,
   CHECK_BAR_TEXT,
   chooseRatio,
   dotRadiusMm,
+  firstPageRows,
   layoutPlotPages,
   markerSizeMm,
+  plotRatingNotes,
   PLOT_H_MM,
   PLOT_TABLE_ROWS,
   PLOT_W_MM,
   plotPageCount,
+  plotRowCount,
   PRINT_PALETTE,
   scaleBarMetres,
   tableRow,
@@ -152,8 +159,8 @@ describe('the plot page', () => {
     expect(texts(ops)).toContain('Soundvision origin: DSE');
   });
 
-  it('names the origin without a note', () => {
-    expect(texts(pages('a', (d) => (d.job.origin = '')).pages[0]!.ops)).toContain('Soundvision origin');
+  it('says the origin location is not typed when there is no note', () => {
+    expect(texts(pages('a', (d) => (d.job.origin = '')).pages[0]!.ops)).toContain('Origin location not typed');
   });
 
   it('leaves out the side labels when they are turned off, and keeps the axes and the origin', () => {
@@ -288,8 +295,9 @@ describe('the plot page', () => {
   });
 
   it('labels each pickup once with its number and load, and shows no height anywhere', () => {
-    const t = texts(pages('c', (d) => (d.job.defaultOffset = '0.5')).pages[0]!.ops);
-    expect(t.filter((x) => x.startsWith('PA5 '))).toEqual(['PA5  379.4 kg']);
+    const t = texts(pages('c', (d) => (d.offsets[0] = '0.5')).pages[0]!.ops);
+    // PA5 is flagged by the default 1 t rating, and the plan label carries the same ! as the table.
+    expect(t.filter((x) => x.startsWith('PA5 '))).toEqual(['PA5  379.4 kg !']);
     expect(t.some((x) => /^-?\d+\.\d\d m( \(|$)/.test(x) || /^Position Z|^Top site/.test(x))).toBe(false);
   });
 
@@ -370,11 +378,11 @@ describe('the plot page', () => {
     expect(t).toContain('footer 0');
   });
 
-  it('continues the table on a second page above 24 points', () => {
-    const base = pages('e').content;
+  it('continues the table on a second page above 24 points, on a report whose key leaves room for 24 rows', () => {
+    const base = pages('c').content;
     const many: Omit<PlotInput, 'footer'> = {
       ...base,
-      points: Array.from({ length: 30 }, (_, i) => ({ ...base.points[i % base.points.length]!, label: `PA${i + 1}`, number: i + 1 })),
+      points: Array.from({ length: 30 }, (_, i) => ({ ...base.points[i % base.points.length]!, label: `PA${i + 1}`, number: i + 1, over: false })),
     };
     const out = layoutPlotPages({ ...many, footer: (i) => `footer ${i}` }, estimateWidth);
     expect(out).toHaveLength(2);
@@ -553,9 +561,9 @@ describe('plotContent', () => {
     const doc = newDoc(parseFixture('a'), 'a.pdf');
     expect(plotContent(doc, sheetModel(doc, false))!.details).toBe('');
     doc.job = { ...doc.job, company: 'Example Audio', engineer: ' A Person ' };
-    doc.revision = 'B';
+    doc.revision = 'Rev B';
     const content = plotContent(doc, sheetModel(doc, false))!;
-    const line = 'Company: Example Audio · System engineer: A Person · Revision: B';
+    const line = 'Company: Example Audio · System engineer: A Person · Revision: Rev B';
     expect(content.details).toBe(line);
     for (const page of layoutPlotPages({ ...content, footer: () => '' }, estimateWidth)) {
       expect(page.ops.some((o) => o.op === 'text' && o.text === line)).toBe(true);
@@ -568,7 +576,8 @@ describe('plotContent', () => {
   it('numbers the same way as the engine', () => {
     const doc = newDoc(parseFixture('e'), 'e.pdf');
     const model = sheetModel(doc, false);
-    expect(plotContent(doc, model)!.points).toEqual(numberPickups(plotArrays(doc.result.report.sources, model.plottedSources).drawn));
+    // The over rating mark is the one addition, and the default rating of 1 t puts it on every pickup of a heavy array.
+    expect(plotContent(doc, model)!.points.map((p) => ({ ...p, over: undefined, rating: undefined }))).toEqual(numberPickups(plotArrays(doc.result.report.sources, model.plottedSources).drawn));
   });
 });
 
@@ -713,8 +722,9 @@ describe('pickup symbols on the plot', () => {
       d.markers = { [i]: { front: choose('half'), rear: choose('one') } };
     });
     const values = usual.content.points.map((q) => tableRow(q, usual.content.symbolValues)[4]);
-    expect(values).toContain('0.5 t');
-    expect(values).toContain('1 t');
+    // Nobody typed these ratings, so each says so, in the short form the narrow column has room for.
+    expect(values).toContain('0.5 t def.');
+    expect(values).toContain('1 t def.');
     const set = pages('c', (d) => {
       d.symbolValues = { ...d.symbolValues, one: '1.5 t', half: '0.4 t' };
       const i = d.result.report.sources.findIndex((s) => s.pickups.length === 2);
@@ -723,8 +733,7 @@ describe('pickup symbols on the plot', () => {
     const changed = set.content.points.map((q) => tableRow(q, set.content.symbolValues)[4]);
     expect(changed).toContain('0.4 t');
     expect(changed).toContain('1.5 t');
-    expect(changed).not.toContain('1 t');
-    expect(changed).not.toContain('0.5 t');
+    expect(changed.some((v) => v?.startsWith('1 t') || v?.startsWith('0.5 t'))).toBe(false);
   });
 
   it('are explained in the key: each of the four shapes with the value written for it', () => {
@@ -797,5 +806,246 @@ describe('arrays with a pickup and no pickup to max depth', () => {
     const { content, pages: p } = pages('c');
     for (const a of content.arrays.filter((x) => x.pickups.length > 0)) expect(a.corners).not.toBeNull();
     expect(texts(p[0]!.ops).some((t) => t.startsWith('No outline'))).toBe(false);
+  });
+});
+
+describe('the DRAFT mark and the status line of the plot', () => {
+  const marks = (ops: PlotOp[]) => ops.filter((o): o is TextOp => o.op === 'text' && o.text === 'DRAFT' && o.rotate !== undefined);
+
+  it('puts one large DRAFT mark first on every page of a Draft, turned and centred on the page, under everything else', () => {
+    const { pages: laid } = pages('a', (d) => {
+      d.status = 'draft';
+    });
+    for (const page of laid) {
+      const [first] = page.ops;
+      expect(marks(page.ops)).toHaveLength(1);
+      expect(first).toMatchObject({ op: 'text', text: 'DRAFT', x: PLOT_W_MM / 2, y: PLOT_H_MM / 2, color: 'mark', rotate: 35, bold: true });
+      expect((first as TextOp).size).toBeGreaterThanOrEqual(100);
+    }
+  });
+
+  it('puts it on the pages that continue the table as well', () => {
+    const { content } = pages('a');
+    const many = { ...content, draft: true, points: Array.from({ length: PLOT_TABLE_ROWS + 5 }, () => content.points[0]!) };
+    const laid = layoutPlotPages({ ...many, footer: () => '' }, estimateWidth);
+    expect(laid.length).toBeGreaterThan(1);
+    for (const page of laid) expect(marks(page.ops)).toHaveLength(1);
+  });
+
+  it('draws no mark on an Issued sheet, and has the mark in both palettes', () => {
+    const { pages: laid } = pages('a', (d) => {
+      d.status = 'issued';
+    });
+    for (const page of laid) expect(marks(page.ops)).toHaveLength(0);
+    expect(SCREEN_PALETTE.mark).toMatch(/^#[0-9a-f]{6}$/);
+    expect(PRINT_PALETTE.mark).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it('sets the draft flag from the status', () => {
+    expect(pages('a').content.draft).toBe(true);
+    expect(pages('a', (d) => void (d.status = 'issued')).content.draft).toBe(false);
+  });
+
+  it('keeps the key and its notes clear of the small print on a crowded Issued sheet, with or without a cloud link', () => {
+    const hall = parseVenue(['"; LengthUnit","m"', '"Label","Walls 01"', '-30,-8,0', '30,-8,0', '30,60,0', '-30,60,0', '";"'].join('\n'));
+    if (!hall.ok) throw new Error(hall.message);
+    const crowded = (cloud: boolean) =>
+      pages('a', (d) => {
+        d.status = 'issued';
+        d.job.venue = 'Main hall';
+        if (cloud) d.job.cloudUrl = 'https://example.org/report.pdf';
+        d.underlay = hall.underlay;
+        d.cableBridges = [{ ...newCableBridge(), x: '-6', y: '-8', z1: '9', z2: '0.6', weight: '300', mirror: true, pickups: [{ extra: '10' }, newBridgePickup(), newBridgePickup(), newBridgePickup()] }];
+        // A weight typed for the left array also applies to its mirror, so the mirror note and the typed sentence are in the small print.
+        const left = d.result.report.sources.findIndex((src) => src.name === 'KARA II L Main');
+        d.extras[left] = { front: '10', rear: '' };
+        d.plotShow = { position: true, outlines: true };
+      });
+    for (const cloud of [false, true]) {
+      const { content, pages: laid } = crowded(cloud);
+      // 24 pickups and more: the table is long, so it is what gives way.
+      const many = { ...content, points: Array.from({ length: 24 }, (_, i) => content.points[i % content.points.length]!) };
+      const small = layoutPlotPages({ ...content, footer: () => '' }, estimateWidth);
+      const full = layoutPlotPages({ ...many, footer: () => '' }, estimateWidth);
+      for (const [name, input, got] of [['as is', content, small], ['24 pickups', many, full]] as const) {
+        expect(got[0]!.overflow, `${name}, cloud ${cloud}`).toBe(false);
+        // No two texts of the side column sit on each other.
+        const key = got[0]!.ops.find((o): o is TextOp => o.op === 'text' && o.text === 'Key')!;
+        const column = got[0]!.ops.filter((o): o is TextOp => o.op === 'text' && o.x >= key.x - 0.5 && o.y >= key.y - 1 && o.align === 'left');
+        for (let i = 0; i < column.length; i++) for (let j = i + 1; j < column.length; j++) expect(crosses(textBox(column[i]!), textBox(column[j]!)), `${column[i]!.text} / ${column[j]!.text}`).toBe(false);
+        // The page count that the print view and the PDF use is the page count of the layout.
+        expect(plotPageCount(plotRowCount(input), firstPageRows(input, estimateWidth))).toBe(got.length);
+      }
+      expect(full[0]!.overflow).toBe(false);
+      expect(laid[0]!.overflow).toBe(false);
+      expect(full.length).toBeGreaterThan(1);
+    }
+  });
+
+  it('prints the status line in the small print of an Issued sheet only, and with a cloud link still fits the column', () => {
+    const issued = pages('a', (d) => {
+      d.status = 'issued';
+      d.job.cloudUrl = 'https://example.org/report.pdf';
+    });
+    expect(issued.content.statusLine).toBe(STATUS_LINE);
+    const words = STATUS_LINE.split(' ');
+    const printed = texts(issued.pages[0]!.ops).join(' ');
+    for (const w of [words[0], 'admin', 'venue', 'department.']) expect(printed).toContain(w as string);
+    expect(issued.pages[0]!.overflow).toBe(false);
+    expect(pages('a').content.statusLine).toBeUndefined();
+    expect(texts(pages('a').pages[0]!.ops).join(' ')).not.toContain('admin note');
+  });
+});
+
+describe('the rating flag on the plot', () => {
+  const overRatingPoints = (input: { points: readonly PlotPoint[] }) => input.points.filter((p) => p.over === true);
+  const point = { label: 'PA1', number: 1, arrayIndex: 0, source: 'A', which: 'front' as const, single: false, pickupPosition: 6, at: { x: 1, y: 2, z: 3 }, load: 100, spacing: null, marker: { shape: 'one' as const } };
+  const reportTotal = (content: ReturnType<typeof pages>['content'], doc: ReturnType<typeof newDoc>, p: (typeof content.points)[number]) => doc.result.report.sources[p.arrayIndex]!.weights.total;
+  const docOf = (tweak: (d: ReturnType<typeof newDoc>) => void = () => undefined) => {
+    const doc = newDoc(parseFixture('c'), 'c.pdf');
+    tweak(doc);
+    return doc;
+  };
+
+  it('puts a ! beside the load of a flagged pickup, after the star of a typed load, and nowhere else', () => {
+    const values = defaultSymbolValues();
+    expect(tableRow(point, values)[3]).toBe('100');
+    expect(tableRow({ ...point, over: false }, values)[3]).toBe('100');
+    expect(tableRow({ ...point, over: true }, values)[3]).toBe('100 !');
+    expect(tableRow({ ...point, over: true, typed: true }, values)[3]).toBe('100* !');
+    expect(tableRow({ ...point, over: true, load: null }, values)[3]).toBe(`${NOT_STATED} !`);
+  });
+
+  it('flags a pickup when the report array weight is over the rating of its symbol, 1 t unless set', () => {
+    const doc = docOf();
+    const content = plotContent(doc, sheetModel(doc, false))!;
+    expect(content.points.length).toBeGreaterThan(0);
+    for (const p of content.points) expect(p.over === true).toBe((reportTotal(content, doc, p) ?? 0) > 1000);
+    expect(overRatingPoints(content).length).toBeGreaterThan(0);
+    expect(overRatingPoints(content).length).toBeLessThan(content.points.length);
+  });
+
+  it('takes the rating from the symbol written in Settings, and gives no flag for one it cannot read', () => {
+    const big = docOf((d) => {
+      d.symbolValues = { ...d.symbolValues, one: '100 t' };
+    });
+    expect(overRatingPoints(plotContent(big, sheetModel(big, false))!)).toHaveLength(0);
+    const small = docOf((d) => {
+      d.symbolValues = { ...d.symbolValues, one: '50 kg' };
+    });
+    const all = plotContent(small, sheetModel(small, false))!;
+    expect(overRatingPoints(all).length).toBe(all.points.filter((p) => (reportTotal(all, small, p) ?? 0) > 50).length);
+    const unreadable = docOf((d) => {
+      d.symbolValues = { ...d.symbolValues, one: 'SWL' };
+    });
+    expect(overRatingPoints(plotContent(unreadable, sheetModel(unreadable, false))!)).toHaveLength(0);
+  });
+
+  it('compares the symbol chosen for the pickup, front and rear each with their own', () => {
+    const doc = docOf((d) => {
+      const i = d.result.report.sources.findIndex((s) => s.pickups.length === 2 && (s.weights.total ?? 0) > 1000 && (s.weights.total ?? 0) <= 2000);
+      d.markers = { [i]: { front: { shape: 'two' }, rear: { shape: 'one' } } };
+    });
+    const content = plotContent(doc, sheetModel(doc, false))!;
+    const two = content.points.find((p) => p.marker.shape === 'two')!;
+    expect(two.which).toBe('front');
+    expect(two.over).toBeUndefined();
+    const rear = content.points.find((p) => p.arrayIndex === two.arrayIndex && p.which === 'rear')!;
+    expect(rear.over).toBe(true);
+  });
+
+  it('does not count an additional weight typed in the app', () => {
+    const doc = docOf();
+    const i = doc.result.report.sources.findIndex((s) => s.pickups.length > 0 && (s.weights.total ?? 0) > 500 && (s.weights.total ?? 0) <= 1000);
+    const side = doc.result.report.sources[i]!.pickups[0]!.which;
+    doc.extras[i] = { front: '', rear: '', [side]: '600' };
+    const content = plotContent(doc, sheetModel(doc, false))!;
+    const mine = content.points.filter((p) => p.arrayIndex === i);
+    expect(content.arrays.find((a) => a.index === i)!.totalWeight).toBeGreaterThan(1000);
+    for (const p of mine) expect(p.over).toBeUndefined();
+  });
+
+  it('shows the flag in the table and says what it means in the small print, only when a pickup is flagged', () => {
+    const { content, pages: p } = pages('c');
+    const flagged = overRatingPoints(content)[0]!;
+    const row = tableRow(flagged, content.symbolValues);
+    expect(row[3]).toMatch(/ !$/);
+    expect(texts(p[0]!.ops).some((t) => t.endsWith(' !'))).toBe(true);
+    // The sentence names the figure each flagged pickup was compared with, so a ! is never read as an error in a sum.
+    const small = texts(p[0]!.ops).join(' ');
+    expect(small).toContain("A ! beside a load means the report's total array weight is over the rating written for that pickup's symbol: ");
+    expect(small).toContain(`${flagged.label}`);
+    expect(small).toContain(`array ${flagged.rating!.arrayKg} kg, rating 1 t)`);
+    expect(small).toContain(RATING_STANDING_SENTENCE);
+    expect(small).toContain(PLOT_DEFAULT_SENTENCE);
+    const none = pages('c', (d) => {
+      d.symbolValues = { ...d.symbolValues, one: '100 t' };
+    });
+    expect(texts(none.pages[0]!.ops).some((t) => t.endsWith(' !'))).toBe(false);
+    expect(texts(none.pages[0]!.ops).join(' ')).not.toContain('A ! beside a load');
+    // No flag is not a pass, so the page says so wherever a rating could have flagged.
+    expect(texts(none.pages[0]!.ops).join(' ')).toContain(RATING_STANDING_SENTENCE);
+  });
+
+  it('groups the flagged pickups by the figures they were compared on, and lists the pickups with no array weight', () => {
+    const rated = (label: string, arrayKg: number | null, over: boolean) => ({ ...point, label, over, rating: { text: '1 t', kg: 1000, arrayKg, isDefault: false } });
+    const notes = plotRatingNotes({ points: [rated('PA1', 1014.9, true), rated('PA2', 1014.9, true), rated('PA3', 1180, true), rated('PA4', null, false), rated('PA5', 800, false)] });
+    expect(notes).toEqual([
+      plotRatingSentence('PA1, PA2 (array 1014.9 kg, rating 1 t); PA3 (array 1180 kg, rating 1 t)'),
+      RATING_STANDING_SENTENCE,
+      noArrayWeightSentence(['PA4']),
+    ]);
+    expect(notes[2]).toBe('No array weight in the report: PA4. Not compared.');
+    // A typed weight alone is enough to need the standing line, even with no rating that can be read.
+    expect(plotRatingNotes({ points: [{ ...point, typed: true, rating: { text: 'SWL', kg: null, arrayKg: 500, isDefault: false } }] })).toEqual([RATING_STANDING_SENTENCE]);
+    expect(plotRatingNotes({ points: [point] })).toEqual([]);
+  });
+
+  it('keeps "1312.25* !" whole in the Load column at 5 pt, in Helvetica, and the longest rating with def. in the Symbol column', async () => {
+    const pdf = await PDFDocument.create();
+    const regular = await pdf.embedFont(StandardFonts.Helvetica);
+    const helvetica = (t: string, size: number, isBold: boolean) => regular.widthOfTextAtSize(t, size) * (isBold ? 1.07 : 1);
+    const big = { ...point, label: 'PA12', load: 1312.25, typed: true, over: true, rating: { text: '0.25 t', kg: 250, arrayKg: 2014.9, isDefault: true }, marker: { shape: 'quarter' as const } };
+    const { content } = pages('c');
+    const out = layoutPlotPages({ ...content, points: [big], footer: () => '' }, helvetica);
+    const t = texts(out[0]!.ops);
+    expect(t).toContain('1312.25* !');
+    expect(t).toContain('0.25 t def.');
+    expect(tableRow(big, content.symbolValues).slice(3, 5)).toEqual(['1312.25* !', '0.25 t def.']);
+  });
+
+  it('keeps a coordinate of -123.45 whole in the narrow X and Y columns, in Helvetica', async () => {
+    const pdf = await PDFDocument.create();
+    const regular = await pdf.embedFont(StandardFonts.Helvetica);
+    const helvetica = (t: string, size: number, isBold: boolean) => regular.widthOfTextAtSize(t, size) * (isBold ? 1.07 : 1);
+    const far = { ...point, label: 'PA13', at: { x: -123.45, y: -123.45, z: 3 } };
+    const { content } = pages('c');
+    const t = texts(layoutPlotPages({ ...content, points: [far], footer: () => '' }, helvetica)[0]!.ops);
+    expect(t.filter((x) => x === '-123.45')).toHaveLength(2);
+  });
+
+  it('lists the pickups of the table in point number order, PA2 before PA10, as the summary does', () => {
+    const { content } = pages('c');
+    const [a, b] = content.points;
+    const mixed = [{ ...a!, label: 'PA10', source: 'Ten' }, { ...b!, label: 'PA2', source: 'Two' }];
+    const t = texts(layoutPlotPages({ ...content, points: mixed, footer: () => '' }, estimateWidth)[0]!.ops);
+    expect(t.indexOf('PA2')).toBeGreaterThan(-1);
+    expect(t.indexOf('PA2')).toBeLessThan(t.indexOf('PA10'));
+  });
+
+  it('prints the status line of an Issued sheet on its own line under the title block, not in the small print', () => {
+    const { content } = pages('a');
+    const out = layoutPlotPages({ ...content, statusLine: STATUS_LINE, footer: () => '' }, estimateWidth);
+    const line = out[0]!.ops.filter((o): o is TextOp => o.op === 'text' && o.size === 7 && STATUS_LINE.startsWith(o.text.slice(0, 20)));
+    expect(line.length).toBeGreaterThan(0);
+    expect(line[0]!.y).toBeLessThan(20);
+    expect(texts(out[0]!.ops).filter((x) => x.includes('admin note'))).toHaveLength(1);
+    expect(texts(layoutPlotPages({ ...content, footer: () => '' }, estimateWidth)[0]!.ops).join(' ')).not.toContain('admin note');
+  });
+
+  it('makes the notes of the DXF from the same source as the small print of the plot', () => {
+    const { content } = pages('c');
+    expect(plotRatingNotes(content).length).toBeGreaterThan(1);
+    expect(plotRatingNotes({ ...content, points: content.points.map((q) => ({ ...q, over: false })) }).some((n) => n.startsWith('A ! beside'))).toBe(false);
   });
 });

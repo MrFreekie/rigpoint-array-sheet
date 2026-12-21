@@ -18,7 +18,7 @@ describe('control characters in a saved file', () => {
   const bad = ['a\nb', 'a\tb', 'a\u0007b', 'a\u007fb', 'a\u0000b', 'a\rb'];
 
   it('are refused in every name and figure of the show details', () => {
-    for (const key of ['show', 'venue', 'engineer', 'company', 'z_axis_zero', 'default_offset', 'origin']) {
+    for (const key of ['show', 'venue', 'engineer', 'company', 'z_axis_zero', 'origin']) {
       for (const t of bad) {
         const f = file(doc());
         f['job'][key] = t;
@@ -108,6 +108,7 @@ describe('a file of an older version, written under looser rules', () => {
     f['job']['notes'] = 'one\ntwo\tthree';
     f['source_name'] = 'report\n.pdf';
     f['offsets'][0] = '1\n';
+    f['job']['default_offset'] = '2\t';
     f['titles'][0] = 'Left\tHang';
     f['report'].document.fileName = 'f'.repeat(900);
     f['report'].sources[0].groups = ['G\nH'];
@@ -116,7 +117,7 @@ describe('a file of an older version, written under looser rules', () => {
     return f;
   };
 
-  it.each(['draft', 'approved', 'superseded'])('opens as a %s file, mended, and says so', (status) => {
+  it.each(['draft', 'issued', 'approved', 'superseded'])('opens as a %s file, mended, and says so', (status) => {
     const opened = opens(older(status));
     expect(opened.doc.locked).toBe(status !== 'draft');
     expect(opened.doc.job.venue).toBe('Main hall');
@@ -124,6 +125,9 @@ describe('a file of an older version, written under looser rules', () => {
     expect(opened.doc.job.notes).toBe('one\ntwo three');
     expect(opened.doc.sourceName).toBe('report .pdf');
     expect(opened.doc.titles[0]).toBe('Left Hang');
+    // The offset for every array of an older file is mended like the rest, then copied to the arrays that had none.
+    expect(opened.doc.offsets[0]).toBe('1 ');
+    expect(Object.values(opened.doc.offsets)).toContain('2 ');
     expect(opened.doc.result.report.document.fileName).toHaveLength(200);
     expect(opened.doc.result.report.sources[0]?.groups).toEqual(['G H']);
     expect(opened.warning).toContain('https://example.org/a(b)');

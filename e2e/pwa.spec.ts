@@ -156,12 +156,12 @@ test('Open uses the picker, and Save then writes back to what was opened', async
   await expect.poll(async () => JSON.parse(await readOpfs(page, name)).job.show).toBe('Second show');
 });
 
-test('a new revision of an approved file never overwrites the original', async ({ page }) => {
+test('a new revision of an issued file never overwrites the original', async ({ page }) => {
   await withFakePickers(page);
   await start(page, { fsAccess: true });
   await openPdf(page, samplePdf('a'));
   await page.getByLabel('Show', { exact: true }).fill('Main stage');
-  await page.getByLabel('Status').selectOption('approved');
+  await page.getByLabel('Status').selectOption('issued');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   const original = 'Main stage.arraysheet.json';
   await expect(page.getByText('Read-only · Main stage.arraysheet.json')).toBeVisible();
@@ -175,7 +175,7 @@ test('a new revision of an approved file never overwrites the original', async (
   // Save asked where to put the revision, suggesting a new name, and the original is untouched.
   expect((await pickerCalls(page)).at(-1)).toEqual({ kind: 'save', suggestedName: `Main stage (Rev A ${today}).arraysheet.json` });
   expect(await readOpfs(page, original)).toBe(before);
-  await expect.poll(async () => JSON.parse(await readOpfs(page, `Main stage (Rev A ${today}).arraysheet.json`))).toMatchObject({ status: 'draft', revision: 'A' });
+  await expect.poll(async () => JSON.parse(await readOpfs(page, `Main stage (Rev A ${today}).arraysheet.json`))).toMatchObject({ status: 'draft', revision: 'Rev A' });
 });
 
 test('a saved file shared from another app opens (Android share target)', async ({ page }) => {

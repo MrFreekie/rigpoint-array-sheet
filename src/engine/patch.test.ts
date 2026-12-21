@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseFixture } from '../testing/fixtures';
-import { fitPatch, isPatchValue, PATCH_COLOURS, PATCH_DIGITS, PATCH_LUMA_ORDER, patchUsed, printerLuma, trackPatches, type PatchDigit, type PatchRow } from './patch';
+import { cleanPatch, cleanPatchRows, fitPatch, isPatchDigit, PATCH_COLOURS, PATCH_DIGITS, PATCH_LUMA_ORDER, PATCH_MAX, patchUsed, printerLuma, trackPatches, typedPatch, type PatchDigit, type PatchRow } from './patch';
 import type { Report } from './types';
 
 /** Relative luminance as WCAG defines it, from a #rrggbb colour. */
@@ -15,10 +15,46 @@ const contrast = (a: string, b: string) => {
 };
 
 describe('patch digits', () => {
-  it('are listed 1 to 9 and then 0, and blank is also a value', () => {
+  it('are 1 to 9 and then 0, and only a single digit has a colour chip', () => {
     expect([...PATCH_DIGITS]).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
-    for (const v of ['', ...PATCH_DIGITS]) expect(isPatchValue(v)).toBe(true);
-    for (const v of ['10', ' 1', 'a', '-', 1, null, undefined]) expect(isPatchValue(v)).toBe(false);
+    for (const v of PATCH_DIGITS) expect(isPatchDigit(v)).toBe(true);
+    for (const v of ['', '10', ' 1', 'a', '-', 'constructor', '__proto__']) expect(isPatchDigit(v)).toBe(false);
+  });
+});
+
+describe('a feeder or a way as text', () => {
+  it('holds up to six characters', () => {
+    expect(PATCH_MAX).toBe(6);
+    expect(cleanPatch('L12-04')).toBe('L12-04');
+    expect(cleanPatch('Loom 3')).toBe('Loom 3');
+    expect(cleanPatch('ABCDEFGH')).toBe('ABCDEF');
+    expect(typedPatch('ABCDEFGH')).toBe('ABCDEF');
+  });
+
+  it('keeps no space at the start or the end, and no control character', () => {
+    expect(cleanPatch('  A1  ')).toBe('A1');
+    expect(cleanPatch('   ')).toBe('');
+    expect(cleanPatch('A\n1\t2\u0000')).toBe('A12');
+    expect(cleanPatch('  ABCDEF')).toBe('ABCDEF');
+    expect(cleanPatch('AB    CD')).toBe('AB');
+  });
+
+  it('keeps a space at the end while it is being typed, so the next character can follow it', () => {
+    expect(typedPatch('A ')).toBe('A ');
+    expect(typedPatch('  A')).toBe('A');
+    expect(typedPatch('   ')).toBe('');
+    expect(typedPatch('A\nB')).toBe('AB');
+  });
+
+  it('never leaves half of a character that takes two places', () => {
+    expect(cleanPatch('ABCDE\u{1F3A4}')).toBe('ABCDE');
+    expect(typedPatch('ABCDE\u{1F3A4}')).toBe('ABCDE');
+  });
+
+  it('counts a row as used only when something is left after cleaning', () => {
+    expect(patchUsed([{ feeder: ' ', way: '' }])).toBe(false);
+    expect(patchUsed([{ feeder: ' A ', way: '' }])).toBe(true);
+    expect(cleanPatchRows([{ feeder: ' A ', way: 'B  ' }])).toEqual([{ feeder: 'A', way: 'B' }]);
   });
 });
 

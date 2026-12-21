@@ -2,7 +2,8 @@
 
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { flySheetColumn, riggingFixations, riggingRows } from '../engine/sheet';
+import { ratingFlags, ratingLookup } from '../engine/markers';
+import { arrayWeights, flySheetColumn, riggingFixations, riggingRows } from '../engine/sheet';
 import type { Problem } from '../engine/types';
 import { parseFixture } from '../testing/fixtures';
 import { App } from './App';
@@ -24,7 +25,7 @@ const byName = (list: typeof a, name: string) => list.find((s) => s.name === nam
 
 const card = (name: string, list = a, extra: Partial<Parameters<typeof ArrayCard>[0]> = {}) =>
   renderToStaticMarkup(
-    <ArrayCard column={flySheetColumn(byName(list, name))} offsetText="" offsetBad={false} defaultBad={false} usingDefault onOffset={() => {}} titleText="" reportName={name} onTitle={() => {}} note="" onNote={() => {}} printed onPrinted={() => {}} onPlot onOnPlot={() => {}} markers={{ front: { shape: 'one' }, rear: { shape: 'one' } }} onMarker={() => {}} extras={{ front: '', rear: '' }} onExtra={() => {}} depth="" onDepth={() => {}} symbolValues={{ two: '2 t', one: '1 t', half: '0.5 t', quarter: '0.25 t' }} patch={[]} onPatch={() => {}} carts={{ breaks: [], manual: false, groups: [flySheetColumn(byName(list, name)).rows.length], forced: [] }} onCartBreak={() => {}} onCartReset={() => {}} startEditing {...extra} />,
+    <ArrayCard column={flySheetColumn(byName(list, name))} weights={arrayWeights(byName(list, name).weights.total, [])} offsetText="" offsetBad={false} onOffset={() => {}} titleText="" reportName={name} onTitle={() => {}} note="" onNote={() => {}} printed onPrinted={() => {}} onPlot onOnPlot={() => {}} markers={{ front: { shape: 'one' }, rear: { shape: 'one' } }} onMarker={() => {}} extras={{ front: '', rear: '' }} onExtra={() => {}} depth="" onDepth={() => {}} symbolValues={{ two: '2 t', one: '1 t', half: '0.5 t', quarter: '0.25 t' }} patch={[]} onPatch={() => {}} carts={{ breaks: [], manual: false, groups: [flySheetColumn(byName(list, name)).rows.length], counts: [], forced: [] }} onCartBreak={() => {}} onCartReset={() => {}} startEditing {...extra} />,
   );
 
 describe('ArrayCard', () => {
@@ -41,6 +42,49 @@ describe('ArrayCard', () => {
     expect(field(typed)).toContain('value="7"');
     expect(field(typed)).not.toContain('disabled');
     expect(field(card('KARA II L Main', a, { extras: { front: '7', rear: '7' }, locked: true }))).toContain('disabled');
+  });
+
+  it('turns a number box red with a message that quotes what was typed, from what the box holds', () => {
+    const q = (t: string) => t.replace(/"/g, '&quot;');
+    for (const typed of ['12,5', '12.5 kg', '1,250', '1e3', '-5']) {
+      const html = card('KARA II L Main', a, { extras: { front: typed, rear: '' } });
+      expect(html, typed).toContain(q(`"${typed}" cannot be used. Type digits and a point only, in kilograms, such as 12.5. This box counts as blank.`));
+      expect(html).toContain('aria-invalid="true"');
+      expect(html).toContain('role="alert"');
+    }
+    expect(card('KARA II L Main', a, { extras: { front: '100001', rear: '' } })).toContain(q('"100001" is outside the limit (0 to 100000 kg). This box counts as blank.'));
+    const depth = card('KARA II L Main', a, { depth: '21' });
+    expect(depth).toContain(q('"21" is outside the limit (above 0 and up to 20 m). This box counts as blank.'));
+    expect(card('KARA II L Main', a, { depth: '1,5' })).toContain(q('"1,5" cannot be used. Type digits and a point only, in metres, such as 1.25.'));
+    for (const fine of ['', '12.5', '0', '100000']) {
+      const html = card('KARA II L Main', a, { extras: { front: fine, rear: '' } });
+      expect(html, fine).not.toContain('cannot be used');
+      expect(html).not.toContain('outside the limit');
+      expect(html).not.toContain('aria-invalid="true"');
+    }
+  });
+
+  it('asks for a check beside a figure over the soft limit, which is used: not red, not an alert, tied to the box', () => {
+    const soft = (html: string, text: string) => {
+      const id = /id="([^"]*-check)"/.exec(html)?.[1];
+      expect(id, text).toBeDefined();
+      expect(html).toMatch(new RegExp(`aria-describedby="[^"]*${id}`));
+      expect(html).toContain(`role="status" class="field-check"`);
+      expect(html).toContain(text);
+      expect(html).not.toContain('aria-invalid="true"');
+      expect(html).not.toContain('role="alert"');
+    };
+    soft(card('KARA II L Main', a, { extras: { front: '2000.01', rear: '' } }), 'That is more than 2000 kg. Check it is right. It is used.');
+    soft(card('KARA II L Main', a, { offsetText: '-20.01' }), 'That is more than 20 m either way. Check it is right. It is used.');
+    for (const fine of ['2000', '100', '']) expect(card('KARA II L Main', a, { extras: { front: fine, rear: '' } }), fine).not.toContain('Check it is right');
+    expect(card('KARA II L Main', a, { depth: '20' })).not.toContain('Check it is right');
+    // Over the hard limit it is red and says it counts as blank, and the soft message is not there as well.
+    const hard = card('KARA II L Main', a, { extras: { front: '100001', rear: '' } });
+    expect(hard).toContain('aria-invalid="true"');
+    expect(hard).not.toContain('Check it is right');
+    const offset = card('KARA II L Main', a, { offsetText: '1000.01', offsetBad: true });
+    expect(offset).toContain('&quot;1000.01&quot; is outside the limit (-1000 to 1000 m). The heights are hidden until it is fixed.');
+    expect(offset).not.toContain('Check it is right');
   });
 
   it('names the pickups left and right in the Edit box, and on the card, when the report does', () => {
@@ -120,9 +164,14 @@ describe('ArrayCard', () => {
     expect(html.indexOf('<th scope="row">6</th>')).toBeLessThan(html.indexOf('<th scope="row">1</th>'));
   });
 
-  it('explains a bad own offset, and a bad shared offset', () => {
-    expect(card('X8 2', a, { offsetText: 'x', offsetBad: true })).toContain('The heights are hidden until you do');
-    expect(card('X8 2', a, { defaultBad: true })).toContain('the ground offset for every array is not a number');
+  it('explains a bad own offset', () => {
+    const own = card('X8 2', a, { offsetText: 'x', offsetBad: true });
+    expect(own).toContain('&quot;x&quot; cannot be used. Type digits and a point only, in metres, such as 0.3. The heights are hidden until it is fixed.');
+    expect(own).toContain('aria-invalid="true"');
+    expect(card('X8 2', a, { offsetText: '1,5', offsetBad: true })).toContain('&quot;1,5&quot; cannot be used');
+    expect(card('X8 2', a, { offsetText: '0.3' })).not.toContain('cannot be used');
+    expect(card('X8 2', a, { offsetText: '' })).not.toContain('cannot be used');
+    expect(own).toContain('The build level offset cannot be used, so the heights are hidden.');
     expect(card('X8 2')).not.toContain('field-error');
   });
 
@@ -153,7 +202,7 @@ describe('ArrayCard', () => {
   });
 
   it('labels the offset field', () => {
-    expect(card('X8 2')).toContain('Ground offset (m)');
+    expect(card('X8 2')).toContain('Build level offset (m)');
   });
 });
 
@@ -188,6 +237,12 @@ describe('ProblemsPanel', () => {
 });
 
 describe('RiggingSummary', () => {
+  it('says the carts of the system under the heading, when given them', () => {
+    const line = 'Carts in the system: 6 KARA carts, 4 K2 carts. Includes mirrored arrays.';
+    expect(renderToStaticMarkup(<RiggingSummary rows={riggingRows(b)} carts={line} />)).toContain(`data-testid="rigging-carts">${line}<`);
+    expect(renderToStaticMarkup(<RiggingSummary rows={riggingRows(b)} />)).not.toContain('rigging-carts');
+  });
+
   it('lists each pickup with its position and load', () => {
     const html = renderToStaticMarkup(<RiggingSummary rows={riggingRows(b)} />);
     expect(html).toContain('FL KARA II L');
@@ -218,6 +273,28 @@ describe('RiggingSummary', () => {
     expect(html.indexOf('Pickup positions')).toBeLessThan(html.indexOf('Fixation positions'));
   });
 
+  it('shows the rating beside the load, OVER after the load of a pickup over it, and what that means', () => {
+    const c = parseFixture('c').report.sources;
+    const rows = riggingRows(c, undefined, undefined, undefined, undefined, ratingLookup(ratingFlags(c, () => '1 t')));
+    const over = rows.find((r) => r.over)!;
+    const html = renderToStaticMarkup(<RiggingSummary rows={rows} />);
+    expect(html).toContain('>Rating (symbol, Settings)</th>');
+    expect(html).toContain(`<td class="n">${over.load} OVER (array ${over.arrayKg})</td>`);
+    expect(html).toContain('<td class="n">1 t</td>');
+    expect(html).toContain('data-testid="rigging-rating-note">OVER beside a load means');
+    expect(html).toContain('No flag does not mean the pickup is within its rating. Typed weights are not counted.');
+    const none = renderToStaticMarkup(<RiggingSummary rows={riggingRows(c, undefined, undefined, undefined, undefined, ratingLookup(ratingFlags(c, () => '100 t')))} />);
+    expect(none).not.toContain('OVER beside a load means');
+    expect(none).not.toMatch(/ OVER /);
+  });
+
+  it('says plainly that a symbol it cannot read gives no flag', () => {
+    const c = parseFixture('c').report.sources;
+    const html = renderToStaticMarkup(<RiggingSummary rows={riggingRows(c, undefined, undefined, undefined, undefined, ratingLookup(ratingFlags(c, () => 'SWL')))} />);
+    expect(html).toContain('No rating flag for a symbol written as &quot;SWL&quot;');
+    expect(html).not.toMatch(/ OVER /);
+  });
+
   it('says so when there is nothing to list', () => {
     expect(renderToStaticMarkup(<RiggingSummary rows={[]} />)).toContain('No flown array in this report has a pickup position');
   });
@@ -227,7 +304,11 @@ describe('App', () => {
   it('starts on the open-a-report screen and promises nothing it does not do', () => {
     const html = renderToStaticMarkup(<App />);
     expect(html).toContain('Open a Soundvision report');
-    expect(html).toContain('it does not calculate loads or check that a rig is safe');
+    expect(html).toContain('it does not calculate loads or test whether a rig is safe');
+    // The rating sentences are the owner's approved ones, as the small print has them, and nothing says the app checks ratings.
+    expect(html).toContain('It prints the rating you type for each pickup symbol beside the load, and flags a pickup when the report&#x27;s total array weight is over that rating.');
+    expect(html).toContain('The flag is a design guide only, not a check of the rig and not a working load limit.');
+    expect(html).not.toContain('check ratings');
     expect(html).toContain('Nothing is uploaded');
   });
 });
@@ -249,7 +330,7 @@ describe('rigging plot', () => {
   });
 
   it('shows the under development note above the plot', () => {
-    const html = renderToStaticMarkup(<RiggingPlotPreview doc={doc} model={sheetModel(doc, false)} locked={false} onJob={() => {}} onPlotPrinted={() => {}} onPlotShow={() => {}} onUnderlay={() => {}} onLayer={() => {}} onCablePicks={() => {}} onCustomPoints={() => {}} onCableBridges={() => {}} onPrintPlot={null} onDownloadPlotPdf={null} />);
+    const html = renderToStaticMarkup(<RiggingPlotPreview doc={doc} model={sheetModel(doc, false)} locked={false} onJob={() => {}} onPlotPrinted={() => {}} onPlotShow={() => {}} onUnderlay={() => {}} onLayer={() => {}} onCablePicks={() => {}} onCustomPoints={() => {}} onCableBridges={() => {}} plotExport={{ footer: () => '', checks: 0, confirm: () => true }} onPrintPlot={null} onDownloadPlotPdf={null} />);
     expect(html).toContain(PLOT_DEVELOPMENT_NOTE);
     expect(html).toContain('data-testid="plot-svg"');
   });
@@ -257,7 +338,7 @@ describe('rigging plot', () => {
 
 describe('the controls under the rigging plot', () => {
   const preview = (d: Doc, locked = false) =>
-    renderToStaticMarkup(<RiggingPlotPreview doc={d} model={sheetModel(d, false)} locked={locked} onJob={() => {}} onPlotPrinted={() => {}} onPlotShow={() => {}} onUnderlay={() => {}} onLayer={() => {}} onCablePicks={() => {}} onCustomPoints={() => {}} onCableBridges={() => {}} onPrintPlot={null} onDownloadPlotPdf={null} />);
+    renderToStaticMarkup(<RiggingPlotPreview doc={d} model={sheetModel(d, false)} locked={locked} onJob={() => {}} onPlotPrinted={() => {}} onPlotShow={() => {}} onUnderlay={() => {}} onLayer={() => {}} onCablePicks={() => {}} onCustomPoints={() => {}} onCableBridges={() => {}} plotExport={{ footer: () => '', checks: 0, confirm: () => true }} onPrintPlot={null} onDownloadPlotPdf={null} />);
 
   it('hold Show position and Show outlines, with only the outlines ticked on a new document, and still switched on for a read-only file', () => {
     const d = newDoc(parseFixture('a'), 'a.pdf');
@@ -280,15 +361,13 @@ describe('the controls under the rigging plot', () => {
     expect(out).toContain(`maxLength="${ORIGIN_MAX}"`);
   });
 
-  it('hold the ground offset for every array, with its hint, and the typed value', () => {
+  it('hold no offset for every array: the build level offset is typed for each array only', () => {
     const d = newDoc(parseFixture('a'), 'a.pdf');
-    d.job.defaultOffset = '0.3';
+    d.offsets[0] = '0.3';
     const out = preview(d);
-    expect(out).toContain('Ground offset for every array (m)');
-    expect(out).toContain('value="0.3"');
-    expect(out).toContain('Taken off the report heights.');
-    d.job.defaultOffset = 'x';
-    expect(preview(d)).toContain('Enter a number of metres, such as 0.3.');
+    expect(out).not.toContain('Ground offset');
+    expect(out).not.toContain('Build level offset');
+    expect(out).not.toContain('value="0.3"');
   });
 
   it('hold a Venue button that opens the venue box, and say what is on', () => {
@@ -313,10 +392,11 @@ describe('the controls under the rigging plot', () => {
   it('are still there, with Print rigging plot switched off, when no array is on the plot', () => {
     let d = newDoc(parseFixture('a'), 'a.pdf');
     d.result.report.sources.forEach((_, i) => (d = withOnPlot(d, i, false)));
-    const out = renderToStaticMarkup(<RiggingPlotPreview doc={d} model={sheetModel(d, true)} locked={false} onJob={() => {}} onPlotPrinted={() => {}} onPlotShow={() => {}} onUnderlay={() => {}} onLayer={() => {}} onCablePicks={() => {}} onCustomPoints={() => {}} onCableBridges={() => {}} onPrintPlot={null} onDownloadPlotPdf={null} />);
+    const out = renderToStaticMarkup(<RiggingPlotPreview doc={d} model={sheetModel(d, true)} locked={false} onJob={() => {}} onPlotPrinted={() => {}} onPlotShow={() => {}} onUnderlay={() => {}} onLayer={() => {}} onCablePicks={() => {}} onCustomPoints={() => {}} onCableBridges={() => {}} plotExport={{ footer: () => '', checks: 0, confirm: () => true }} onPrintPlot={null} onDownloadPlotPdf={null} />);
     expect(out).toContain('No array is on the plot');
     expect(out).toContain('Origin (P0)');
-    expect(out).toContain('Ground offset for every array (m)');
+    expect(out).not.toContain('Ground offset');
+    expect(out).not.toContain('Build level offset');
     expect(out).toMatch(/disabled=""[^>]*\/><span>Print rigging plot/);
     expect(out).not.toContain('Download DXF');
   });
@@ -338,9 +418,9 @@ describe('ArrayCard edit pop-out', () => {
   it('shows a pencil button and none of the entry fields until it is opened', () => {
     const closed = card('KARA II L Main', a, { startEditing: false });
     expect(closed).toContain('aria-label="Edit KARA II L Main"');
-    for (const t of ['Card title', 'Notes for the crew', 'Ground offset (m)', 'Additional weight', 'Plot symbol']) expect(closed).not.toContain(t);
+    for (const t of ['Card title', 'Notes for the crew', 'Build level offset (m)', 'Additional weight (kg)', 'Plot symbol']) expect(closed).not.toContain(t);
     const open = card('KARA II L Main');
-    for (const t of ['Edit KARA II L Main', 'Card title', 'Notes for the crew', 'Ground offset (m)', 'Additional weight (kg)', 'Plot symbol']) expect(open).toContain(t);
+    for (const t of ['Edit KARA II L Main', 'Card title', 'Notes for the crew', 'Build level offset (m)', 'Additional weight (kg)', 'Plot symbol']) expect(open).toContain(t);
   });
 
   it('keeps a bad ground offset visible on the card while the pop-out is closed', () => {
@@ -412,39 +492,43 @@ describe('ArrayCard plot symbol picker', () => {
     expect(named.map((o) => o.disabled)).toEqual([false, false, false, false]);
   });
 
-  it('can still be changed on a read-only file, for this session', () => {
+  it('cannot be changed on a read-only file, because the symbol sets the rating flag', () => {
     const locked = pick({ locked: true });
-    expect(locked.match(/<select(?![^>]*patch-select)[^>]*disabled/g)).toBeNull();
+    expect(locked.match(/<select[^>]*disabled/g)?.length).toBeGreaterThan(0);
   });
 });
 
 describe('ArrayCard cable patch', () => {
   const rows = byName(a, 'KARA II L Main').cabinets.length;
-  const patch = Array.from({ length: rows }, (_, i) => (i === 1 ? { feeder: '1' as const, way: '4' as const } : { feeder: '' as const, way: '' as const }));
+  const patch = Array.from({ length: rows }, (_, i) => (i === 1 ? { feeder: '1', way: 'A4' } : { feeder: '', way: '' }));
 
-  it('has a Feeder and a Way dropdown for every enclosure row, after Panflex, offering 1 to 9, then 0, then blank', () => {
+  it('has a Feeder and a Way text box for every enclosure row, after Panflex, holding at most six characters', () => {
     const html = card('KARA II L Main', a);
-    expect(html.match(/<select class="patch-select"/g)).toHaveLength(2 * rows);
+    expect(html.match(/<input type="text" class="patch-input"/g)).toHaveLength(2 * rows);
+    expect(html.match(/class="patch-input"[^>]*maxLength="6"/g)).toHaveLength(2 * rows);
+    expect(html.match(/class="patch-input"[^>]*inputMode="text"/g)).toHaveLength(2 * rows);
+    expect(html).toContain('data-testid="patch-hint">Feeder and Way: up to 6 characters. Notes only.<');
+    expect(html).not.toContain('patch-select');
     expect(html.indexOf('>Panflex</th>')).toBeLessThan(html.indexOf('>Feeder</th>'));
     expect(html.indexOf('>Feeder</th>')).toBeLessThan(html.indexOf('>Way</th>'));
     expect(html).toContain('aria-label="Feeder, enclosure 2 of KARA II L Main"');
     expect(html).toContain('aria-label="Way, enclosure 2 of KARA II L Main"');
-    const start = html.indexOf('<select class="patch-select"');
-    const first = html.slice(start, html.indexOf('</select>', start));
-    expect([...first.matchAll(/<option value="([^"]*)"/g)].map((m) => m[1])).toEqual(['', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
   });
 
-  it('shows the chosen digit on its colour chip', () => {
+  it('shows a single digit on its colour chip, and any other text on plain white', () => {
     const html = card('KARA II L Main', a, { patch });
     expect(html).toContain('background-color:#3f1d08');
-    expect(html).toContain('background-color:#fff040');
+    expect(html).toContain('value="A4"');
     expect(html).not.toContain('background-color:#ec4444');
+    const text = card('KARA II L Main', a, { patch: patch.map((r) => ({ feeder: r.feeder === '1' ? 'L12' : '', way: r.way })) });
+    expect(text).not.toContain('background-color:#3f1d08');
+    expect(text).toContain('value="L12"');
   });
 
   it('is disabled on a read-only file', () => {
     const locked = card('KARA II L Main', a, { locked: true });
-    expect(locked.match(/<select class="patch-select"[^>]*disabled/g)).toHaveLength(2 * rows);
-    expect(card('KARA II L Main', a).match(/<select class="patch-select"[^>]*disabled/g)).toBeNull();
+    expect(locked.match(/<input type="text" class="patch-input"[^>]*disabled/g)).toHaveLength(2 * rows);
+    expect(card('KARA II L Main', a).match(/<input type="text" class="patch-input"[^>]*disabled/g)).toBeNull();
   });
 
   it('centres every column of the enclosure table except Type', () => {
@@ -456,23 +540,36 @@ describe('ArrayCard cable patch', () => {
 
 describe('ArrayCard carts', () => {
   const column = flySheetColumn(byName(a, 'KARA II L Main'));
-  const carts = { breaks: [3, 6, 9, 12], manual: false, groups: [3, 3, 3, 3, 3], forced: [] as number[] };
+  const carts = { breaks: [3, 6, 9, 12], manual: false, groups: [3, 3, 3, 3, 3], counts: [{ type: 'KARA II', carts: 5 }], forced: [] as number[] };
 
-  it('says what the carts are, and whether they are automatic or set by hand, in a live region', () => {
+  it('says what the carts are, and whether the app or you set them, as plain text that does not announce itself', () => {
     const html = card('KARA II L Main', a, { carts });
-    expect(html).toContain('Carts: 3 + 3 + 3 + 3 + 3, automatic');
-    expect(html).toContain('aria-live="polite"');
+    expect(html).toContain('Carts: 3 + 3 + 3 + 3 + 3, set by the app');
+    expect(html).not.toContain('aria-live');
+    expect(html).not.toMatch(/role="status"[^>]*data-testid="carts-summary"/);
     expect(card('KARA II L Main', a, { carts: { ...carts, manual: true } })).toContain('Carts: 3 + 3 + 3 + 3 + 3, set by hand');
-    expect(card('SB28 L Front', a)).toContain('Carts: 1, one block, automatic');
+    expect(card('SB28 L Front', a)).toContain('Carts: 1, one block, set by the app');
+  });
+
+  it('counts the carts by model in a row of the facts, from the same breaks', () => {
+    const html = card('KARA II L Main', a, { carts });
+    expect(html).toContain('<dt>Carts</dt><dd data-testid="carts-count">5 KARA II carts (3 + 3 + 3 + 3 + 3)</dd>');
+    expect(card('KARA II L Main', a, { carts: { ...carts, breaks: [5], counts: [{ type: 'KARA II', carts: 2 }] } })).toContain('2 KARA II carts');
+    expect(card('GS KARA II L', b, { carts: { breaks: [4], manual: false, groups: [4, 2], counts: [{ type: 'KARA II', carts: 1 }, { type: 'SB18', carts: 1 }], forced: [4] } })).toContain('1 KARA II cart plus 1 SB18 cart');
+  });
+
+  it('has no carts row when no model of the array has a size', () => {
+    expect(card('SB28 L Front', a)).not.toContain('carts-count');
+    expect(card('SB28 L Front', a)).toContain('Carts: 1, one block, set by the app');
   });
 
   it('offers a way back to automatic only while the carts are set by hand, and no size buttons', () => {
     const auto = card('KARA II L Main', a, { carts });
-    expect(auto).not.toContain('Back to automatic');
+    expect(auto).not.toContain('Back to carts set by the app');
     expect(auto).not.toContain('into carts of');
     expect(auto).not.toContain('Custom cart size');
     expect(auto).not.toContain('Reset to automatic');
-    expect(card('KARA II L Main', a, { carts: { ...carts, manual: true } })).toContain('Back to automatic');
+    expect(card('KARA II L Main', a, { carts: { ...carts, manual: true } })).toContain('Back to carts set by the app');
   });
 
   it('has a break button between every pair of rows, pressed where a cart starts, and none above the first row', () => {
@@ -485,7 +582,7 @@ describe('ArrayCard carts', () => {
   });
 
   it('shows no break button where the type changes, only a fixed line', () => {
-    const html = card('GS KARA II L', b, { carts: { breaks: [4], manual: false, groups: [4, 2], forced: [4] } });
+    const html = card('GS KARA II L', b, { carts: { breaks: [4], manual: false, groups: [4, 2], counts: [], forced: [4] } });
     expect(html).toContain('The type changes here, so a new cart starts');
     expect(html).not.toContain('aria-label="Cart break between enclosures 4 and 5"');
   });
@@ -500,9 +597,9 @@ describe('ArrayCard carts', () => {
 
   it('shows the carts but no buttons on a read-only file', () => {
     const html = card('KARA II L Main', a, { carts, locked: true });
-    expect(html).toContain('Carts: 3 + 3 + 3 + 3 + 3, automatic');
+    expect(html).toContain('Carts: 3 + 3 + 3 + 3 + 3, set by the app');
     expect(html).not.toContain('class="cart-break"');
-    expect(html).not.toContain('Back to automatic');
+    expect(html).not.toContain('Back to carts set by the app');
     expect(html).not.toContain('into carts of');
     expect(html).toContain('A new cart starts here');
   });

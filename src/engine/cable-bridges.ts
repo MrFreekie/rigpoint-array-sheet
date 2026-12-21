@@ -9,9 +9,10 @@
 // end, so a tilt can be shown. It never changes a load.
 
 import type { Change } from './compare';
-import { canonicalCoord, isTypingCoord, parseCoord } from './extra-points';
-import { readTyped } from './typed-number';
-import { kgText, parseExtra, sumKg, TYPED_MARK } from './extra-weight';
+import { canonicalCoord, checkCoord, checkCoordZ, parseCoord } from './extra-points';
+import { BRIDGE_WEIGHT_LIMIT } from './typed-limits';
+import { judgeFigure, readFigure, type FigureShape, type TypedState } from './typed-number';
+import { kgText, parseExtra, sumKg, TYPED_MARK, weightChecker } from './extra-weight';
 import type { Shape } from './markers';
 import type { Pt2 } from './plot';
 import { PREFIXES_DEFAULT } from './prefixes';
@@ -33,7 +34,7 @@ export const BRIDGE_LENGTH_MAX_M = 100;
 export const BRIDGE_WIDTH_MIN_M = 0.2;
 export const BRIDGE_WIDTH_MAX_M = 5;
 
-/** The longest text a typed figure may be saved as. A figure that is not a number stays as typed, so it reopens as it was. */
+/** The longest text a figure of a bridge may be, in its box and in a file. A figure that cannot be used is saved as typed, so it reopens as wrong. */
 export const BRIDGE_FIGURE_MAX = 12;
 
 /** The names of a bridge's fields, as the box shows them and as a message about a saved file names them. */
@@ -96,37 +97,59 @@ export const newCableBridge = (): CableBridge => ({
   pickups: [newBridgePickup(), newBridgePickup()],
 });
 
-const plain = (text: string): string => readTyped(text);
+const LENGTH_SHAPE: FigureShape = { signed: false, ints: 3, decimals: 2 };
+const AZIMUTH_SHAPE: FigureShape = { signed: true, ints: 3, decimals: 1 };
+const WIDTH_SHAPE: FigureShape = { signed: false, ints: 1, decimals: 2 };
+const inLengthLimit = (n: number): boolean => n > 0 && n <= BRIDGE_LENGTH_MAX_M;
+const inAzimuthLimit = (n: number): boolean => Math.abs(n) <= 360;
+const inWidthLimit = (n: number): boolean => n >= BRIDGE_WIDTH_MIN_M && n <= BRIDGE_WIDTH_MAX_M;
 
-function parseIn(text: string, shape: RegExp, ok: (n: number) => boolean): number | null {
-  const t = plain(text);
-  if (!shape.test(t)) return null;
-  const n = Number(t);
-  return ok(n) ? (Object.is(n, -0) ? 0 : n) : null;
-}
+/** What may still become each figure while it is being written. X, Y and the two Z figures are typed as any coordinate is. */
+export const isTypingLength = (text: string): boolean => /^\d{0,3}(\.\d{0,2})?$/.test(text);
+export const isTypingAzimuth = (text: string): boolean => /^-?\d{0,3}(\.\d?)?$/.test(text);
+export const isTypingWidth = (text: string): boolean => /^\d?(\.\d{0,2})?$/.test(text);
 
 /** The length in metres: above 0 and up to 100, at most 2 decimals. Null for blank or anything else. */
-export const parseLength = (text: string): number | null => parseIn(text, /^\d{1,3}(\.\d{1,2})?$/, (n) => n > 0 && n <= BRIDGE_LENGTH_MAX_M);
+export const parseLength = (text: string): number | null => {
+  const n = readFigure(text, LENGTH_SHAPE);
+  return n !== null && inLengthLimit(n) ? n : null;
+};
 /** The azimuth in degrees: from -360 to 360, at most 1 decimal. */
-export const parseAzimuth = (text: string): number | null => parseIn(text, /^-?\d{1,3}(\.\d)?$/, (n) => Math.abs(n) <= 360);
+export const parseAzimuth = (text: string): number | null => {
+  const n = readFigure(text, AZIMUTH_SHAPE);
+  return n !== null && inAzimuthLimit(n) ? n : null;
+};
 /** The width in metres: from 0.2 to 5, at most 2 decimals. */
-export const parseWidth = (text: string): number | null => parseIn(text, /^\d(\.\d{1,2})?$/, (n) => n >= BRIDGE_WIDTH_MIN_M && n <= BRIDGE_WIDTH_MAX_M);
+export const parseWidth = (text: string): number | null => {
+  const n = readFigure(text, WIDTH_SHAPE);
+  return n !== null && inWidthLimit(n) ? n : null;
+};
+
+/** What each box holds: blank, a figure, a start of one, text that is not one, or a number outside its limit. */
+export const checkLength = (text: string): TypedState => judgeFigure(text, LENGTH_SHAPE, inLengthLimit, isTypingLength);
+export const checkAzimuth = (text: string): TypedState => judgeFigure(text, AZIMUTH_SHAPE, inAzimuthLimit, isTypingAzimuth);
+export const checkWidth = (text: string): TypedState => judgeFigure(text, WIDTH_SHAPE, inWidthLimit, isTypingWidth);
+export const checkBridgeCoord = checkCoord;
+export const checkBridgeHeight = checkCoordZ;
+/** What the weight box of a bridge and its cable run holds: as any weight, with the soft limit of a bridge. */
+export const checkBridgeWeight = weightChecker(BRIDGE_WEIGHT_LIMIT);
+
+/** The limits each box states when a figure is outside them. */
+export const LENGTH_LIMIT_TEXT = `above 0 and up to ${BRIDGE_LENGTH_MAX_M} m`;
+export const AZIMUTH_LIMIT_TEXT = '-360 to 360 degrees';
+export const WIDTH_LIMIT_TEXT = `${BRIDGE_WIDTH_MIN_M} to ${BRIDGE_WIDTH_MAX_M} m`;
 
 export const isValidLength = (text: string): boolean => text.trim() === '' || parseLength(text) !== null;
 export const isValidAzimuth = (text: string): boolean => text.trim() === '' || parseAzimuth(text) !== null;
 export const isValidWidth = (text: string): boolean => text.trim() === '' || parseWidth(text) !== null;
 
-/** What the person may type while writing each figure. X, Y and the two Z figures are typed as any coordinate is. */
-export const isTypingLength = (text: string): boolean => /^\d{0,3}([.,]\d{0,2})?$/.test(text);
-export const isTypingAzimuth = (text: string): boolean => /^[-−]?\d{0,3}([.,]\d?)?$/.test(text);
-export const isTypingWidth = (text: string): boolean => /^\d?([.,]\d{0,2})?$/.test(text);
-export const isTypingBridgeCoord = isTypingCoord;
-
 const canon = (n: number | null): string => (n === null ? '' : String(n));
 
 /**
- * The text a figure is saved as: written plainly when it is a number, and exactly as typed (trimmed) when it is not, so a figure
- * that is wrong reopens as wrong, and the bridge is not placed in either case, and is not quietly turned into the default.
+ * The text a figure of the bridge is saved as: written plainly when it can be used, and as typed (trimmed) when it cannot, so a figure
+ * that is wrong reopens as wrong and the bridge is not placed in either case. A blank would reopen as the default (a blank azimuth is
+ * 90, a blank width 0.3, a blank height 0) and place the bridge with a figure nobody typed. The boxes take no more than
+ * BRIDGE_FIGURE_MAX characters, so what is typed always fits the file.
  */
 export const savedFigure = (text: string, canonical: (t: string) => string): string => canonical(text) || text.trim();
 export const savedCoord = (text: string): string => savedFigure(text, canonicalCoord);

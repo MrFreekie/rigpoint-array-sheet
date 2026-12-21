@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseFixture } from '../testing/fixtures';
 import { newDoc } from '../ui/document';
-import { panelHeader, projectName } from './panel-header';
+import { identity, panelHeader, projectName, revisionText, statusText, venueText } from './panel-header';
 
 const doc = () => newDoc(parseFixture('a'), 'a.pdf');
 
@@ -10,23 +10,25 @@ describe('panelHeader', () => {
     expect(panelHeader(doc())).toEqual({
       status: 'Draft',
       approval: '',
-      title: 'Example Arena - Example Show',
+      title: 'Example Arena - Example Show · Venue not typed',
       details: '',
       zero: '',
+      replaced: '',
     });
   });
 
-  it('puts the show first and keeps the project, engineer and company beneath it, and the Z-axis zero on a line of its own', () => {
+  it('puts the show first and keeps the project, engineer and company beneath it, and the Soundvision Z zero on a line of its own', () => {
     const d = doc();
-    d.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme Audio', zAxisZero: 'Arena floor', defaultOffset: '', origin: 'DSE', sideLabels: true, gridM: 10, notes: '', showDate: '', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', logo: '' };
+    d.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme Audio', zAxisZero: 'Arena floor', origin: 'DSE', sideLabels: true, gridM: 10, notes: '', showDate: '', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', logo: '' };
     d.status = 'issued';
-    d.revision = 'B';
+    d.revision = 'Rev B';
     expect(panelHeader(d)).toEqual({
       status: 'Issued Rev B',
-      approval: '',
-      title: 'Main stage · Grand Hall',
+      approval: 'Approver not stated',
+      title: 'Main stage · Venue: Grand Hall',
       details: 'Example Arena - Example Show · Sam · Acme Audio',
-      zero: 'Z-axis zero: Arena floor',
+      zero: 'Soundvision Z zero: Arena floor',
+      replaced: '',
     });
   });
 
@@ -38,13 +40,15 @@ describe('panelHeader', () => {
     expect(panelHeader(d).details).toBe('Example Arena - Example Show · Sam');
   });
 
-  it('uses the venue alone when there is no show, and the show alone when there is no venue', () => {
+  it('labels the venue, and says so when none is typed, and never lets the Soundvision project stand in the venue slot', () => {
     const d = doc();
     d.job.venue = 'Grand Hall';
-    expect(panelHeader(d).title).toBe('Grand Hall');
+    expect(panelHeader(d).title).toBe('Example Arena - Example Show · Venue: Grand Hall');
     d.job.show = 'Main stage';
     d.job.venue = '';
-    expect(panelHeader(d).title).toBe('Main stage');
+    expect(panelHeader(d).title).toBe('Main stage · Venue not typed');
+    expect(venueText('  ')).toBe('Venue not typed');
+    expect(venueText(' Grand Hall ')).toBe('Venue: Grand Hall');
   });
 
   it('leaves out anything not typed, and does not repeat the project as the show', () => {
@@ -60,12 +64,41 @@ describe('panelHeader', () => {
     const d = doc();
     d.result.report.document.fileName = null;
     expect(projectName(d)).toBe('');
-    expect(panelHeader(d).title).toBe('a.pdf');
+    expect(panelHeader(d).title).toBe('a.pdf · Venue not typed');
   });
 
   it('drops the Soundvision file extension', () => {
     const d = doc();
     d.result.report.document.fileName = 'Some Venue 2026 v3.xmlp';
     expect(projectName(d)).toBe('Some Venue 2026 v3');
+  });
+});
+
+describe('identity', () => {
+  it('holds the show, venue, status, revision and revision date every output prints, and the date is blank until the file holds one', () => {
+    const d = doc();
+    d.job.show = ' Main stage ';
+    d.job.venue = 'Grand Hall';
+    d.status = 'issued';
+    d.revision = 'Rev B';
+    expect(identity(d)).toEqual({ show: 'Main stage', venue: 'Grand Hall', status: 'issued', revision: 'Rev B', revisionDate: '', replaced: false });
+    d.replaced = true;
+    expect(identity(d).replaced).toBe(true);
+    expect(panelHeader(d).replaced).toBe('This revision was replaced by a newer one.');
+  });
+
+  it('writes the status, the revision and its date as one text', () => {
+    expect(statusText({ status: 'draft', revision: '', revisionDate: '' })).toBe('Draft');
+    expect(statusText({ status: 'issued', revision: 'Rev B', revisionDate: '' })).toBe('Issued Rev B');
+    expect(statusText({ status: 'issued', revision: 'Rev B', revisionDate: '2026-10-23' })).toBe('Issued Rev B, 23/10/2026');
+    expect(revisionText({ revision: 'Rev B', revisionDate: '2026-10-23' })).toBe('Rev B, 23/10/2026');
+    expect(revisionText({ revision: '', revisionDate: '2026-10-23' })).toBe('');
+  });
+
+  it('feeds the panel header, so the header and the identity cannot disagree', () => {
+    const d = doc();
+    d.status = 'issued';
+    d.revision = 'Rev C';
+    expect(panelHeader(d).status).toBe(statusText(identity(d)));
   });
 });

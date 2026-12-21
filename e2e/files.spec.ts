@@ -8,6 +8,8 @@ import { openMenu, changedPdf, closeSettings, closeVenue, editCard, inSettings, 
 
 /** Today as YYYY-MM-DD in the local time zone, which the app writes into the name of a revision. */
 const today = new Date().toLocaleDateString('en-CA');
+/** Today as the app prints it, day, month, year. */
+const todayUk = new Date().toLocaleDateString('en-GB');
 
 test('opens a Soundvision PDF and shows one card per array without sideways scrolling', async ({ page }) => {
   await start(page);
@@ -53,21 +55,24 @@ test('a file that is not a PDF or an app file is refused with a plain message', 
   await expect(page.getByRole('alert')).toContainText(/not a valid PDF|could not be read/);
 });
 
-test('save, reopen, approve and lock', async ({ page }) => {
+test('save, reopen, issue and lock', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
   await expect(page.getByText('● Unsaved changes')).toBeVisible();
 
   await page.getByLabel('Show', { exact: true }).fill('Main stage');
   await plotControls(page).getByLabel('Origin (P0)').fill('Iron Line');
-  await plotControls(page).getByLabel('Ground offset for every array (m)').fill('0.3');
   const first = page.locator('.card').first();
+  await editCard(first, (d) => d.getByLabel('Build level offset (m)').fill('0.3'));
   await expect(first.getByTestId('top-height')).toHaveText('9.1 m');
 
   const draft = await save(page);
   expect(savedName(draft.download)).toBe('Main stage.arraysheet.json');
-  expect(draft.json).toMatchObject({ format: 'arraysheet/27', status: 'draft', revision: '' });
-  expect(draft.json['job']).toMatchObject({ show: 'Main stage', default_offset: '0.3', origin: 'Iron Line' });
+  expect(draft.json).toMatchObject({ format: 'arraysheet/28', status: 'draft', revision: '', revision_date: '' });
+  expect(draft.json['job']).toMatchObject({ show: 'Main stage', origin: 'Iron Line' });
+  // The build level offset is typed for each array, and the file holds no offset for every array.
+  expect(draft.json['job']).not.toHaveProperty('default_offset');
+  expect((draft.json['offsets'] as string[])[0]).toBe('0.3');
   await expect(page.getByText('Saved · Main stage.arraysheet.json')).toBeVisible();
 
   // Reopen what was saved, in a fresh page.
@@ -79,29 +84,109 @@ test('save, reopen, approve and lock', async ({ page }) => {
   await expect(plotControls(page).getByLabel('Origin (P0)')).toHaveValue('Iron Line');
   await expect(page.locator('.card').first().getByTestId('top-height')).toHaveText('9.1 m');
 
-  // Approve it: still editable until saved, then read-only.
-  await page.getByLabel('Status').selectOption('approved');
-  await page.getByLabel('Revision').fill('b');
-  await expect(page.getByLabel('Revision')).toHaveValue('B');
+  // Issue it: still editable until saved, then read-only. The revision is free text, kept as typed.
+  await page.getByLabel('Status').selectOption('issued');
+  await page.locator('#job-revision').fill('Rev 3');
+  await expect(page.locator('#job-revision')).toHaveValue('Rev 3');
   const approved = await save(page);
-  expect(savedName(approved.download)).toBe(`Main stage (Rev B ${today}).arraysheet.json`);
-  expect(approved.json).toMatchObject({ status: 'approved', revision: 'B' });
+  expect(savedName(approved.download)).toBe(`Main stage (Rev 3 ${today}).arraysheet.json`);
+  expect(approved.json).toMatchObject({ status: 'issued', revision: 'Rev 3', revision_date: today });
   await expect(page.locator('.tag-check', { hasText: 'READ-ONLY' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
   await expect(page.getByLabel('Show', { exact: true })).toBeDisabled();
-  await editCard(page.locator('.card').first(), (d) => expect(d.getByLabel('Ground offset (m)')).toBeDisabled());
+  await editCard(page.locator('.card').first(), (d) => expect(d.getByLabel('Build level offset (m)')).toBeDisabled());
 
-  // Opening the approved file locks it too; a new revision is editable and unsaved.
-  await openJson(page, 'Main stage - Rev B.arraysheet.json', approved.text);
-  await expect(page.getByText('Read-only · Main stage - Rev B.arraysheet.json')).toBeVisible();
+  // Opening the issued file locks it too. A new revision steps the number, sets the revision date, and is editable and unsaved.
+  await openJson(page, 'Main stage - Rev 3.arraysheet.json', approved.text);
+  await expect(page.getByText('Read-only · Main stage - Rev 3.arraysheet.json')).toBeVisible();
   await openMenu(page);
   await page.getByRole('button', { name: 'Create new revision' }).click();
-  await expect(page.getByText('Draft · Rev C')).toBeVisible();
+  await expect(page.getByText('Draft · Rev 4')).toBeVisible();
   await expect(page.getByText('● Unsaved changes')).toBeVisible();
   await expect(page.getByLabel('Show', { exact: true })).toBeEnabled();
+  await expect(page.getByLabel('Revision date')).toHaveValue(todayUk);
+  await expect(page.getByLabel('Revision date')).toHaveAttribute('readonly', '');
   const next = await save(page);
-  expect(savedName(next.download)).toBe(`Main stage (Rev C ${today}).arraysheet.json`);
-  expect(next.json).toMatchObject({ status: 'draft', revision: 'C' });
+  expect(savedName(next.download)).toBe(`Main stage (Rev 4 ${today}).arraysheet.json`);
+  expect(next.json).toMatchObject({ status: 'draft', revision: 'Rev 4', revision_date: today });
+});
+
+test('an Issued file with no revision asks before it is saved, and a revision it cannot step is typed by the person', async ({ page }) => {
+  await start(page);
+  await openPdf(page, samplePdf('a'));
+  const asked: string[] = [];
+  page.removeAllListeners('dialog');
+  page.on('dialog', (d) => {
+    asked.push(d.message());
+    void d.dismiss();
+  });
+  await page.getByLabel('Status').selectOption('issued');
+  expect(asked.at(-1)).toContain('Issued files are read-only once saved');
+  // The status change was refused, so the file is still a Draft.
+  await expect(page.getByLabel('Status')).toHaveValue('draft');
+  page.removeAllListeners('dialog');
+  page.on('dialog', (d) => void d.accept());
+  await page.getByLabel('Status').selectOption('issued');
+  await expect(page.getByLabel('Status')).toHaveValue('issued');
+  page.removeAllListeners('dialog');
+  page.on('dialog', (d) => {
+    asked.push(d.message());
+    void d.dismiss();
+  });
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  expect(asked.at(-1)).toContain('No revision is typed and Approved by is blank');
+  await expect(page.getByText('● Unsaved changes')).toBeVisible();
+
+  // Typed, it saves, and a revision with nothing to step is left for the person to type.
+  page.removeAllListeners('dialog');
+  page.on('dialog', (d) => void d.accept());
+  await page.locator('#job-revision').fill('Final');
+  const saved = await save(page);
+  expect(saved.json).toMatchObject({ status: 'issued', revision: 'Final' });
+  await openMenu(page);
+  await page.getByRole('button', { name: 'Create new revision' }).click();
+  await expect(page.getByText(/cannot tell what follows "Final"/)).toBeVisible();
+  await expect(page.locator('#job-revision')).toBeFocused();
+  await expect(page.locator('#job-revision')).toHaveValue('Final');
+  await expect(page.getByLabel('Revision date')).toHaveValue(todayUk);
+  await expect(page.getByLabel('Status')).toHaveValue('draft');
+});
+
+test('an old Approved, Issued or Superseded file opens as Issued and read-only, and says what changed', async ({ page }) => {
+  await start(page);
+  await openPdf(page, samplePdf('a'));
+  const draft = await save(page);
+  const older = (status: string, revision: string) => {
+    const f = structuredClone(draft.json) as Record<string, unknown>;
+    f['format'] = 'arraysheet/27';
+    f['status'] = status;
+    f['revision'] = revision;
+    delete f['revision_date'];
+    (f['job'] as Record<string, unknown>)['default_offset'] = '';
+    return JSON.stringify(f);
+  };
+  for (const [status, said] of [
+    ['approved', 'saved as Approved'],
+    ['issued', 'now read-only'],
+    ['superseded', 'saved as Superseded'],
+  ] as const) {
+    await openJson(page, `old-${status}.arraysheet.json`, older(status, 'B'));
+    await expect(page.getByLabel('Status')).toHaveValue('issued');
+    await expect(page.getByLabel('Status')).toBeDisabled();
+    // The letter gains Rev, and the revision date is blank.
+    await expect(page.locator('#job-revision')).toHaveValue('Rev B');
+    await expect(page.getByLabel('Revision date')).toHaveValue('');
+    await expect(page.locator('.tag-check', { hasText: 'READ-ONLY' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+    await expect(page.getByText(said, { exact: false }).first()).toBeVisible();
+    // Only a file saved as Superseded says on its sheet that a newer revision replaced it.
+    await expect(page.getByTestId('replaced-note')).toHaveCount(status === 'superseded' ? 1 : 0);
+  }
+  // A Draft opens as it was, with no note.
+  await openJson(page, 'old-draft.arraysheet.json', older('draft', ''));
+  await expect(page.getByLabel('Status')).toHaveValue('draft');
+  await expect(page.getByLabel('Status')).toBeEnabled();
+  await expect(page.locator('.tag-check', { hasText: 'READ-ONLY' })).toHaveCount(0);
 });
 
 test('notes for the show are typed in their own Notes panel below the rigging summary, saved, and read-only when locked', async ({ page }) => {
@@ -133,18 +218,18 @@ test('notes for the show are typed in their own Notes panel below the rigging su
   await expect(showNotes()).toHaveValue('Bring ear plugs.');
 
   // Approved and saved: the box is read-only, and the notes stay.
-  await page.getByLabel('Status').selectOption('approved');
+  await page.getByLabel('Status').selectOption('issued');
   await save(page);
   await expect(showNotes()).toBeDisabled();
   await expect(showNotes()).toHaveValue('Bring ear plugs.');
 });
 
-test('Approved by is typed beside the status, saved, printed beside the status, read-only when locked, and cleared by a new revision', async ({ page }) => {
+test('Approved by is typed beside the status, saved, printed beside the status on an Issued file only, read-only when locked, and cleared by a new revision', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
   await expect(page.getByText('The status is set by whoever made the sheet and is not a rigging approval.')).toBeVisible();
-  await expect(page.getByText('only when the status is Issued, Approved or Superseded, never on a Draft')).toBeVisible();
-  const by = page.getByLabel('Approved by');
+  await expect(page.getByText('only when the status is Issued, never on a Draft')).toBeVisible();
+  const by = page.getByRole('textbox', { name: 'Approved by' });
   await expect(by).toHaveAttribute('maxlength', '60');
   await by.fill('Sam Example');
   await page.getByLabel('Date approved').fill('2026-10-23');
@@ -154,31 +239,31 @@ test('Approved by is typed beside the status, saved, printed beside the status, 
   await expect(page.locator('.as-panel-approval')).toHaveCount(0);
   await page.emulateMedia({ media: 'screen' });
   await page.getByLabel('Status').selectOption('issued');
+  await page.locator('#job-revision').fill('Rev 1');
   await expect(page.getByTestId('approval-line')).toHaveText('Approved by Sam Example, 23/10/2026');
   const draft = await save(page);
-  expect(draft.json).toMatchObject({ format: 'arraysheet/27', approved_by: 'Sam Example', approved_on: '2026-10-23' });
+  expect(draft.json).toMatchObject({ format: 'arraysheet/28', approved_by: 'Sam Example', approved_on: '2026-10-23' });
   await openMenu(page);
-  await page.getByRole('button', { name: 'New' }).click();
+  await page.getByRole('button', { name: 'New', exact: true }).click();
   await openJson(page, 'saved.arraysheet.json', draft.text);
-  await expect(page.getByLabel('Approved by')).toHaveValue('Sam Example');
+  await expect(page.getByRole('textbox', { name: 'Approved by' })).toHaveValue('Sam Example');
   await expect(page.getByLabel('Date approved')).toHaveValue('2026-10-23');
 
   // The print view carries it beside the status on every panel and under the rigging heading.
   await page.emulateMedia({ media: 'print' });
   const head = page.getByTestId('print-page').first().locator('.as-panel-head').first();
   await expect(head.locator('.as-panel-approval')).toHaveText('Approved by Sam Example, 23/10/2026');
-  await expect(head.locator('.as-panel-status')).toHaveText('Issued');
-  await expect(page.getByTestId('print-page').last()).toContainText('Issued · Approved by Sam Example, 23/10/2026');
+  await expect(head.locator('.as-panel-status')).toHaveText(`Issued Rev 1, ${todayUk}`);
+  await expect(page.getByTestId('print-page').last()).toContainText(`Issued Rev 1, ${todayUk} · Approved by Sam Example, 23/10/2026`);
   await page.emulateMedia({ media: 'screen' });
 
-  // Approved is read-only, name and date too. A new revision starts as a draft with neither.
-  await page.getByLabel('Status').selectOption('approved');
-  await save(page);
-  await expect(page.getByLabel('Approved by')).toBeDisabled();
+  // The Issued file that was opened is read-only, name and date too. A new revision starts as a draft with neither.
+  await expect(page.locator('.tag-check', { hasText: 'READ-ONLY' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Approved by' })).toBeDisabled();
   await expect(page.getByLabel('Date approved')).toBeDisabled();
   await openMenu(page);
   await page.getByRole('button', { name: 'Create new revision' }).click();
-  await expect(page.getByLabel('Approved by')).toHaveValue('');
+  await expect(page.getByRole('textbox', { name: 'Approved by' })).toHaveValue('');
   await expect(page.getByLabel('Date approved')).toHaveValue('');
   await expect(page.getByTestId('approval-line')).toHaveCount(0);
 });
@@ -186,7 +271,7 @@ test('Approved by is typed beside the status, saved, printed beside the status, 
 test('a long Approved by name with no space in it does not widen the page', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
-  await page.getByLabel('Approved by').fill('N'.repeat(60));
+  await page.getByRole('textbox', { name: 'Approved by' }).fill('N'.repeat(60));
   await page.getByLabel('Date approved').fill('2026-10-23');
   await page.getByLabel('Status').selectOption('issued');
   await expect(page.getByTestId('approval-line')).toContainText('23/10/2026');
@@ -214,7 +299,7 @@ test('the show date is picked in Show details, saved as YYYY-MM-DD, printed UK s
   await expect(page.getByTestId('print-page').last()).not.toContainText('2026-10-23');
   await page.emulateMedia({ media: 'screen' });
 
-  await page.getByLabel('Status').selectOption('approved');
+  await page.getByLabel('Status').selectOption('issued');
   await save(page);
   await expect(page.getByLabel('Show date')).toBeDisabled();
 });
@@ -292,7 +377,7 @@ test('update from a newer PDF: nothing to update, then a list of differences', a
   await page.getByTestId('update-file').setInputFiles({ name: 'newer.pdf', mimeType: 'application/pdf', buffer: samplePdf('b') });
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('The new PDF is different', { timeout: 20_000 });
-  await expect(dialog).toContainText('Your show details, ground offsets, titles, notes, plot symbols, additional weights and cable patches are kept');
+  await expect(dialog).toContainText('Your show details, build level offsets, titles, notes, plot symbols, additional weights and cable patches are kept');
   await dialog.getByRole('button', { name: 'Keep as saved' }).click();
   await expect(page.locator('.card')).toHaveCount(9, { timeout: 20_000 });
 
@@ -329,16 +414,18 @@ test('each array can be saved as an image, one at a time or all together', async
   await expect.poll(() => names.length, { timeout: 15_000 }).toBe(9);
   expect(new Set(names).size).toBe(9);
   expect(names).toContain('Example Arena - Example Show - SB28 L Front.png');
-  await expect(page.getByText('Saved 9 images')).toBeVisible();
+  await expect(page.getByText('Downloaded 9 images')).toBeVisible();
 });
 
-test('images are not offered while an offset is not a number', async ({ page }) => {
+test('an image is not offered for an array whose offset is not a number, and the images for all are not offered', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
-  await plotControls(page).getByLabel('Ground offset for every array (m)').fill('x');
+  await editCard(page.locator('.card').first(), (d) => d.getByLabel('Build level offset (m)').fill('x'));
   await openMenu(page);
   await expect(page.getByRole('button', { name: /Download Images/ })).toBeDisabled();
-  await expect(page.getByRole('button', { name: /as an image$/ })).toHaveCount(0);
+  // Only the array with the offset that cannot be read loses its image button: no other array is held to it.
+  await expect(page.locator('.card').first().getByRole('button', { name: /as an image$/ })).toHaveCount(0);
+  await expect(page.locator('.card').nth(1).getByRole('button', { name: /as an image$/ })).toHaveCount(1);
 });
 
 test('the choice of arrays to print is saved with the file, and a read-only file can still choose', async ({ page }) => {
@@ -359,16 +446,16 @@ test('the choice of arrays to print is saved with the file, and a read-only file
   await expect(page.getByTestId('print-count')).toContainText('8 of 9 arrays');
   await expect(cards.nth(2).getByLabel('Print this array')).not.toBeChecked();
 
-  // An approved file is read-only, yet the choice can still be made. It is not saved and not a change.
-  await page.getByLabel('Status').selectOption('approved');
+  // An issued file is read-only, yet the choice can still be made. It is not saved and not a change.
+  await page.getByLabel('Status').selectOption('issued');
   const approved = await save(page);
-  await openJson(page, 'approved.arraysheet.json', approved.text);
+  await openJson(page, 'issued.arraysheet.json', approved.text);
   await expect(page.locator('.tag-check', { hasText: 'READ-ONLY' })).toBeVisible();
   await expect(cards.nth(2).getByLabel('Print this array')).toBeEnabled();
   await cards.nth(2).getByLabel('Print this array').check();
   await cards.nth(0).getByLabel('Print this array').uncheck();
   await expect(page.getByTestId('print-count')).toContainText('8 of 9 arrays');
-  await expect(page.getByText('Read-only · approved.arraysheet.json')).toBeVisible();
+  await expect(page.getByText('Read-only · issued.arraysheet.json')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
 
   // A new revision starts from the choices in force, and is a draft that can be saved.
@@ -408,10 +495,10 @@ test('Download PDF makes the sheet in one click, with no print window', async ({
   expect(Math.max(...items.map((i) => i.page))).toBe(5);
   const text = (n: number) => items.filter((i) => i.page === n).map((i) => i.text).join(' ');
   expect(text(1)).toContain('KARA II L Main');
-  expect(text(1).match(/Main stage · Grand Hall/g)).toHaveLength(4);
+  expect(text(1).match(/Main stage · Venue: Grand Hall/g)).toHaveLength(4);
   expect(text(4)).toContain('Rigging plot');
   expect(text(5)).toContain('Rigging summary');
-  await expect(page.getByText('Saved Main stage - Grand Hall.pdf.')).toBeVisible();
+  await expect(page.getByText('Downloaded Main stage - Grand Hall.pdf.')).toBeVisible();
 });
 
 test('Download PDF follows the choice of arrays and is off when none is chosen', async ({ page }) => {
@@ -556,7 +643,7 @@ test('a title and a note are saved, come back on reopening, and stay with the ar
 test('the title and note boxes are switched off on a read-only file', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
-  await page.getByLabel('Status').selectOption('approved');
+  await page.getByLabel('Status').selectOption('issued');
   await save(page);
   await expect(page.locator('.tag-check', { hasText: 'READ-ONLY' })).toBeVisible();
   await editCard(page.locator('.card').first(), async (d) => {
@@ -594,13 +681,13 @@ test('a read-only file cannot delete or restore', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
   await page.getByRole('button', { name: 'Delete KARA II L Main', exact: true }).click();
-  await page.getByLabel('Status').selectOption('approved');
+  await page.getByLabel('Status').selectOption('issued');
   const approved = await save(page);
   await expect(page.locator('.tag-check', { hasText: 'READ-ONLY' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Delete KARA II R Main', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Restore KARA II L Main' })).toBeDisabled();
   await expect(page.getByRole('button', { name: /^Undo delete/ })).toBeDisabled();
-  // What was approved stays approved.
+  // What was issued stays issued.
   expect((approved.json as { deleted: boolean[] }).deleted[0]).toBe(true);
 });
 
@@ -689,17 +776,15 @@ test('update from PDF keeps a symbol for the same pickup and resets one the new 
   });
 });
 
-test('on a read-only file a symbol can still be picked for this session, and is not saved', async ({ page }) => {
+test('on a read-only file the plot symbol cannot be changed, because it sets the rating flag', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('c'));
-  await page.getByLabel('Status').selectOption('approved');
+  await page.getByLabel('Status').selectOption('issued');
   const { text } = await save(page);
   await openJson(page, 'locked.arraysheet.json', text);
   await editCard(page.locator('.card', { has: page.getByRole('heading', { name: 'K1 1 Left', exact: true }) }), async (d) => {
     const front = d.getByRole('group', { name: 'Plot symbol, front pickup' });
-    await expect(front.getByRole('combobox')).toBeEnabled();
-    await front.getByRole('combobox').selectOption('two');
-    await expect(front.getByRole('combobox')).toHaveValue('two');
+    await expect(front.getByRole('combobox')).toBeDisabled();
   });
   await expect(page.getByText('Unsaved changes')).toHaveCount(0);
 });
@@ -751,7 +836,7 @@ test('a venue can be imported, shown by layer, replaced and removed, and it neve
 
   // It is saved in the file and comes back with the layer still off.
   const saved = await save(page);
-  expect((saved.json['format'] as string)).toBe('arraysheet/27');
+  expect((saved.json['format'] as string)).toBe('arraysheet/28');
   expect(saved.text).not.toContain('Label');
   await openJson(page, 'venue.arraysheet.json', saved.text);
   const again = (await openVenue(page)).getByTestId('venue-panel').getByRole('group', { name: /Layers to show/ });
@@ -815,13 +900,13 @@ test('Download DXF can include the venue, one DXF layer for each SketchUp layer'
   expect(lines).toContain('VENUE_Roof');
 });
 
-test('an approved file offers no venue changes', async ({ page }) => {
+test('an issued file offers no venue changes', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
   await inVenue(page, (d) => d.getByTestId('venue-file').setInputFiles(venueFile(VENUE_TEXT)));
-  await page.getByLabel('Status').selectOption('approved');
+  await page.getByLabel('Status').selectOption('issued');
   const saved = await save(page);
-  await openJson(page, 'approved.arraysheet.json', saved.text);
+  await openJson(page, 'issued.arraysheet.json', saved.text);
   const panel = (await openVenue(page)).getByTestId('venue-panel');
   await expect(panel.getByRole('button', { name: 'Replace venue (SU4SV text file)' })).toBeDisabled();
   await expect(panel.getByRole('button', { name: 'Remove venue' })).toBeDisabled();
@@ -873,4 +958,88 @@ test('Download rigging plot PDF saves the plot and the rigging summary only, nam
   const items = await readPdfItems(new Uint8Array(readFileSync(await download.path())));
   expect(Math.max(...items.map((i) => i.page))).toBe(2);
   expect(items.map((i) => i.text).join(' ')).toContain('Rigging summary');
+});
+
+test('an Issued sheet from an unsaved file asks before it is downloaded, and a Draft or a saved file does not', async ({ page }) => {
+  await start(page);
+  await openPdf(page, samplePdf('a'));
+  // Take over from the helper's handler: record each question, and answer it as the test says.
+  page.removeAllListeners('dialog');
+  const asked: string[] = [];
+  let answer: 'accept' | 'dismiss' = 'accept';
+  page.on('dialog', (d) => {
+    asked.push(d.message());
+    void (answer === 'accept' ? d.accept() : d.dismiss());
+  });
+  const downloadPdf = async () => {
+    await openMenu(page);
+    await page.getByRole('button', { name: 'Download PDF' }).click();
+  };
+
+  // A Draft goes out as it is.
+  await Promise.all([page.waitForEvent('download'), downloadPdf()]);
+  expect(asked).toEqual([]);
+
+  // Issued, not saved: the person is asked to save first, and Cancel stops it.
+  await page.getByLabel('Status').selectOption('issued');
+  // Choosing Issued asks first, and was accepted: the question that follows is the one about the download.
+  expect(asked).toHaveLength(1);
+  asked.length = 0;
+  answer = 'dismiss';
+  await downloadPdf();
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0]).toContain('This sheet is Issued, but the file is not saved as it stands. Save it first');
+  // The tuning sheet and the plot's image and DXF ask the same question.
+  await openMenu(page);
+  await page.getByRole('button', { name: 'Tuning', exact: true }).click();
+  const tuning = page.getByRole('dialog', { name: 'Tuning sheet' });
+  await tuning.getByRole('button', { name: 'Download PDF' }).click();
+  await expect.poll(() => asked.length).toBe(2);
+  await tuning.getByRole('button', { name: 'Close' }).click();
+  const plot = page.getByTestId('plot-preview');
+  await plot.getByRole('button', { name: 'Save image' }).click();
+  await plot.getByRole('button', { name: 'Download DXF' }).click();
+  await expect.poll(() => asked.length).toBe(4);
+  expect(asked[2]).toContain('the image matches a saved file');
+  expect(asked[3]).toContain('the DXF matches a saved file');
+
+  // Continuing without saving downloads it.
+  answer = 'accept';
+  await Promise.all([page.waitForEvent('download'), downloadPdf()]);
+  expect(asked).toHaveLength(5);
+
+  // Saved as it stands, nothing is asked. An Issued file with no revision or no approver asks about that when it is saved, so it has both.
+  await page.locator('#job-revision').fill('Rev 1');
+  await page.getByRole('textbox', { name: 'Approved by' }).fill('Sam Example');
+  await save(page);
+  await Promise.all([page.waitForEvent('download'), downloadPdf()]);
+  await Promise.all([page.waitForEvent('download'), plot.getByRole('button', { name: 'Download DXF' }).click()]);
+  expect(asked).toHaveLength(5);
+});
+
+test('Update from PDF on a read-only file is refused with a message asking for a new revision', async ({ page }) => {
+  await start(page);
+  await openPdf(page, samplePdf('a'));
+  await page.getByLabel('Status').selectOption('issued');
+  await save(page);
+  await expect(page.locator('.tag-check', { hasText: 'READ-ONLY' })).toBeVisible();
+  // The button stays enabled, so the person can find out why.
+  await openMenu(page);
+  const update = page.getByRole('button', { name: 'Update from PDF' });
+  await expect(update).toBeEnabled();
+  await update.click();
+  await expect(page.getByText('Issued files are read-only. Create a new revision, then update.')).toBeVisible();
+  // A file chosen anyway changes nothing.
+  await page.getByTestId('update-file').setInputFiles({ name: 'newer.pdf', mimeType: 'application/pdf', buffer: samplePdf('b') });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('Issued files are read-only. Create a new revision, then update.')).toBeVisible();
+  // A new revision unlocks it, and the update goes ahead.
+  await openMenu(page);
+  await page.getByRole('button', { name: 'Create new revision' }).click();
+  await openMenu(page);
+  // Unlocked, the button now opens the file chooser instead of the refusal, and the chosen newer report is compared.
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Update from PDF' }).click()]);
+  await expect(page.getByText('Issued files are read-only. Create a new revision, then update.')).toHaveCount(0);
+  await chooser.setFiles({ name: 'newer.pdf', mimeType: 'application/pdf', buffer: samplePdf('b') });
+  await expect(page.getByRole('dialog', { name: 'The new PDF is different' })).toBeVisible();
 });

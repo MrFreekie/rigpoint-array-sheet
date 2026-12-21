@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { newDoc, editKey, updatedDoc, type Doc } from './doc';
-import { APPROVED_BY_MAX, approvalOf, approvalText, clipApproval } from './approval';
+import { newDoc, editKey, issuedUnsaved, updatedDoc, type Doc } from './doc';
+import { APPROVED_BY_MAX, APPROVER_NOT_STATED, NO_REVISION, approvalOf, approvalText, clipApproval, issuedGaps, issuedGapsText } from './approval';
 import { docToFile, openFileText, saveProblem, serialiseDoc } from './array-file-io';
 import { FileError } from './migrations';
 import { parseFixture } from '../testing/fixtures';
@@ -10,7 +10,7 @@ const NOW = new Date('2026-10-22T10:30:00.000Z');
 function sample(): Doc {
   const doc = newDoc(parseFixture('a'), 'report-a.pdf');
   doc.status = 'issued';
-  doc.revision = 'B';
+  doc.revision = 'Rev B';
   doc.approvedBy = 'Sam Example';
   doc.approvedOn = '2026-10-23';
   return doc;
@@ -40,7 +40,7 @@ describe('approvalText', () => {
 describe('Approved by in a saved file', () => {
   it('is saved beside the status and opens again as it was', () => {
     const file = docToFile(sample(), '0.1.0', NOW);
-    expect(file.format).toBe('arraysheet/27');
+    expect(file.format).toBe('arraysheet/28');
     expect(file.approved_by).toBe('Sam Example');
     expect(file.approved_on).toBe('2026-10-23');
     const back = roundTrip(sample()).doc;
@@ -64,9 +64,9 @@ describe('Approved by in a saved file', () => {
     expect(editKey(c)).not.toBe(editKey(a));
   });
 
-  it('is kept on an approved file, which opens read-only', () => {
+  it('is kept on an Issued file, which opens read-only', () => {
     const doc = sample();
-    doc.status = 'approved';
+    doc.status = 'issued';
     const back = roundTrip(doc).doc;
     expect(back.locked).toBe(true);
     expect(back.approvedBy).toBe('Sam Example');
@@ -125,7 +125,9 @@ describe('Approved by in a saved file', () => {
     const opened = openFileText(JSON.stringify(v26), null);
     expect(opened.doc.approvedBy).toBe('');
     expect(opened.doc.approvedOn).toBe('');
-    expect(opened.warning).toBeNull();
+    // The file was Issued, so it opens read-only and says so; nothing else is said.
+    expect(opened.warning).toMatch(/^This file was saved as Issued\./);
+    expect(opened.warning).not.toMatch(/approval/i);
   });
 });
 
@@ -166,11 +168,12 @@ describe('approvalOf', () => {
     expect(approvalOf({ status: 'draft', ...typed })).toBe('');
   });
 
-  it('says it on Issued, Approved and Superseded, and is blank when nothing is typed', () => {
-    for (const status of ['issued', 'approved', 'superseded']) {
-      expect(approvalOf({ status, ...typed })).toBe('Approved by Sam Example, 23/10/2026');
-      expect(approvalOf({ status, approvedBy: '', approvedOn: '' })).toBe('');
-    }
+  it('says it on Issued, and says the approver is not stated when no name is typed', () => {
+    expect(approvalOf({ status: 'issued', ...typed })).toBe('Approved by Sam Example, 23/10/2026');
+    expect(approvalOf({ status: 'issued', approvedBy: '', approvedOn: '' })).toBe('Approver not stated');
+    expect(approvalOf({ status: 'issued', approvedBy: '   ', approvedOn: '2026-10-23' })).toBe('Approver not stated, 23/10/2026');
+    expect(approvalOf({ status: 'issued', approvedBy: 'Sam', approvedOn: '' })).toBe('Approved by Sam');
+    expect(approvalOf({ status: 'draft', approvedBy: '', approvedOn: '' })).toBe('');
   });
 
   it('leaves the typed name and date in the file on a Draft', () => {
@@ -181,5 +184,42 @@ describe('approvalOf', () => {
     const again = roundTrip(doc);
     expect(again.doc.approvedBy).toBe('Sam Example');
     expect(again.doc.approvedOn).toBe('2026-10-23');
+  });
+});
+
+describe('the gaps of an Issued sheet', () => {
+  it('are the revision and the approver, and only an Issued sheet has any', () => {
+    expect(issuedGaps({ status: 'issued', revision: '', approvedBy: '' })).toEqual({ revision: true, approver: true });
+    expect(issuedGaps({ status: 'issued', revision: ' ', approvedBy: 'Sam' })).toEqual({ revision: true, approver: false });
+    expect(issuedGaps({ status: 'issued', revision: 'Rev A', approvedBy: '' })).toEqual({ revision: false, approver: true });
+    expect(issuedGaps({ status: 'issued', revision: 'Rev A', approvedBy: 'Sam' })).toEqual({ revision: false, approver: false });
+    expect(issuedGaps({ status: 'draft', revision: '', approvedBy: '' })).toEqual({ revision: false, approver: false });
+  });
+
+  it('are named in one sentence that says what the sheet will print', () => {
+    expect(issuedGapsText({ revision: false, approver: false })).toBe('');
+    expect(issuedGapsText({ revision: true, approver: false })).toBe(`No revision is typed, so the printed sheet will say "${NO_REVISION}".`);
+    expect(issuedGapsText({ revision: false, approver: true })).toBe(`Approved by is blank, so the printed sheet will say "${APPROVER_NOT_STATED}".`);
+    expect(issuedGapsText({ revision: true, approver: true })).toBe(`No revision is typed and Approved by is blank, so the printed sheet will say "No revision" and "Approver not stated".`);
+  });
+});
+
+describe('issuedUnsaved', () => {
+  it('is true for an Issued sheet whose file is not saved as it stands, and false once it is saved', () => {
+    const doc = sample();
+    doc.status = 'issued';
+    expect(issuedUnsaved(doc)).toBe(true);
+    doc.savedKey = editKey(doc);
+    expect(issuedUnsaved(doc)).toBe(false);
+    doc.job.show = 'Changed after saving';
+    expect(issuedUnsaved(doc)).toBe(true);
+  });
+
+  it('is never true for a Draft, saved or not', () => {
+    const doc = sample();
+    doc.status = 'draft';
+    expect(issuedUnsaved(doc)).toBe(false);
+    doc.savedKey = editKey(doc);
+    expect(issuedUnsaved(doc)).toBe(false);
   });
 });

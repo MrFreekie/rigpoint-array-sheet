@@ -8,48 +8,39 @@ const fresh = (fixture: 'a' | 'b' = 'a') => newDoc(parseFixture(fixture), fixtur
 describe('effectiveOffset', () => {
   it('is 0 when nothing is typed', () => {
     expect(effectiveOffset(fresh(), 0)).toEqual({ value: 0, badField: null });
+    expect(effectiveOffset(fresh(), 4)).toEqual({ value: 0, badField: null });
   });
 
-  it('uses the default when the array has none of its own', () => {
+  it('uses only what is typed for the array, with no default for the others', () => {
     const doc = fresh();
-    doc.job.defaultOffset = '0.3';
-    expect(effectiveOffset(doc, 4).value).toBe(0.3);
-  });
-
-  it('prefers the array own value', () => {
-    const doc = fresh();
-    doc.job.defaultOffset = '0.3';
     doc.offsets[1] = '1.5';
     expect(effectiveOffset(doc, 1).value).toBe(1.5);
-    expect(effectiveOffset(doc, 0).value).toBe(0.3);
+    expect(effectiveOffset(doc, 0).value).toBe(0);
+    expect(effectiveOffset(doc, 4).value).toBe(0);
   });
 
-  it('refuses a ground offset that is only a unit, and never reads it as 0 over the default', () => {
+  it('refuses an offset that is only a unit, and never reads it as 0', () => {
     const doc = fresh();
-    doc.job.defaultOffset = '0.3';
     doc.offsets[1] = 'm';
     expect(effectiveOffset(doc, 1)).toEqual({ value: null, badField: 'array' });
-    doc.offsets[1] = '';
-    doc.job.defaultOffset = 'metres';
-    expect(effectiveOffset(doc, 1)).toEqual({ value: null, badField: 'default' });
+    expect(effectiveOffset(doc, 0).value).toBe(0);
   });
 
-  it('says which field is wrong', () => {
+  it('refuses a comma, a unit and three decimals, which only an older file could hold', () => {
     const doc = fresh();
-    doc.job.defaultOffset = 'x';
-    doc.offsets[2] = 'y';
-    expect(effectiveOffset(doc, 0)).toEqual({ value: null, badField: 'default' });
-    expect(effectiveOffset(doc, 2)).toEqual({ value: null, badField: 'array' });
+    for (const text of ['1,5', '0.3 m', '0.125']) {
+      doc.offsets[2] = text;
+      expect(effectiveOffset(doc, 2)).toEqual({ value: null, badField: 'array' });
+    }
   });
 });
 
 describe('effectiveOffset with a mirrored array', () => {
   it('uses the mirror offset when the array has none of its own', () => {
     const doc = fresh();
-    doc.job.defaultOffset = '0.3';
     doc.offsets[0] = '1.5';
     expect(effectiveOffset(doc, 1, 0).value).toBe(1.5);
-    expect(effectiveOffset(doc, 1).value).toBe(0.3);
+    expect(effectiveOffset(doc, 1).value).toBe(0);
   });
 
   it('prefers its own over the mirror', () => {
@@ -57,6 +48,10 @@ describe('effectiveOffset with a mirrored array', () => {
     doc.offsets[0] = '1.5';
     doc.offsets[1] = '2';
     expect(effectiveOffset(doc, 1, 0).value).toBe(2);
+  });
+
+  it('is 0 when neither has one', () => {
+    expect(effectiveOffset(fresh(), 1, 0)).toEqual({ value: 0, badField: null });
   });
 
   it('flags a bad mirror offset as the array own field', () => {
@@ -82,9 +77,9 @@ describe('editKey', () => {
 });
 
 describe('markSaved', () => {
-  it('locks the document when an approved file was written, even if it changed during the save', () => {
+  it('locks the document when an Issued file was written, even if it changed during the save', () => {
     const doc = fresh();
-    doc.status = 'approved';
+    doc.status = 'issued';
     const key = editKey(doc);
     const edited = { ...doc, job: { ...doc.job, company: 'Typed during the save' } };
     const after = markSaved(edited, doc, 'a.arraysheet.json', key);
@@ -100,9 +95,9 @@ describe('markSaved', () => {
     expect(isLocked(markSaved(doc, doc, 'a.arraysheet.json', editKey(doc)))).toBe(false);
   });
 
-  it('leaves the document unlocked, and drops the handle, if the status went back to draft during an approved save', () => {
+  it('leaves the document unlocked, and drops the handle, if the status went back to draft during an Issued save', () => {
     const doc = fresh();
-    doc.status = 'approved';
+    doc.status = 'issued';
     const reverted = { ...doc, status: 'draft' as const };
     expect(isLocked(markSaved(reverted, doc, 'a.arraysheet.json', editKey(doc)))).toBe(false);
     expect(keepsHandle(reverted, doc)).toBe(false);
@@ -110,7 +105,7 @@ describe('markSaved', () => {
 
   it('gives a different document nothing from the save', () => {
     const doc = fresh();
-    doc.status = 'approved';
+    doc.status = 'issued';
     const other = fresh('b');
     expect(sameDocument(other, doc)).toBe(false);
     expect(markSaved(other, doc, 'a.arraysheet.json', editKey(doc))).toBe(other);
@@ -133,7 +128,7 @@ describe('dirty and locked', () => {
     expect(isDirty(doc)).toBe(false);
   });
 
-  it('ignores a blank ground offset but notices a typed one', () => {
+  it('ignores a blank build level offset but notices a typed one', () => {
     const doc = fresh();
     doc.savedKey = editKey(doc);
     doc.offsets[3] = '  ';
@@ -142,24 +137,29 @@ describe('dirty and locked', () => {
     expect(isDirty(doc)).toBe(true);
   });
 
-  it('notices a change of status or revision', () => {
+  it('notices a change of status, revision or revision date', () => {
     const doc = fresh();
     doc.savedKey = editKey(doc);
-    doc.revision = 'A';
+    doc.revision = 'Rev A';
+    expect(isDirty(doc)).toBe(true);
+    doc.revision = '';
+    expect(isDirty(doc)).toBe(false);
+    doc.revisionDate = '2026-10-20';
     expect(isDirty(doc)).toBe(true);
   });
 
-  it('is locked only when the file was opened or saved as approved or superseded', () => {
+  it('is locked only when the file was opened or saved as Issued', () => {
     const doc = fresh();
     expect(isLocked(doc)).toBe(false);
-    doc.status = 'approved';
+    doc.status = 'issued';
     expect(isLocked(doc)).toBe(false);
     doc.locked = true;
     expect(isLocked(doc)).toBe(true);
   });
 
   it('which statuses lock', () => {
-    expect(STATUSES.filter(statusLocks)).toEqual(['approved', 'superseded']);
+    expect(STATUSES).toEqual(['draft', 'issued']);
+    expect(STATUSES.filter(statusLocks)).toEqual(['issued']);
   });
 });
 

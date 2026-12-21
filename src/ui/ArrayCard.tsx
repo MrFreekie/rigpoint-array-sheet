@@ -1,13 +1,15 @@
 import { Fragment, useId, useState } from 'react';
 import { cartShade, groupsText } from '../engine/carts';
-import type { FlySheetColumn } from '../engine/sheet';
-import { isTypingDepth, parseDepthM, DEPTH_MAX_M } from '../engine/depth';
-import { isTypingExtra, type ExtraText } from '../engine/extra-weight';
+import { checkOffset, type ArrayWeights, type FlySheetColumn } from '../engine/sheet';
+import { checkDepth } from '../engine/depth';
+import { checkExtra, type ExtraText } from '../engine/extra-weight';
+import { ADDITIONAL_WEIGHT_LIMIT, DEPTH_LIMIT, OFFSET_LIMIT } from '../engine/typed-limits';
 import { SHAPE_NAME, SHAPES, symbolValue, type Marker, type MarkerPair, type PickupSide, type Shape, type SymbolValues } from '../engine/markers';
-import { PATCH_COLOURS, PATCH_DIGITS, type PatchDigit, type PatchField, type PatchRow, type PatchValue } from '../engine/patch';
+import { cleanPatch, isPatchDigit, PATCH_COLOURS, PATCH_MAX, typedPatch, type PatchField, type PatchRow, type PatchValue } from '../engine/patch';
 import { enclosureLabel, pickupWord } from '../engine/types';
 import type { CartsOf } from '../files/doc';
-import { FIXATION_COLUMNS, fixationName, frameFacts, motorLoadLabels, warningText } from '../print/card-content';
+import { zAxisZeroLine } from '../print/panel-header';
+import { CARD_FOOTNOTE, cardKey, FIXATION_COLUMNS, cartFacts, fixationName, frameFacts, mirrorNoteText, motorLoadLabels, warningText, weightFacts } from '../print/card-content';
 import { NOTES_MAX, TITLE_MAX } from '../schema/array-file';
 import { Dialog } from './Dialog';
 import { TypedInput } from './TypedInput';
@@ -16,11 +18,11 @@ import { degrees, kg, metres, NOT_STATED, num } from './format';
 
 interface Props {
   column: FlySheetColumn;
-  /** What the person typed for this array's own ground offset. */
+  /** The array weight, the additional weight typed for this array and the total. */
+  weights: ArrayWeights;
+  /** What the person typed for this array's own build level offset. */
   offsetText: string;
   offsetBad: boolean;
-  /** True when this array uses the "every array" offset and that is not a number. */
-  defaultBad: boolean;
   /** Whether this array is chosen for printing, and how to change that. */
   printed: boolean;
   onPrinted: (printed: boolean) => void;
@@ -35,15 +37,19 @@ interface Props {
   locked?: boolean | undefined;
   /** Set when this card stands for a pair: the name of the mirror image that is not shown separately. */
   coversMirror?: string | undefined;
-  /** Set when this card is the mirror image of another array that is also shown. */
+  /** Set when this card is the mirror image of another array that is also shown. Its additional weight is the one typed on that array. */
   mirrorOf?: string | undefined;
+  /** The other array of the pair this card is in, whether or not the mirror image is shown. A weight typed on the array shown applies to both. */
+  pairedWith?: string | undefined;
   onOffset: (text: string) => void;
   /** The title the person typed for this card, or blank to use the name in the report. */
   titleText: string;
   /** The name the report gives the array. */
   reportName: string;
-  /** The Z-axis zero typed for the show, as "Z-axis zero: ..." for a line of its own, or blank. */
+  /** The Z zero typed for the show, as the text of the note that says what the Soundvision origin is. Blank when none is typed. */
   zAxisZero?: string | undefined;
+  /** True when a build level offset is in use for this array, so the heights are from the build level. False when they are from the Soundvision origin. */
+  offsetInUse?: boolean;
   onTitle: (text: string) => void;
   /** What the person wrote for the crew. */
   note: string;
@@ -68,13 +74,11 @@ interface Props {
   onCartReset: () => void;
   /** Deletes this array. Not offered on a read-only file. */
   onDelete?: (() => void) | undefined;
-  /** True when the offset in use comes from the "every array" field. */
-  usingDefault: boolean;
   /** Starts with the edit pop-out open. Only the tests use it. */
   startEditing?: boolean | undefined;
 }
 
-export function ArrayCard({ column: c, offsetText, offsetBad, defaultBad, onOffset, usingDefault, coversMirror, mirrorOf, zAxisZero, locked, onImage, onShare, printed, onPrinted, onPlot, onOnPlot, onDelete, titleText, reportName, onTitle, note, onNote, markers, onMarker, extras, onExtra, depth, onDepth, symbolValues, patch, onPatch, carts, onCartBreak, onCartReset, startEditing }: Props) {
+export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset, coversMirror, mirrorOf, pairedWith, zAxisZero, offsetInUse = false, locked, onImage, onShare, printed, onPrinted, onPlot, onOnPlot, onDelete, titleText, reportName, onTitle, note, onNote, markers, onMarker, extras, onExtra, depth, onDepth, symbolValues, patch, onPatch, carts, onCartBreak, onCartReset, startEditing }: Props) {
   const id = useId();
   const [editing, setEditing] = useState(startEditing === true);
   const hasColumns = c.rows.some((r) => r.column !== null);
@@ -112,7 +116,7 @@ export function ArrayCard({ column: c, offsetText, offsetBad, defaultBad, onOffs
         </p>
         {coversMirror || mirrorOf ? (
           <p className="mirror-note" data-testid="mirror-note">
-            {`Also mirrored with: ${coversMirror ?? mirrorOf}`}
+            {mirrorNoteText(coversMirror, mirrorOf, weights.typed)}
           </p>
         ) : null}
         {titleText.trim() !== '' ? (
@@ -120,9 +124,9 @@ export function ArrayCard({ column: c, offsetText, offsetBad, defaultBad, onOffs
             {`Soundvision name: ${reportName}`}
           </p>
         ) : null}
-        {zAxisZero ? (
+        {offsetInUse && zAxisZero?.trim() ? (
           <p className="mirror-note" data-testid="z-axis-zero-note">
-            {zAxisZero}
+            {zAxisZeroLine(zAxisZero)}
           </p>
         ) : null}
       </header>
@@ -149,8 +153,12 @@ export function ArrayCard({ column: c, offsetText, offsetBad, defaultBad, onOffs
       ) : null}
 
       <dl className="facts">
-        <dt>Total weight</dt>
-        <dd>{kg(c.totalWeight)}</dd>
+        {weightFacts(weights).map(([label, value]) => (
+          <Fragment key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </Fragment>
+        ))}
         {c.motors !== null ? (
           <>
             <dt>{motorLoadLabels(c.pickups)[0]}</dt>
@@ -175,6 +183,12 @@ export function ArrayCard({ column: c, offsetText, offsetBad, defaultBad, onOffs
           <Fragment key={label}>
             <dt>{label}</dt>
             <dd>{value}</dd>
+          </Fragment>
+        ))}
+        {cartFacts(carts.counts, carts.groups).map(([label, value]) => (
+          <Fragment key={label}>
+            <dt>{label}</dt>
+            <dd data-testid="carts-count">{value}</dd>
           </Fragment>
         ))}
       </dl>
@@ -208,9 +222,9 @@ export function ArrayCard({ column: c, offsetText, offsetBad, defaultBad, onOffs
         </div>
       ) : null}
 
-      {offsetBad || defaultBad ? (
+      {offsetBad ? (
         <p className="field-error" role="alert">
-          {offsetBad ? 'The ground offset is not a number, so the heights are hidden.' : 'Heights are hidden: the ground offset for every array is not a number.'} Open Edit to fix it.
+          The build level offset cannot be used, so the heights are hidden. Open Edit to fix it.
         </p>
       ) : null}
 
@@ -284,7 +298,7 @@ export function ArrayCard({ column: c, offsetText, offsetBad, defaultBad, onOffs
                   {hasAngles ? <td className={`n${band}`}>{num(r.angle)}</td> : null}
                   {(['feeder', 'way'] as const).map((field) => (
                     <td key={field} className="patch-cell">
-                      <PatchSelect
+                      <PatchInput
                         label={`${field === 'feeder' ? 'Feeder' : 'Way'}, enclosure ${enclosureLabel(r)} of ${c.name}`}
                         value={patch[n]?.[field] ?? ''}
                         disabled={locked === true}
@@ -298,8 +312,17 @@ export function ArrayCard({ column: c, offsetText, offsetBad, defaultBad, onOffs
             </tbody>
           </table>
         </div>
+        <p className="card-key muted" data-testid="patch-hint">
+          {`Feeder and Way: up to ${PATCH_MAX} characters. Notes only.`}
+        </p>
         </>
       )}
+      <p className="card-key muted" data-testid="card-key">
+        {cardKey(offsetInUse, zAxisZero ?? '', c.fixations.length > 0)}
+      </p>
+      <p className="card-key muted" data-testid="card-footnote">
+        {CARD_FOOTNOTE}
+      </p>
       {editing ? (
         <Dialog title={`Edit ${c.name}`} onClose={() => setEditing(false)}>
           <label className="field title-field">
@@ -338,6 +361,7 @@ export function ArrayCard({ column: c, offsetText, offsetBad, defaultBad, onOffs
               label={c.pickups.length > 1 ? `Plot symbol, ${pickupWord(p)} pickup` : 'Plot symbol'}
               marker={markers[p.which]}
               values={symbolValues}
+              disabled={locked === true}
               onChange={(m) => onMarker(p.which, m)}
             />
           ))}
@@ -346,10 +370,11 @@ export function ArrayCard({ column: c, offsetText, offsetBad, defaultBad, onOffs
             <ExtraWeightField
               key={p.which}
               hint={k === 0}
-              mirror={coversMirror}
+              pairedWith={pairedWith}
+              heldBy={mirrorOf}
               label={c.pickups.length > 1 ? `Additional weight, ${pickupWord(p)} pickup (kg)` : 'Additional weight (kg)'}
               value={extras[p.which]}
-              disabled={locked === true}
+              disabled={locked === true || mirrorOf !== undefined}
               onChange={(t) => onExtra(p.which, t)}
             />
           ))}
@@ -357,26 +382,22 @@ export function ArrayCard({ column: c, offsetText, offsetBad, defaultBad, onOffs
           {c.pickups.length > 0 ? <DepthField label={c.pickups.length > 1 && c.pickups.every((p) => p.side === undefined) ? 'Rear pickup to max depth (m)' : 'Pickup to max depth (m)'} value={depth} disabled={locked === true} onChange={onDepth} /> : null}
 
           <label className="field offset-field">
-            <span>Ground offset (m)</span>
-            <input
-              type="text"
+            <span>Build level offset (m)</span>
+            <TypedInput
               inputMode="decimal"
               value={offsetText}
               disabled={locked === true}
-              onChange={(e) => onOffset(e.target.value)}
-              placeholder={usingDefault ? 'same as all arrays' : '0'}
-              aria-invalid={offsetBad}
-              aria-describedby={offsetBad ? `${id}-offset-error` : undefined}
+              onText={onOffset}
+              placeholder="0"
               autoComplete="off"
+              unit="m"
+              check={checkOffset}
+              example="0.3"
+              limit={OFFSET_LIMIT.limitText}
+              soft={OFFSET_LIMIT.softText}
+              consequence="The heights are hidden until it is fixed."
             />
-            {offsetBad ? (
-              <span id={`${id}-offset-error`} className="field-error">
-                Enter a number of metres, such as 0.3. The heights are hidden until you do.
-              </span>
-            ) : null}
-            {defaultBad ? (
-              <span className="field-error">Heights are hidden: the ground offset for every array is not a number.</span>
-            ) : null}
+            <span className="field-hint">Taken off the report heights of this array. Blank means none: the heights are the report's own. A mirror image with none takes its partner's.</span>
           </label>
 
           <div className="dialog-actions">
@@ -391,7 +412,7 @@ export function ArrayCard({ column: c, offsetText, offsetBad, defaultBad, onOffs
 }
 
 /** The additional weight of one pickup, typed in kilograms. It is added to the pickup's load and the array's total, and shown as its own item. */
-function ExtraWeightField({ label, value, disabled, onChange, hint, mirror }: { label: string; value: string; disabled: boolean; onChange: (text: string) => void; hint: boolean; mirror: string | undefined }) {
+function ExtraWeightField({ label, value, disabled, onChange, hint, pairedWith, heldBy }: { label: string; value: string; disabled: boolean; onChange: (text: string) => void; hint: boolean; pairedWith: string | undefined; heldBy: string | undefined }) {
   const id = useId();
   return (
     <label className="field extra-field" htmlFor={id}>
@@ -401,21 +422,23 @@ function ExtraWeightField({ label, value, disabled, onChange, hint, mirror }: { 
         inputMode="decimal"
         value={value}
         disabled={disabled}
-        // Only a weight can be typed: digits, then a point or comma and at most two decimals.
+        // Plain digits and a point, at most two decimals. A figure that cannot be used is red and counts as blank.
         unit="kg"
-        typing={isTypingExtra}
+        check={checkExtra}
         example="12.5"
+        limit={ADDITIONAL_WEIGHT_LIMIT.limitText}
+        soft={ADDITIONAL_WEIGHT_LIMIT.softText}
         onText={onChange}
-        aria-describedby={[hint ? `${id}-help` : '', mirror ? `${id}-mirror` : ''].filter(Boolean).join(' ') || undefined}
+        aria-describedby={[hint ? `${id}-help` : '', pairedWith ? `${id}-mirror` : ''].filter(Boolean).join(' ') || undefined}
       />
       {hint ? (
         <span id={`${id}-help`} className="muted">
-          Optional. Added to this pickup's load and the array's total on the plot, and listed on its own on the rigging summary.
+          Optional. Added to this pickup's load on the plot and to the array's total weight on the card, the plot and the rigging summary, where it is also listed on its own.
         </span>
       ) : null}
-      {mirror ? (
+      {pairedWith ? (
         <span id={`${id}-mirror`} className="muted" data-testid="extra-mirror-hint">
-          {`Also applies to the mirrored array: ${mirror}`}
+          {heldBy ? (value.trim() === '' ? `Type it on ${heldBy}. It applies to both sides.` : `Typed on ${heldBy}. It applies to both sides.`) : `Also applies to the mirrored array: ${pairedWith}`}
         </span>
       ) : null}
     </label>
@@ -428,7 +451,6 @@ function ExtraWeightField({ label, value, disabled, onChange, hint, mirror }: { 
  */
 function DepthField({ label, value, disabled, onChange }: { label: string; value: string; disabled: boolean; onChange: (text: string) => void }) {
   const id = useId();
-  const bad = value.trim() !== '' && parseDepthM(value) === null;
   return (
     <label className="field depth-field" htmlFor={id}>
       <span>{label}</span>
@@ -438,24 +460,22 @@ function DepthField({ label, value, disabled, onChange }: { label: string; value
         value={value}
         disabled={disabled}
         autoComplete="off"
-        aria-invalid={bad}
         unit="m"
-        typing={isTypingDepth}
+        check={checkDepth}
         example="1.25"
+        limit={DEPTH_LIMIT.limitText}
         onText={onChange}
         aria-describedby={`${id}-help`}
       />
-      <span id={`${id}-help`} className={bad ? 'field-error' : 'muted'}>
-        {bad
-          ? `Enter a number of metres above 0 and up to ${DEPTH_MAX_M}, such as 1.25.`
-          : 'Shown in Soundvision but not in the report.'}
+      <span id={`${id}-help`} className="muted">
+        Shown in Soundvision but not in the report.
       </span>
     </label>
   );
 }
 
 /** The symbol of one pickup on the rigging plot: one of the four shapes, each named with the value written for it in Settings. */
-function SymbolField({ label, marker, values, onChange }: { label: string; marker: Marker; values: Readonly<SymbolValues>; onChange: (m: Marker) => void }) {
+function SymbolField({ label, marker, values, disabled, onChange }: { label: string; marker: Marker; values: Readonly<SymbolValues>; disabled: boolean; onChange: (m: Marker) => void }) {
   const id = useId();
   return (
     <fieldset className="field symbol-field">
@@ -463,7 +483,7 @@ function SymbolField({ label, marker, values, onChange }: { label: string; marke
       <label htmlFor={`${id}-shape`} className="visually-hidden">
         {label}: shape
       </label>
-      <select id={`${id}-shape`} value={marker.shape} onChange={(e) => onChange({ shape: e.target.value as Shape })}>
+      <select id={`${id}-shape`} value={marker.shape} disabled={disabled} onChange={(e) => onChange({ shape: e.target.value as Shape })}>
         {SHAPES.map((shape) => (
           <option key={shape} value={shape}>
             {`${symbolValue(values, shape)}, ${SHAPE_NAME[shape]}`}
@@ -474,26 +494,32 @@ function SymbolField({ label, marker, values, onChange }: { label: string; marke
   );
 }
 
-/** One feeder or way: a dropdown of the digits 1 to 9 and 0, or blank, coloured as the printed chip is. */
-function PatchSelect({ label, value, disabled, onChange }: { label: string; value: PatchValue; disabled: boolean; onChange: (v: PatchValue) => void }) {
-  const colour = value === '' ? null : PATCH_COLOURS[value as PatchDigit];
+/**
+ * One feeder or way: a short piece of text, up to PATCH_MAX characters. A single digit is coloured as the printed chip is. It is notes
+ * only, so nothing is checked or counted. A space at the end is dropped when the box is left.
+ */
+function PatchInput({ label, value, disabled, onChange }: { label: string; value: PatchValue; disabled: boolean; onChange: (v: PatchValue) => void }) {
+  const digit = cleanPatch(value);
+  const colour = isPatchDigit(digit) ? PATCH_COLOURS[digit] : null;
   return (
-    <select
-      className="patch-select"
+    <input
+      type="text"
+      className="patch-input"
       aria-label={label}
       value={value}
       disabled={disabled}
-      onChange={(e) => onChange(e.target.value as PatchValue)}
+      maxLength={PATCH_MAX}
+      // Text, not digits: a cable number such as MC12-3 is as likely as a single way digit.
+      inputMode="text"
+      autoComplete="off"
+      spellCheck={false}
+      onChange={(e) => onChange(typedPatch(e.target.value))}
+      onBlur={() => {
+        if (cleanPatch(value) !== value) onChange(cleanPatch(value));
+      }}
       style={colour ? { backgroundColor: colour.fill, color: colour.text, borderColor: colour.outline ?? colour.fill } : undefined}
       title={colour?.name}
-    >
-      <option value=""> </option>
-      {PATCH_DIGITS.map((d) => (
-        <option key={d} value={d}>
-          {d}
-        </option>
-      ))}
-    </select>
+    />
   );
 }
 
@@ -501,12 +527,12 @@ function PatchSelect({ label, value, disabled, onChange }: { label: string; valu
 function CartControls({ carts, locked, onReset }: { carts: CartsOf; locked: boolean; onReset: () => void }) {
   return (
     <div className="carts-field" data-testid="carts">
-      <p className="carts-summary" role="status" aria-live="polite" data-testid="carts-summary">
-        {`Carts: ${groupsText(carts.groups)}, ${carts.manual ? 'set by hand' : 'automatic'}`}
+      <p className="carts-summary" data-testid="carts-summary">
+        {`Carts: ${groupsText(carts.groups)}, ${carts.manual ? 'set by hand' : 'set by the app'}`}
       </p>
       {locked || !carts.manual ? null : (
         <button type="button" className="button" onClick={onReset}>
-          Back to automatic
+          Back to carts set by the app
         </button>
       )}
     </div>

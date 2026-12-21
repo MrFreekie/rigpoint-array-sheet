@@ -3,6 +3,7 @@
 
 import { defaultSymbolValues } from '../engine/markers';
 import { FORMAT_NAME, FORMAT_VERSION } from '../schema/array-file';
+import { offsetsFor28, weightsFor28 } from './from-27';
 
 export class FileError extends Error {}
 
@@ -186,6 +187,31 @@ export const MIGRATIONS: Record<number, Migration> = {
   // Version 27 added a name and a date for "Approved by", typed beside the status. Earlier files had none. An older copy of the app
   // would drop them when it saved, so it refuses version 27 files.
   26: (file) => ({ ...file, approved_by: '', approved_on: '' }),
+  // Version 28 has two statuses, Draft and Issued, a revision that is free text with its own date, a build level offset typed for each
+  // array only, and one additional weight for both sides of a mirrored pair. Approved and Superseded files become Issued, and an Issued
+  // file opens read-only. A revision letter gains "Rev " (B is Rev B). The date of a revision was never kept, so it is blank. The
+  // offset typed for every array is copied to each array with none of its own, unless the array's mirror has one, so no height changes
+  // (from-27.ts). Older copies of the app would read a status or a revision they do not know, so they refuse version 28 files.
+  27: (file) => {
+    const status = file['status'];
+    const revision = file['revision'];
+    const job = file['job'];
+    const offsets = offsetsFor28(file);
+    const weights = weightsFor28(file);
+    const rest = typeof job === 'object' && job !== null && !Array.isArray(job) ? { ...job } : undefined;
+    if (rest) delete (rest as Record<string, unknown>)['default_offset'];
+    return {
+      ...file,
+      status: status === 'approved' || status === 'superseded' ? 'issued' : status,
+      revision: typeof revision === 'string' && revision !== '' ? `Rev ${revision}` : revision,
+      revision_date: '',
+      // A Superseded file opens as Issued and prints a line saying a newer revision replaced it.
+      replaced: status === 'superseded',
+      ...(rest ? { job: rest } : {}),
+      ...('offsets' in file ? { offsets: offsets.offsets } : {}),
+      ...('extra_weight' in file ? { extra_weight: weights.extra_weight } : {}),
+    };
+  },
 };
 
 export function migrate(
@@ -201,7 +227,7 @@ export function migrate(
   if (!m) throw new FileError(`This is not a RigPoint Array Sheet file. It does not say its format is "${FORMAT_NAME}/${current}".`);
   let version = Number(m[1]);
   if (version > current) {
-    throw new FileError('This file was saved by a newer version of RigPoint Array Sheet. Reload the app to update it, then open the file again.');
+    throw new FileError('This file was saved by a newer version of the app. Update the app, then open it again.');
   }
   while (version < current) {
     const step = steps[version];

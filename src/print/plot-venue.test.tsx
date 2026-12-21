@@ -70,12 +70,13 @@ describe('the venue on the plot page', () => {
 
   it('never changes the scale, the page, or anything else on the page, however large the venue is', () => {
     const plain = layout(docWith(null)).pages[0]!;
-    const huge = layout(docWith(venue([...HALL, ...far(3000)]))).pages[0]!;
+    const hugeLayout = layout(docWith(venue([...HALL, ...far(3000)])));
+    const huge = hugeLayout.pages[0]!;
     expect(huge.ratio).toBe(plain.ratio);
     expect(huge.plan).toEqual(plain.plan);
     expect(huge.overflow).toBe(plain.overflow);
     // The key says what the venue is, in a line or two of its own.
-    expect(huge.ops.filter((o) => o.op !== 'segs' && !(o.op === 'text' && o.text.length > 12 && venueNote(0).includes(o.text)))).toEqual(plain.ops);
+    expect(huge.ops.filter((o) => o.op !== 'segs' && !(o.op === 'text' && o.text.length > 12 && venueNote(hugeLayout.content).includes(o.text)))).toEqual(plain.ops);
   });
 
   it('cuts every line to the plot frame, and leaves out lines that are wholly outside it', () => {
@@ -174,6 +175,20 @@ describe('the venue in the DXF', () => {
     expect(dxf(doc, true)).toContain('VENUE_Walls');
   });
 
+  it('carries the venue note, the same words as the plot key, only when the venue is in the file', () => {
+    const doc = docWith({ ...venue(HALL), offsetY: '5' });
+    const content = plotContent(doc, sheetModel(doc, false))!;
+    // The notes are TEXT entities, long ones split in several, so the words are read back joined.
+    const notes = (text: string) => text.split('\r\n').filter((_, i, all) => all[i - 1] === '1').join(' ');
+    const on = notes(dxf(doc, true));
+    expect(on).toContain('Venue lines are a design and visual guide for crew on site.');
+    expect(on).toContain('2 of 2 layers on: Walls, Roof.');
+    expect(on).toContain('Venue moved +5 m along Y.');
+    expect(on).toContain('darker is lower');
+    expect(venueNote(content)).toContain('Venue moved +5 m along Y.');
+    expect(notes(dxf(doc, false))).not.toContain('darker is lower');
+  });
+
   it('puts each SketchUp layer on a layer of its own, with every line at full size in millimetres and a grey for its height', () => {
     const text = dxf(docWith(venue(HALL)), true);
     const lines = text.split('\r\n');
@@ -213,11 +228,44 @@ describe('the venue in the DXF', () => {
   });
 });
 
-describe('the origin label with a moved venue', () => {
+describe('the origin label and the venue note with a moved venue', () => {
   const texts = (d: Doc) => layout(d).pages[0]!.ops.flatMap((o) => (o.op === 'text' ? [o.text] : []));
-  it('names the move before the reference text, and says nothing when the venue is not moved', () => {
-    expect(texts(docWith(venue(HALL)))).toContain('Soundvision origin: DSE');
-    expect(texts(docWith({ ...venue(HALL), offsetY: '5' }))).toContain('Soundvision origin Y+5m: DSE');
-    expect(texts(docWith({ ...venue(HALL), offsetY: '-2.5' }))).toContain('Soundvision origin Y-2.5m: DSE');
+  const note = (d: Doc) => venueNote(layout(d).content);
+  it('never names the move in the origin label, however far the venue is moved', () => {
+    for (const offsetY of ['', '5', '-2.5']) {
+      const t = texts(docWith({ ...venue(HALL), offsetY }));
+      expect(t).toContain('Soundvision origin: DSE');
+      expect(t.filter((s) => s.startsWith('Soundvision origin:'))).toEqual(['Soundvision origin: DSE']);
+      expect(t.some((s) => /origin Y/.test(s))).toBe(false);
+    }
+  });
+
+  it('says the venue is a guide, that the origin governs, which layers are on, and that darker is lower', () => {
+    const text = note(docWith(venue(HALL)));
+    expect(text).toBe(
+      'Venue lines are a design and visual guide for crew on site. The Soundvision origin governs. 2 of 2 layers on: Walls, Roof. Shade follows height, darker is lower. Not a clearance drawing.',
+    );
+  });
+
+  it('counts the layers that are on and lists their names only when there are few', () => {
+    const hidden = withLayerHidden(docWith(venue(HALL)), 'Roof', true);
+    expect(note(hidden)).toContain('1 of 2 layers on: Walls.');
+    const many = venue(Array.from({ length: 5 }, (_, i) => [`Layer${i}`, [[0, i, 0], [3, i, 0]]] as [string, [number, number, number][]]));
+    expect(note(docWith(many))).toContain('5 of 5 layers on. ');
+  });
+
+  it('names the move in the venue note only when the venue is moved', () => {
+    expect(note(docWith(venue(HALL)))).not.toContain('moved');
+    expect(note(docWith({ ...venue(HALL), offsetY: '5' }))).toContain('Venue moved +5 m along Y.');
+    expect(note(docWith({ ...venue(HALL), offsetY: '-2.5' }))).toContain('Venue moved -2.5 m along Y.');
+  });
+
+  it('prints the same note in the key of the plot page', () => {
+    const doc = docWith({ ...venue(HALL), offsetY: '5' });
+    const { content, pages } = layout(doc);
+    const printed = pages[0]!.ops.flatMap((o) => (o.op === 'text' ? [o.text] : [])).join(' ');
+    expect(printed).toContain('Venue lines are a design and visual guide for crew on site.');
+    expect(printed).toContain('Venue moved +5 m along Y.');
+    expect(venueNote(content)).toContain('2 of 2 layers on: Walls, Roof.');
   });
 });

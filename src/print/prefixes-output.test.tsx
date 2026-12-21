@@ -6,6 +6,7 @@ import { cableBridges, newBridgePickup, newCableBridge } from '../engine/cable-b
 import { newCablePick, newCustomPoint, type CablePick, type CustomPoint } from '../engine/extra-points';
 import { riggingRows } from '../engine/sheet';
 import { parseFixture } from '../testing/fixtures';
+import { helveticaMeasure } from '../testing/helvetica';
 import { NOT_STATED } from '../ui/format';
 import { CustomPointsDialog } from '../ui/PointsDialogs';
 import { newDoc, withCableBridges, withCablePicks, withCustomPoints, type Doc } from '../ui/document';
@@ -38,9 +39,10 @@ describe('the label prefixes in the outputs', () => {
   const model = sheetModel(d, false);
   const content = plotContent(d, model)!;
 
-  it('rename the pickups, cable picks, bridge pickups and unnamed custom points on the plot, from the one source', () => {
-    const pages = layoutPlotPages({ ...content, footer: () => '' }, estimateWidth);
-    const t = plotTexts(pages[0]!.ops);
+  it('rename the pickups, cable picks, bridge pickups and unnamed custom points on the plot, from the one source', async () => {
+    // Measured in Helvetica, as the PDF is: the estimate is wider than the font, and would cut the height from the Array column.
+    const pages = layoutPlotPages({ ...content, footer: () => '' }, await helveticaMeasure());
+    const t = pages.flatMap((p) => plotTexts(p.ops));
     expect(content.points.map((p) => p.label).slice(0, 2)).toEqual(['RA1', 'RA2']);
     expect(t).toContain('RA1');
     expect(t).toContain('Q1  150* kg');

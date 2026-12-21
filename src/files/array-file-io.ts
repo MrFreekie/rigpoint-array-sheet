@@ -3,12 +3,13 @@
 
 import { isShowDate } from './show-date';
 import { cloudUrlOf } from './cloud-url';
-import { savedAzimuth, savedCoord, savedLength, savedWidth } from '../engine/cable-bridges';
+import { BRIDGE_FIELD, savedAzimuth, savedCoord, savedLength, savedWidth } from '../engine/cable-bridges';
 import { canonicalDepth } from '../engine/depth';
 import { canonicalExtra, type ExtraText } from '../engine/extra-weight';
 import { canonicalCoord } from '../engine/extra-points';
 import { defaultPair, isDefaultPair, SHAPES, symbolValue, type MarkerPair, type SymbolValues } from '../engine/markers';
-import { fitPatch, patchUsed, type PatchRow } from '../engine/patch';
+import { cleanPatchRows, fitPatch, patchUsed, type PatchRow } from '../engine/patch';
+import { pickupWord } from '../engine/types';
 import { packEdges, unpackEdges, type Underlay } from '../engine/underlay';
 import { ArrayFileSchema, FORMAT, type ArrayFile } from '../schema/array-file';
 import { formatIssues } from '../schema/errors';
@@ -31,7 +32,9 @@ export function docToFile(doc: Doc, appVersion: string, now: Date): ArrayFile {
     app_version: appVersion,
     saved_at: now.toISOString(),
     status: doc.status,
-    revision: doc.revision,
+    revision: oneLine(doc.revision),
+    revision_date: doc.revisionDate,
+    replaced: doc.replaced,
     approved_by: oneLine(doc.approvedBy),
     approved_on: doc.approvedOn,
     source_name: oneLine(doc.sourceName),
@@ -41,7 +44,6 @@ export function docToFile(doc: Doc, appVersion: string, now: Date): ArrayFile {
       engineer: oneLine(doc.job.engineer),
       company: oneLine(doc.job.company),
       z_axis_zero: oneLine(doc.job.zAxisZero),
-      default_offset: oneLine(doc.job.defaultOffset),
       origin: oneLine(doc.job.origin),
       side_labels: doc.job.sideLabels,
       grid_m: doc.job.gridM,
@@ -70,7 +72,7 @@ export function docToFile(doc: Doc, appVersion: string, now: Date): ArrayFile {
     }),
     extra_weight: Array.from({ length: count }, (_, i) => ({ front: canonicalExtra(doc.extras[i]?.front ?? ''), rear: canonicalExtra(doc.extras[i]?.rear ?? '') })),
     max_depth_m: Array.from({ length: count }, (_, i) => canonicalDepth(doc.depths[i] ?? '')),
-    patch: Array.from({ length: count }, (_, i) => fitPatch(doc.patches[i], doc.result.report.sources[i]?.cabinets.length ?? 0)),
+    patch: Array.from({ length: count }, (_, i) => cleanPatchRows(fitPatch(doc.patches[i], doc.result.report.sources[i]?.cabinets.length ?? 0))),
     symbol_values: { two: symbolValue(doc.symbolValues, 'two'), one: symbolValue(doc.symbolValues, 'one'), half: symbolValue(doc.symbolValues, 'half'), quarter: symbolValue(doc.symbolValues, 'quarter') },
     cart_sizes: doc.cartSizes.map((c) => ({ type: c.type, size: c.size })),
     carts: Array.from({ length: count }, (_, i) => {
@@ -101,6 +103,52 @@ export function docToFile(doc: Doc, appVersion: string, now: Date): ArrayFile {
 }
 
 /**
+ * The typed number boxes that hold text the file cannot keep (red boxes), named as the person sees them. A save writes each of them
+ * blank, and the notice says so. A build level offset and the figures of a cable bridge are not among them: they are saved as typed, because a
+ * blank would drop the block that hides the heights, or place the bridge with a default nobody typed.
+ */
+export function blankedOnSave(doc: Doc): string[] {
+  const out: string[] = [];
+  const lost = (text: string, canonical: (t: string) => string): boolean => text.trim() !== '' && canonical(text) === '';
+  const sources = doc.result.report.sources;
+  for (const [key, pair] of Object.entries(doc.extras)) {
+    const i = Number(key);
+    const s = sources[i];
+    for (const which of ['front', 'rear'] as const) {
+      const p = s?.pickups.find((q) => q.which === which);
+      if (lost(pair[which], canonicalExtra)) out.push(`${s?.name ?? `Array ${i + 1}`}: additional weight${s && s.pickups.length > 1 ? ` (${pickupWord(p ?? { which })})` : ''}`);
+    }
+  }
+  for (const [key, text] of Object.entries(doc.depths)) {
+    if (lost(text, canonicalDepth)) out.push(`${sources[Number(key)]?.name ?? `Array ${Number(key) + 1}`}: pickup to max depth`);
+  }
+  if (doc.underlay && lost(doc.underlay.offsetY, canonicalCoord)) out.push('Venue: move along Y');
+  doc.cablePicks.forEach((p, i) => {
+    if (lost(p.weight, canonicalExtra)) out.push(`Auto cable pick ${i + 1}: weight`);
+  });
+  doc.customPoints.forEach((p, i) => {
+    if (lost(p.x, canonicalCoord)) out.push(`Custom point ${i + 1}: X`);
+    if (lost(p.y, canonicalCoord)) out.push(`Custom point ${i + 1}: Y`);
+    if (lost(p.z, canonicalCoord)) out.push(`Custom point ${i + 1}: Z height`);
+    if (lost(p.weight, canonicalExtra)) out.push(`Custom point ${i + 1}: weight`);
+  });
+  doc.cableBridges.forEach((b, i) => {
+    const name = `Cable bridge ${i + 1}`;
+    // The figures of the bridge are saved as typed, so they reopen red and the bridge stays not placed. Only its weights are saved blank.
+    if (lost(b.weight, canonicalExtra)) out.push(`${name}: ${BRIDGE_FIELD.weight}`);
+    b.pickups.forEach((p, k) => {
+      if (lost(p.extra, canonicalExtra)) out.push(`${name}: ${BRIDGE_FIELD.extra}, pickup ${k + 1}`);
+    });
+  });
+  return out;
+}
+
+/** The sentence a save notice adds when boxes were saved blank, or nothing. */
+export function blankedNote(names: readonly string[]): string {
+  return names.length === 0 ? '' : ` ${names.length === 1 ? 'This box was' : 'These boxes were'} red, so ${names.length === 1 ? 'it was' : 'they were'} saved blank: ${names.join('; ')}.`;
+}
+
+/**
  * Why a sheet could not be written as a file that opens again, in plain English, or null when it can. The saved file is held to the
  * same schema as an opened one, so a sheet that would be refused on opening is never written.
  */
@@ -109,10 +157,11 @@ export function saveProblem(doc: Doc, appVersion: string, now: Date = new Date()
   return problem === null ? null : `It would not open again. ${problem}`;
 }
 
-/** The first problems the schema finds in a file about to be written, or null. A show date or approval date that is not real is dropped when a file is opened, so it is not one. */
+/** The first problems the schema finds in a file about to be written, or null. A show date, approval date or revision date that is not real is dropped when a file is opened, so it is not one. */
 function fileProblem(file: ArrayFile): string | null {
   const dated = file.job.show_date !== '' && !isShowDate(file.job.show_date) ? { ...file, job: { ...file.job, show_date: '' } } : file;
-  const opened = dated.approved_on !== '' && !isShowDate(dated.approved_on) ? { ...dated, approved_on: '' } : dated;
+  const approved = dated.approved_on !== '' && !isShowDate(dated.approved_on) ? { ...dated, approved_on: '' } : dated;
+  const opened = approved.revision_date !== '' && !isShowDate(approved.revision_date) ? { ...approved, revision_date: '' } : approved;
   const checked = ArrayFileSchema.safeParse(opened);
   return checked.success ? null : formatIssues(checked.error).join(' ');
 }
@@ -135,15 +184,16 @@ interface OpenedFile {
 
 /**
  * Earlier copies of the app could save a show date that is not a date, such as one with a five digit year. Such a file
- * opens with the date left blank rather than not at all. The date of an approval is treated the same way. Returns the text
- * that was taken out of each, or null.
+ * opens with the date left blank rather than not at all. The date of an approval and the date of a revision are treated the same
+ * way. Returns the text that was taken out of each, or null.
  */
-function dropBadDates(file: unknown): { show: string | null; approved: string | null } {
-  const top = file as { job?: { show_date?: unknown }; approved_on?: unknown } | null;
+function dropBadDates(file: unknown): { show: string | null; approved: string | null; revision: string | null } {
+  const top = file as { job?: { show_date?: unknown }; approved_on?: unknown; revision_date?: unknown } | null;
   const job = top?.job;
   const show = job?.show_date;
   const approved = top?.approved_on;
-  const out = { show: null as string | null, approved: null as string | null };
+  const revision = top?.revision_date;
+  const out = { show: null as string | null, approved: null as string | null, revision: null as string | null };
   if (job && typeof show === 'string' && show !== '' && !isShowDate(show)) {
     job.show_date = '';
     out.show = show;
@@ -152,11 +202,16 @@ function dropBadDates(file: unknown): { show: string | null; approved: string | 
     top.approved_on = '';
     out.approved = approved;
   }
+  if (top && typeof revision === 'string' && revision !== '' && !isShowDate(revision)) {
+    top.revision_date = '';
+    out.revision = revision;
+  }
   return out;
 }
 
 /** @param fileName the name to show as the file this was opened from, or null when there is none. */
-export function openFileText(text: string, fileName: string | null): OpenedFile {
+/** `unsavedCopy` is for the safety copy: it is not read-only until the person saves it, so the notes about an older status say so. */
+export function openFileText(text: string, fileName: string | null, unsavedCopy = false): OpenedFile {
   if (new TextEncoder().encode(text).length > MAX_FILE_BYTES) {
     throw new FileError(`This file is larger than ${MAX_FILE_BYTES / 1024 / 1024} MB, which is too big for a RigPoint Array Sheet file.`);
   }
@@ -167,7 +222,7 @@ export function openFileText(text: string, fileName: string | null): OpenedFile 
     throw new FileError('This file is not a RigPoint Array Sheet file. It could not be read as saved data.');
   }
   // A file of an older version is held to the rules it was written under: what the present ones refuse is mended, and said.
-  const mended = mendOlderFile(raw);
+  const mended = mendOlderFile(raw, unsavedCopy);
   const upgraded = migrate(mended.file);
   const badDates = dropBadDates(upgraded);
   const checked = ArrayFileSchema.safeParse(upgraded);
@@ -231,7 +286,6 @@ export function openFileText(text: string, fileName: string | null): OpenedFile 
       engineer: f.job.engineer,
       company: f.job.company,
       zAxisZero: f.job.z_axis_zero,
-      defaultOffset: f.job.default_offset,
       origin: f.job.origin,
       sideLabels: f.job.side_labels,
       gridM: f.job.grid_m,
@@ -250,6 +304,8 @@ export function openFileText(text: string, fileName: string | null): OpenedFile 
     deleted,
     status: f.status,
     revision: f.revision,
+    revisionDate: f.revision_date,
+    replaced: f.replaced,
     approvedBy: f.approved_by,
     approvedOn: f.approved_on,
     fileName,
@@ -280,6 +336,7 @@ export function openFileText(text: string, fileName: string | null): OpenedFile 
   const warnings = [
     ...(badDates.show === null ? [] : [`The show date in this file, ${badDates.show.slice(0, 20)}, is not a real date, so it has been left blank. ${doc.locked ? 'Start a new revision to enter it.' : 'Enter it again and save.'}`]),
     ...(badDates.approved === null ? [] : [`The approval date in this file, ${badDates.approved.slice(0, 20)}, is not a real date, so it has been left blank. ${doc.locked ? 'Start a new revision to enter it.' : 'Enter it again and save.'}`]),
+    ...(badDates.revision === null ? [] : [`The revision date in this file, ${badDates.revision.slice(0, 20)}, is not a real date, so it has been left blank. Create a new revision to set it.`]),
     ...mended.notes,
   ];
   return { doc, savedAt: f.saved_at, warning: warnings.length === 0 ? null : warnings.join(' ') };

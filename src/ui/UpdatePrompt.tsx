@@ -1,29 +1,41 @@
 // Offline readiness and "Update available, reload". A new version waits until the person chooses to
 // reload. It never replaces the app in the middle of an edit.
 
-import { useEffect } from 'react';
+import { useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 
 const UPDATE_CHECK_MS = 60 * 60 * 1000;
 
+/** Set once the person has been told the app works offline, so a later visit does not say it again. */
+const OFFLINE_TOLD = 'rigpoint-offline-told';
+
+/** True the first time only, on this device. A browser that keeps nothing says it each time, which is harmless. */
+function firstTimeTold(): boolean {
+  try {
+    if (localStorage.getItem(OFFLINE_TOLD) !== null) return false;
+    localStorage.setItem(OFFLINE_TOLD, '1');
+  } catch {
+    // Storage is refused: say it, as there is no way to know it was said before.
+  }
+  return true;
+}
+
 export function UpdatePrompt({ dirty }: { dirty: boolean }) {
+  // "Ready to work offline" is said once for this install, in the page under the header, where it covers no button or box, and it stays
+  // until it is dismissed, so it is not gone before it is read and does not move the page when it goes.
+  const [told, setTold] = useState(false);
   const {
     needRefresh: [needRefresh],
-    offlineReady: [offlineReady, setOfflineReady],
     updateServiceWorker,
   } = useRegisterSW({
+    onOfflineReady() {
+      setTold(firstTimeTold());
+    },
     onRegisteredSW(_url, registration) {
       // A laptop left open on site still hears about new versions.
       if (registration) setInterval(() => void registration.update().catch(() => undefined), UPDATE_CHECK_MS);
     },
   });
-
-  // "Ready to work offline" is worth saying once, then it gets out of the way.
-  useEffect(() => {
-    if (!offlineReady) return;
-    const t = setTimeout(() => setOfflineReady(false), 8000);
-    return () => clearTimeout(t);
-  }, [offlineReady, setOfflineReady]);
 
   const reload = () => {
     if (
@@ -50,10 +62,13 @@ export function UpdatePrompt({ dirty }: { dirty: boolean }) {
       </section>
     );
   }
-  if (offlineReady) {
+  if (told) {
     return (
-      <p className="banner toast" role="status">
-        Ready to work offline: the app is stored in this browser.
+      <p className="banner" role="status" data-testid="offline-ready">
+        Ready to work offline: the app is stored in this browser.{' '}
+        <button type="button" className="button" onClick={() => setTold(false)}>
+          Dismiss
+        </button>
       </p>
     );
   }

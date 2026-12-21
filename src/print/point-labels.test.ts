@@ -76,8 +76,8 @@ describe('the Point column of the rigging summary', () => {
     const labels = texts.filter((o) => /^PA\d+$/.test(o.text));
     expect(labels.length).toBe(base.length - 1);
     for (const o of labels) expect(o.align).toBe('center');
-    // The pickups with no number draw nothing in that cell, not a dash.
-    expect(texts.filter((o) => o.text === '–').length).toBe(0);
+    // The pickups with no number draw nothing in that cell, not a dash. The rows here carry no symbol, so only their Rating cell is a dash.
+    expect(texts.filter((o) => o.text === '–').length).toBe(base.length);
     // Array stays left of the numbers, and the heading comes before the first header cell.
     const heading = texts.findIndex((o) => o.text === 'Soundvision Array Pickup Points');
     expect(heading).toBeGreaterThanOrEqual(0);

@@ -149,7 +149,7 @@ describe('warningText', () => {
 });
 
 describe('cardContent', () => {
-  const ctx: CardContext = { show: 'Main stage', venue: 'Grand Hall', status: 'issued', revision: 'B', zAxisZero: 'Arena floor' };
+  const ctx: CardContext = { show: 'Main stage', venue: 'Grand Hall', status: 'issued', revision: 'Rev B', zAxisZero: 'Arena floor' };
   const docA = newDoc(parseFixture('a'), 'a.pdf');
   const docB = newDoc(parseFixture('b'), 'b.pdf');
   const card = (doc: typeof docA, name: string, mirrors = false) => {
@@ -162,12 +162,14 @@ describe('cardContent', () => {
     const c = card(docA, 'KARA II L Main');
     expect(c.title).toBe('KARA II L Main');
     expect(c.subtitle).toBe('MAINS · vertical, flown array');
-    expect(c.context).toBe('Main stage · Grand Hall · Issued Rev B');
-    expect(c.zAxisZero).toBe('Z-axis zero: Arena floor');
+    expect(c.context).toBe('Main stage · Venue: Grand Hall · Issued Rev B');
+    // No offset is in use: the key names the Z zero, and the card has no line for it.
+    expect(c.zAxisZero).toBeNull();
+    expect(c.key).toContain('Heights are from the Soundvision origin: Arena floor. No build level offset.');
     expect(c.facts).toEqual([
-      ['Total weight', '414.2 kg'], ['Front motor load', '414.2 kg'], ['Top height', '9.4 m'],
+      ['Weight', '414.2 kg + 0 kg additional = 414.2 kg total'], ['Front motor load', '414.2 kg'], ['Top height', '9.4 m'],
       ['Bottom height', '5.75 m'], ['Top site', '3.8°'], ['Azimuth', '0°'],
-      ['Frame/Bar Hole', 'M-BUMP+MBAR hole A / 6'],
+      ['Frame/Bar Hole', 'M-BUMP+MBAR hole A / 6'], ['Carts', '5 KARA II carts (3 + 3 + 3 + 3 + 3)'],
     ]);
     expect(c.columns).toEqual(['#', 'Type', 'Panflex', 'Angle', 'Feeder', 'Way']);
     expect(c.rows).toHaveLength(15);
@@ -183,7 +185,7 @@ describe('cardContent', () => {
 
   it('a two-motor array lists both loads and both pickups', () => {
     const c = card(docB, 'FL KARA II L');
-    expect(c.facts.slice(0, 3)).toEqual([['Total weight', '235.4 kg'], ['Front motor load', '182.7 kg'], ['Rear motor load', '52.7 kg']]);
+    expect(c.facts.slice(0, 3)).toEqual([['Weight', '235.4 kg + 0 kg additional = 235.4 kg total'], ['Front motor load', '182.7 kg'], ['Rear motor load', '52.7 kg']]);
     expect(c.facts.find(([l]) => l === 'Pickups')?.[1]).toBe('Front 16, Rear 0');
   });
 
@@ -203,35 +205,35 @@ describe('cardContent', () => {
 
   it('puts the show date, UK style, after the venue in the context, and nothing when there is none', () => {
     const entry = sheetModel(docA, false).entries[0]!;
-    expect(cardContent(entry, { ...ctx, showDate: '2026-10-23' }).context).toBe('Main stage · Grand Hall · 23/10/2026 · Issued Rev B');
-    expect(cardContent(entry, { ...ctx, showDate: '' }).context).toBe('Main stage · Grand Hall · Issued Rev B');
+    expect(cardContent(entry, { ...ctx, showDate: '2026-10-23' }).context).toBe('Main stage · Venue: Grand Hall · 23/10/2026 · Issued Rev B');
+    expect(cardContent(entry, { ...ctx, showDate: '' }).context).toBe('Main stage · Venue: Grand Hall · Issued Rev B');
   });
 
   it('drops empty context parts', () => {
     const entry = sheetModel(docA, false).entries[0]!;
-    expect(cardContent(entry, { show: '', venue: '', status: 'draft', revision: '', zAxisZero: '' }).context).toBe('Draft');
+    expect(cardContent(entry, { show: '', venue: '', status: 'draft', revision: '', zAxisZero: '' }).context).toBe('Venue not typed · Draft');
     expect(cardContent(entry, { show: '', venue: '', status: 'draft', revision: '', zAxisZero: '  ' }).zAxisZero).toBeNull();
   });
 
   it('a bad offset shows dashes, not zero', () => {
     const doc = newDoc(parseFixture('a'), 'a.pdf');
-    doc.job.defaultOffset = 'x';
+    doc.offsets[0] = 'x';
     const c = cardContent(sheetModel(doc, false).entries[0]!, ctx);
-    expect(c.facts.find(([l]) => l === 'Ground offset')?.[1]).toBe('–');
+    expect(c.facts.find(([l]) => l === 'Build level offset')?.[1]).toBe('–');
     expect(c.facts.find(([l]) => l === 'Top height')?.[1]).toBe('–');
   });
 });
 
 describe('the card facts that are left out or joined', () => {
-  const ctx: CardContext = { show: 'Main stage', venue: 'Grand Hall', status: 'issued', revision: 'B', zAxisZero: 'Arena floor' };
+  const ctx: CardContext = { show: 'Main stage', venue: 'Grand Hall', status: 'issued', revision: 'Rev B', zAxisZero: 'Arena floor' };
   const docA = newDoc(parseFixture('a'), 'a.pdf');
   const card = (doc: typeof docA, name: string) => cardContent(sheetModel(doc, false).entries.find((e) => e.column.name === name)!, ctx);
-  it('leaves out the ground offset when none is used, and shows it when one is', () => {
-    expect(card(docA, 'KARA II L Main').facts.map(([l]) => l)).not.toContain('Ground offset');
+  it('leaves out the build level offset when none is used, and shows it when one is', () => {
+    expect(card(docA, 'KARA II L Main').facts.map(([l]) => l)).not.toContain('Build level offset');
     const doc = newDoc(parseFixture('a'), 'a.pdf');
-    doc.job.defaultOffset = '0.4';
+    doc.offsets[0] = '0.4';
     const c = cardContent(sheetModel(doc, false).entries[0]!, ctx);
-    expect(c.facts.find(([l]) => l === 'Ground offset')?.[1]).toBe('0.4 m');
+    expect(c.facts.find(([l]) => l === 'Build level offset')?.[1]).toBe('0.4 m');
   });
 
   it('has no position row and no bottom site row', () => {

@@ -39,6 +39,10 @@ export async function pickSaveLocation(suggestedName: string): Promise<FileSyste
     return await window.showSaveFilePicker({ types: SAVE_TYPES, suggestedName, id: PICKER_ID });
   } catch (e) {
     if (isAbort(e)) return null;
+    // The browser only shows the picker soon after a press of Save, and a question asked first (such as a file with no revision) can use that time up.
+    if (e instanceof DOMException && e.name === 'SecurityError') {
+      throw new Error('The browser needs a fresh press of Save before it will ask where to put the file. Press Save again. Nothing was saved.', { cause: e });
+    }
     throw e;
   }
 }

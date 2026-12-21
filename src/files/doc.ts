@@ -3,26 +3,26 @@
 
 import { isNegativeLoad, missingColumn } from '../engine/messages';
 import { needsAngleColumn } from '../engine/parse';
-import { autoBreaks, cartRows, defaultCartSizes, forcedBreaks, groupsOf, normaliseBreaks, sizeFor, toggleBreak, trackCarts, type CartSize } from '../engine/carts';
+import { autoBreaks, cartCounts, cartRows, defaultCartSizes, forcedBreaks, groupsOf, normaliseBreaks, sizeFor, toggleBreak, trackCarts, type CartCount, type CartSize } from '../engine/carts';
 import { matchByName } from '../engine/compare';
+import { droppedWeightsText, movedWeightsText, settleMirrorWeights } from '../engine/mirror-weights';
+import { findMirrors } from '../engine/symmetry';
 import { GRID_DEFAULT_M } from '../engine/grid';
 import { PREFIXES_DEFAULT } from '../engine/prefixes';
 import { EMPTY_EXTRA, trackExtras, type ExtraText } from '../engine/extra-weight';
 import type { CableBridge } from '../engine/cable-bridges';
 import { trackCablePicks, type CablePick, type CustomPoint } from '../engine/extra-points';
 import { cleanSymbolValue, defaultPair, defaultSymbolValues, isDefaultPair, SHAPES, sameSymbolValues, symbolValue, trackMarkers, type Marker, type MarkerPair, type PickupSide, type Shape, type SymbolValues } from '../engine/markers';
-import { fitPatch, patchUsed, trackPatches, type PatchField, type PatchRow, type PatchValue } from '../engine/patch';
+import { cleanPatchRows, fitPatch, patchUsed, trackPatches, typedPatch, type PatchField, type PatchRow, type PatchValue } from '../engine/patch';
 import type { ParseResult, Problem } from '../engine/types';
 import type { Underlay } from '../engine/underlay';
 
-export const STATUSES = ['draft', 'issued', 'approved', 'superseded'] as const;
+export const STATUSES = ['draft', 'issued'] as const;
 export type Status = (typeof STATUSES)[number];
 
 export const STATUS_LABELS: Record<Status, string> = {
   draft: 'Draft',
   issued: 'Issued',
-  approved: 'Approved',
-  superseded: 'Superseded',
 };
 
 export interface Job {
@@ -31,10 +31,8 @@ export interface Job {
   venue: string;
   engineer: string;
   company: string;
-  /** Where heights are measured from, e.g. "Arena floor". Text only; the number is the ground offset. */
+  /** Where heights are measured from, e.g. "Arena floor". Text only; the number is the build level offset. */
   zAxisZero: string;
-  /** Ground offset used by every array that has none of its own, in metres, as typed. */
-  defaultOffset: string;
   /** What the Soundvision origin (P0) is, e.g. "DSE" or "Iron Line". Text only; the rigging plot prints it. */
   origin: string;
   /** Whether the rigging plot names the sides (House left, House right, Stage, Audience). Off suits a show in the round. */
@@ -61,7 +59,7 @@ export interface Doc {
   /** Name of the PDF the report came from. */
   sourceName: string;
   job: Job;
-  /** Ground offset typed for one array, by position in the report. Blank means use the default. */
+  /** Build level offset typed for one array, by position in the report, in metres, as typed. Blank means none, unless its mirror has one. */
   offsets: Record<number, string>;
   /** A card title typed for one array, by position in the report. Blank means use the name in the report. */
   titles: Record<number, string>;
@@ -70,8 +68,12 @@ export interface Doc {
   /** Arrays the person deleted, by position in the report. Their data stays in the file, so they can be restored. */
   deleted: Record<number, boolean>;
   status: Status;
-  /** Blank for the first issue, then A, B, C... */
+  /** Free text, such as "Rev 3" or "Option 2", up to 20 characters. Blank for the first issue. */
   revision: string;
+  /** The date the revision was created as YYYY-MM-DD, or blank. Set when Create new revision runs, and never changed by hand. */
+  revisionDate: string;
+  /** True on a file that was Superseded before there were two statuses. It prints a line saying a newer revision replaced it. Only a new revision clears it. */
+  replaced: boolean;
   /** Who the person who made the sheet says approved it, or blank. Typed, never checked, and not a rigging approval. */
   approvedBy: string;
   /** The date of that approval as YYYY-MM-DD, or blank. */
@@ -81,8 +83,8 @@ export interface Doc {
   /** What the document looked like when it was last saved or opened. Null if it never was. */
   savedKey: string | null;
   /**
-   * True for a file that was opened, or saved, as approved or superseded. Such a file is read-only.
-   * Choosing Approved on a draft does not lock it until it is saved, so it can still be saved.
+   * True for a file that was opened, or saved, as Issued. Such a file is read-only.
+   * Choosing Issued on a draft does not lock it until it is saved, so it can still be saved.
    */
   locked: boolean;
   /** Arrays the person chose not to print, by position in the report. Saved in the file. */
@@ -106,7 +108,7 @@ export interface Doc {
   plotShowOverride: PlotShow | null;
   /** The plot symbol chosen for the front and rear pickup of an array, by position in the report. Arrays not listed use the default. Saved in the file. */
   markers: Record<number, MarkerPair>;
-  /** The same choices while the file is read-only. Never saved. Null when there is nothing to override. */
+  /** Always null now: a read-only file cannot change a symbol, because the symbol sets the rating flag. Kept so an older autosave still opens. */
   markerOverride: Record<number, MarkerPair> | null;
   /**
    * The additional weight typed for the front and rear pickup of an array, by position in the report, as text (blank means
@@ -148,7 +150,7 @@ export interface PlotShow {
 /** What a new document's rigging plot shows: the array outlines, without the Position dots. */
 const SHOW_NEW: PlotShow = { position: false, outlines: true };
 
-export const EMPTY_JOB: Job = { show: '', venue: '', engineer: '', company: '', zAxisZero: '', defaultOffset: '', origin: '', sideLabels: true, gridM: GRID_DEFAULT_M, notes: '', showDate: '', cloudUrl: '', prefixPa: PREFIXES_DEFAULT.pa, prefixCp: PREFIXES_DEFAULT.cp, prefixCb: PREFIXES_DEFAULT.cb, prefixCustom: PREFIXES_DEFAULT.custom, logo: '' };
+export const EMPTY_JOB: Job = { show: '', venue: '', engineer: '', company: '', zAxisZero: '', origin: '', sideLabels: true, gridM: GRID_DEFAULT_M, notes: '', showDate: '', cloudUrl: '', prefixPa: PREFIXES_DEFAULT.pa, prefixCp: PREFIXES_DEFAULT.cp, prefixCb: PREFIXES_DEFAULT.cb, prefixCustom: PREFIXES_DEFAULT.custom, logo: '' };
 
 export function newDoc(result: ParseResult, sourceName: string): Doc {
   return {
@@ -161,6 +163,8 @@ export function newDoc(result: ParseResult, sourceName: string): Doc {
     deleted: {},
     status: 'draft',
     revision: '',
+    revisionDate: '',
+    replaced: false,
     approvedBy: '',
     approvedOn: '',
     fileName: null,
@@ -189,10 +193,13 @@ export function newDoc(result: ParseResult, sourceName: string): Doc {
   };
 }
 
-/** Approved and superseded files are read-only once saved: a change needs a new revision. */
+/** Issued files are read-only once saved: a change needs a new revision. */
 export function statusLocks(status: Status): boolean {
-  return status === 'approved' || status === 'superseded';
+  return status === 'issued';
 }
+
+/** True for the status that means good to build, no changes. */
+export const isIssuedStatus = (status: Status): boolean => status === 'issued';
 
 export function isLocked(doc: Doc): boolean {
   return doc.locked;
@@ -205,7 +212,7 @@ export function sameDocument(cur: Doc, snapshot: Doc): boolean {
 
 /**
  * True when the file handle a save returned still belongs to `cur`. It does not if another document was opened
- * meanwhile, or if the status went back from approved or superseded to something editable while the file was
+ * meanwhile, or if the status went back from Issued to Draft while the file was
  * written: that file is read-only, so the next Save must ask where.
  */
 export function keepsHandle(cur: Doc, snapshot: Doc): boolean {
@@ -238,7 +245,7 @@ export function editKey(doc: Doc): string {
     Object.entries(r)
       .filter(([, text]) => text.trim() !== '')
       .sort(([a], [b]) => Number(a) - Number(b));
-  return JSON.stringify([doc.job, offsets, doc.status, doc.revision, doc.approvedBy, doc.approvedOn, doc.sourceName, doc.result, skipped, typed(doc.titles), typed(doc.notes), deletedList(doc), savedMarkers(doc), SHAPES.map((shape) => symbolValue(doc.symbolValues, shape)), savedExtras(doc), typed(doc.depths), savedPatches(doc), doc.underlay, doc.cartSizes, savedCarts(doc), offPlot, doc.plotPrintOff, doc.plotShow.position, doc.plotShow.outlines, doc.cablePicks, doc.customPoints, doc.cableBridges]);
+  return JSON.stringify([doc.job, offsets, doc.status, doc.revision, doc.revisionDate, doc.replaced, doc.approvedBy, doc.approvedOn, doc.sourceName, doc.result, skipped, typed(doc.titles), typed(doc.notes), deletedList(doc), savedMarkers(doc), SHAPES.map((shape) => symbolValue(doc.symbolValues, shape)), savedExtras(doc), typed(doc.depths), savedPatches(doc), doc.underlay, doc.cartSizes, savedCarts(doc), offPlot, doc.plotPrintOff, doc.plotShow.position, doc.plotShow.outlines, doc.cablePicks, doc.customPoints, doc.cableBridges]);
 }
 
 /** The plot symbols that are not the default, by position, in order. Only what is saved counts, not a read-only file's override. */
@@ -261,7 +268,7 @@ function savedExtras(doc: Doc): [number, ExtraText][] {
 function savedPatches(doc: Doc): [number, PatchRow[]][] {
   return Object.entries(doc.patches)
     .filter(([, rows]) => patchUsed(rows))
-    .map(([i, rows]): [number, PatchRow[]] => [Number(i), rows])
+    .map(([i, rows]): [number, PatchRow[]] => [Number(i), cleanPatchRows(rows)])
     .sort((a, b) => a[0] - b[0]);
 }
 
@@ -277,6 +284,8 @@ export interface CartsOf {
   breaks: number[];
   manual: boolean;
   groups: number[];
+  /** The carts by model, for the models that have a size in Settings. A model with no size is not counted. */
+  counts: CartCount[];
   /** The breaks no one can remove: where the type or the stack column changes. */
   forced: number[];
 }
@@ -288,7 +297,7 @@ export function cartsOf(doc: Doc, index: number): CartsOf {
   const stored = doc.carts[index];
   const manual = stored !== undefined;
   const breaks = manual ? normaliseBreaks(stored, forced, rows.length) : autoBreaks(rows, (type) => sizeFor(doc.cartSizes, type), source?.mounting ?? null);
-  return { breaks, manual, groups: groupsOf(breaks, rows.length), forced };
+  return { breaks, manual, groups: groupsOf(breaks, rows.length), counts: cartCounts(rows, breaks, doc.cartSizes), forced };
 }
 
 /** Add or remove the break before row `row` of an array. The array becomes hand cut. A read-only file cannot change. */
@@ -332,12 +341,12 @@ export function patchOf(doc: Doc, index: number): PatchRow[] {
   return fitPatch(doc.patches[index], doc.result.report.sources[index]?.cabinets.length ?? 0);
 }
 
-/** Set the feeder or the way of one enclosure row. A read-only file cannot change, so it comes back as it was. */
+/** Set the feeder or the way of one enclosure row, as typed: a space at the end stays until the file is saved, and the text is cut to the limit. A read-only file cannot change, so it comes back as it was. */
 export function withPatch(doc: Doc, index: number, row: number, field: PatchField, value: PatchValue): Doc {
   const rows = doc.result.report.sources[index]?.cabinets.length ?? 0;
   if (doc.locked || row < 0 || row >= rows) return doc;
   const next = fitPatch(doc.patches[index], rows);
-  next[row] = { ...(next[row] as PatchRow), [field]: value };
+  next[row] = { ...(next[row] as PatchRow), [field]: typedPatch(value) };
   return { ...doc, patches: { ...doc.patches, [index]: next } };
 }
 
@@ -367,16 +376,15 @@ export function withDepth(doc: Doc, index: number, text: string): Doc {
   return { ...doc, depths: text.trim() === '' ? rest : { ...rest, [index]: text } };
 }
 
-/** The plot symbol of one pickup side of an array. A read-only file shows its session choice, if it has one. */
+/** The plot symbol of one pickup side of an array. It sets the rating the plot and the summary print, so a read-only file always shows the saved one. */
 export function markerOf(doc: Doc, index: number, side: PickupSide): Marker {
-  return (doc.markerOverride ?? doc.markers)[index]?.[side] ?? defaultPair()[side];
+  return doc.markers[index]?.[side] ?? defaultPair()[side];
 }
 
-/** Choose the plot symbol of one pickup side. A read-only file keeps the choice for this session only. */
+/** Choose the plot symbol of one pickup side. A read-only file cannot change it: the symbol sets the rating flag, so it is content, not a print choice. */
 export function withMarker(doc: Doc, index: number, side: PickupSide, marker: Marker): Doc {
-  const set = (from: Record<number, MarkerPair>): Record<number, MarkerPair> => ({ ...from, [index]: { ...(from[index] ?? defaultPair()), [side]: marker } });
-  if (doc.locked) return { ...doc, markerOverride: set(doc.markerOverride ?? doc.markers) };
-  return { ...doc, markers: set(doc.markers), markerOverride: null };
+  if (doc.locked) return doc;
+  return { ...doc, markers: { ...doc.markers, [index]: { ...(doc.markers[index] ?? defaultPair()), [side]: marker } }, markerOverride: null };
 }
 
 /** Replace the list of cable picks. A read-only file cannot change. */
@@ -418,10 +426,42 @@ export function isDeleted(doc: Doc, index: number): boolean {
   return doc.deleted[index] === true;
 }
 
-/** Delete or restore an array. A read-only file cannot change, so it comes back as it was. */
+/**
+ * A weight is typed once for a pair of mirror images, on the array shown. Deleting an array breaks a pair, so a weight can be typed on
+ * the other array, and restoring the first makes the pair again. This moves such a weight to the array shown (the same step as the
+ * upgrade of an older file), and says what it moved or dropped. The document is the same one when nothing moved.
+ */
+export function settleDocWeights(doc: Doc): { doc: Doc; notice: string } {
+  const sources = doc.result.report.sources;
+  const held = sources.map((_, i) => ({ front: doc.extras[i]?.front ?? '', rear: doc.extras[i]?.rear ?? '' }));
+  const settled = settleMirrorWeights(sources, findMirrors(sources, new Set(deletedList(doc))), held);
+  if (settled.moved.length === 0 && settled.dropped.length === 0) return { doc, notice: '' };
+  const extras: Record<number, ExtraText> = {};
+  settled.weights.forEach((w, i) => {
+    if (w.front !== '' || w.rear !== '') extras[i] = { ...EMPTY_EXTRA, ...w };
+  });
+  return { doc: { ...doc, extras }, notice: [movedWeightsText(settled.moved), droppedWeightsText(settled.dropped)].filter(Boolean).join(' ') };
+}
+
+/** Delete or restore an array. A read-only file cannot change, so it comes back as it was. A restored array settles the weights of its mirror pair. */
 export function withDeleted(doc: Doc, index: number, gone: boolean): Doc {
   if (doc.locked) return doc;
-  return { ...doc, deleted: { ...doc.deleted, [index]: gone } };
+  const next = { ...doc, deleted: { ...doc.deleted, [index]: gone } };
+  return gone ? next : settleDocWeights(next).doc;
+}
+
+/**
+ * Type the revision. The first revision typed on a file with no revision date stamps today's date as the revision date, and the date
+ * is never changed after that: only Create new revision sets a new one. A read-only file cannot change.
+ */
+export function withRevision(doc: Doc, revision: string, today: string): Doc {
+  if (doc.locked) return doc;
+  return { ...doc, revision, revisionDate: doc.revisionDate === '' && revision.trim() !== '' ? today : doc.revisionDate };
+}
+
+/** An Issued sheet saved with no revision date gets today's, once, so the file and its outputs carry a date. Any other document is the same one. */
+export function withIssuedDate(doc: Doc, today: string): Doc {
+  return isIssuedStatus(doc.status) && doc.revisionDate === '' ? { ...doc, revisionDate: today } : doc;
 }
 
 /** Set the card title of an array. Blank goes back to the name in the report. */
@@ -441,10 +481,15 @@ export function displayName(doc: Doc, index: number): string {
 }
 
 /**
- * The document after Update from PDF. Everything the person typed stays with the array of the same name: ground offset,
+ * The document after Update from PDF. Everything the person typed stays with the array of the same name: build level offset,
  * print choice, title and note. Arrays that were deleted come back if the new PDF has them, with the new PDF's data.
  */
 export function updatedDoc(doc: Doc, fresh: ParseResult, sourceName: string): Doc {
+  return settleDocWeights(carriedDoc(doc, fresh, sourceName)).doc;
+}
+
+/** The document after Update from PDF, before the weights of mirror pairs are settled: the report may order the arrays differently. */
+export function carriedDoc(doc: Doc, fresh: ParseResult, sourceName: string): Doc {
   const map = matchByName(doc.result.report, fresh.report);
   const carry = <T>(from: Record<number, T>, keep: (v: T) => boolean): Record<number, T> => {
     const out: Record<number, T> = {};
@@ -467,7 +512,7 @@ export function updatedDoc(doc: Doc, fresh: ParseResult, sourceName: string): Do
     plotPrintOverride: null,
     deleted: {},
     printOverride: null,
-    markers: trackMarkers(doc.result.report, fresh.report, doc.markerOverride ?? doc.markers).kept,
+    markers: trackMarkers(doc.result.report, fresh.report, doc.markers).kept,
     markerOverride: null,
     extras: trackExtras(doc.result.report, fresh.report, doc.extras).kept,
     depths: carry(doc.depths, (t) => t.trim() !== ''),
@@ -549,4 +594,9 @@ export function withPlotShow(doc: Doc, patch: Partial<PlotShow>): Doc {
 /** True when the document has never been saved, or has changed since it was. */
 export function isDirty(doc: Doc): boolean {
   return doc.savedKey !== editKey(doc);
+}
+
+/** True when an Issued sheet would leave the app from a file that is not saved as it stands. A Draft is never held back. */
+export function issuedUnsaved(doc: Doc): boolean {
+  return isIssuedStatus(doc.status) && isDirty(doc);
 }

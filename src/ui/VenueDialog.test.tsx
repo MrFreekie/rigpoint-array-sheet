@@ -49,3 +49,16 @@ describe('the Venue under the plot box', () => {
     expect(out).not.toMatch(/<button[^>]*disabled=""[^>]*>Close/);
   });
 });
+
+describe('the venue move box', () => {
+  it('asks for a check over 200 m either way, and is red and blank over 9999 m', () => {
+    const moved = (offsetY: string) => html({ ...venue(), offsetY });
+    expect(moved('200')).not.toContain('Check it is right');
+    for (const far of ['200.01', '-200.01']) expect(moved(far)).toContain('That is more than 200 m either way. Check it is right. It is used.');
+    expect(moved('200.01')).not.toContain('aria-invalid="true"');
+    const over = moved('10000');
+    expect(over).toContain('aria-invalid="true"');
+    expect(over).toContain('is outside the limit (-9999 to 9999 m)');
+    expect(over).not.toContain('Check it is right');
+  });
+});

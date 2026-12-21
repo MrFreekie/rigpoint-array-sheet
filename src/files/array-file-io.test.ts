@@ -11,10 +11,11 @@ const NOW = new Date('2026-10-22T10:30:00.000Z');
 
 function sample(name: 'a' | 'b' | 'd' | 'e' = 'a'): Doc {
   const doc = newDoc(parseFixture(name), `report-${name}.pdf`);
-  doc.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme', zAxisZero: 'Arena floor', defaultOffset: '0.3', origin: 'Iron Line', sideLabels: false, gridM: 10, notes: '', showDate: '', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', logo: '' };
+  doc.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme', zAxisZero: 'Arena floor', origin: 'Iron Line', sideLabels: false, gridM: 10, notes: '', showDate: '', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', logo: '' };
   doc.offsets = { 0: '1.5', 4: '-0.2' };
-  doc.revision = 'B';
-  doc.status = 'issued';
+  doc.revision = 'Rev B';
+  doc.revisionDate = '2026-10-20';
+  doc.status = 'draft';
   return doc;
 }
 
@@ -310,13 +311,14 @@ describe('saving and opening', () => {
     expect(back.job).toEqual(doc.job);
     expect(back.job.venue).toBe('Grand Hall');
     expect(back.offsets).toEqual(doc.offsets);
-    expect(back.status).toBe('issued');
-    expect(back.revision).toBe('B');
+    expect(back.status).toBe('draft');
+    expect(back.revision).toBe('Rev B');
+    expect(back.revisionDate).toBe('2026-10-20');
     expect(back.sourceName).toBe(`report-${name}.pdf`);
   });
 
-  it('a draft or issued file opens editable, an approved or superseded one opens locked', () => {
-    for (const [status, locked] of [['draft', false], ['issued', false], ['approved', true], ['superseded', true]] as const) {
+  it('a draft opens editable, an Issued file opens locked', () => {
+    for (const [status, locked] of [['draft', false], ['issued', true]] as const) {
       const doc = sample();
       doc.status = status;
       expect(roundTrip(doc).doc.locked).toBe(locked);
@@ -332,7 +334,7 @@ describe('saving and opening', () => {
   it('saving twice gives the same text apart from the time', () => {
     const doc = sample();
     expect(serialiseDoc(doc, '0.1.0', NOW)).toBe(serialiseDoc(doc, '0.1.0', NOW));
-    expect(docToFile(doc, '0.1.0', NOW).format).toBe('arraysheet/27');
+    expect(docToFile(doc, '0.1.0', NOW).format).toBe('arraysheet/28');
   });
 
   it('writes one offset per array, blank where none was typed', () => {
@@ -390,7 +392,19 @@ describe('opening a bad file', () => {
   });
 
   it('refuses a file from a newer version', () => {
-    expect(() => open(edited((f) => (f.format = 'arraysheet/28')))).toThrow(/newer version/);
+    expect(() => open(edited((f) => (f.format = 'arraysheet/29')))).toThrow(/newer version/);
+  });
+
+  it('opens a file with a revision date that is not a real date, leaving it blank and saying so', () => {
+    const { doc, warning } = open(edited((f) => (f.revision_date = '2026-02-30')));
+    expect(doc.revisionDate).toBe('');
+    expect(warning).toMatch(/revision date in this file, 2026-02-30, is not a real date/);
+    expect(open(edited((f) => (f.revision_date = '2026-10-20'))).warning).toBeNull();
+  });
+
+  it('refuses a revision date that is not text, and opens one that is missing as blank', () => {
+    expect(() => open(edited((f) => (f.revision_date = 5)))).toThrow(/Revision date/);
+    expect(open(edited((f) => delete f.revision_date)).doc.revisionDate).toBe('');
   });
 
   it('refuses a file over the size limit', () => {
@@ -398,15 +412,19 @@ describe('opening a bad file', () => {
   });
 
   const cases: [string, (f: Record<string, any>) => void, RegExp][] = [
-    ['status', (f) => (f.status = 'final'), /Status: Status must be draft, issued, approved or superseded/],
-    ['revision', (f) => (f.revision = 'b2'), /Revision: Revision must be blank or one or two capital letters/],
+    ['status', (f) => (f.status = 'final'), /Status: Status must be draft or issued/],
+    ['an old status', (f) => (f.status = 'approved'), /Status: Status must be draft or issued/],
+    ['revision type', (f) => (f.revision = 2), /Revision: Revision must be text/],
+    ['revision length', (f) => (f.revision = 'R'.repeat(21)), /Revision is too long/],
+    ['revision line break', (f) => (f.revision = 'Rev\n2'), /Revision cannot hold line breaks or control characters/],
+    ['revision date type', (f) => (f.revision_date = 5), /Revision date: Revision date must be text/],
     ['saved_at', (f) => (f.saved_at = 'yesterday'), /Saved at: Saved at must be a date and time/],
     ['show', (f) => (f.job.show = 5), /Show details, Show: Show must be text/],
     ['show length', (f) => (f.job.show = 'x'.repeat(501)), /Show is too long/],
-    ['offsets length', (f) => f.offsets.pop(), /Ground offsets: There must be one ground offset for each array/],
+    ['offsets length', (f) => f.offsets.pop(), /Build level offsets: There must be one build level offset for each array/],
     ['print count', (f) => f.print.pop(), /Print choices: There must be one print choice for each array/],
     ['print type', (f) => (f.print[0] = 'yes'), /Print choices, entry 1: Print must be true or false/],
-    ['offset type', (f) => (f.offsets[0] = 1), /Ground offsets, entry 1: Ground offset must be text/],
+    ['offset type', (f) => (f.offsets[0] = 1), /Build level offsets, entry 1: Build level offset must be text/],
     ['report missing', (f) => delete f.report, /Report: is missing/],
     ['job missing', (f) => delete f.job, /Show details: is missing/],
     ['sources not a list', (f) => (f.report.sources = 'many'), /Arrays: Sources must be a list/],
@@ -424,7 +442,7 @@ describe('opening a bad file', () => {
   it('reports at most five problems and says how many more', () => {
     const text = edited((f) => {
       f.status = 'x';
-      f.revision = '1';
+      f.revision = 1;
       f.saved_at = 'x';
       f.job.show = 1;
       f.job.engineer = 1;
@@ -646,14 +664,42 @@ describe('cable patch', () => {
     expect(docToFile(opened, '0.1.0', NOW).patch[0]).toHaveLength(rowsOf(opened, 0));
   });
 
-  it('cannot be changed once the file is approved or superseded, and is kept when it is opened', () => {
-    const approved = roundTrip({ ...withPatch(a(), 0, 0, 'way', '5'), status: 'approved' }).doc;
+  it('cannot be changed once the file is Issued, and is kept when it is opened', () => {
+    const approved = roundTrip({ ...withPatch(a(), 0, 0, 'way', '5'), status: 'issued' }).doc;
     expect(approved.locked).toBe(true);
     expect(withPatch(approved, 0, 0, 'way', '6')).toBe(approved);
     expect(patchOf(approved, 0)[0]).toEqual({ feeder: '', way: '5' });
   });
 
-  it('is refused when the lists are the wrong length, or a value is not one digit or blank', () => {
+  it('holds short text as typed, saved with no space at either end, and shows it again when the file is opened', () => {
+    const doc = withPatch(withPatch(withPatch(a(), 2, 0, 'feeder', 'L12-04'), 2, 0, 'way', 'A '), 2, 1, 'way', 'Loom 3');
+    // The box keeps the space at the end while it is typed, so the unsaved mark does not move for it.
+    expect(patchOf(doc, 2)[0]).toEqual({ feeder: 'L12-04', way: 'A ' });
+    expect(editKey(withPatch(doc, 2, 0, 'way', 'A'))).toBe(editKey(doc));
+    const file = docToFile(doc, '0.1.0', NOW);
+    expect(file.patch[2]?.[0]).toEqual({ feeder: 'L12-04', way: 'A' });
+    expect(file.patch[2]?.[1]).toEqual({ feeder: '', way: 'Loom 3' });
+    const back = roundTrip(doc).doc;
+    expect(patchOf(back, 2)[0]).toEqual({ feeder: 'L12-04', way: 'A' });
+    expect(patchOf(back, 2)[1]).toEqual({ feeder: '', way: 'Loom 3' });
+    expect(editKey(back)).toBe(back.savedKey);
+  });
+
+  it('cuts what is typed or pasted to six characters and drops control characters', () => {
+    const doc = withPatch(withPatch(a(), 0, 0, 'feeder', 'ABCDEFGHIJ'), 0, 0, 'way', 'A\nB');
+    expect(patchOf(doc, 0)[0]).toEqual({ feeder: 'ABCDEF', way: 'AB' });
+  });
+
+  it('is not counted, checked or warned about: the same feeder twice, a gap and a letter are all saved as typed', () => {
+    let doc = a();
+    doc = withPatch(withPatch(withPatch(doc, 0, 0, 'feeder', 'M1'), 0, 1, 'feeder', 'M1'), 0, 4, 'way', 'Z');
+    expect(saveProblem(doc, '0.1.0', NOW)).toBeNull();
+    const opened = openFileText(serialiseDoc(doc, '0.1.0', NOW), null);
+    expect(opened.warning).toBeNull();
+    expect(patchOf(opened.doc, 0).map((r) => r.feeder).slice(0, 3)).toEqual(['M1', 'M1', '']);
+  });
+
+  it('is refused when the lists are the wrong length, or a value is not short text with no control characters', () => {
     const bad = (change: (f: any) => void, message: RegExp) => {
       const f = JSON.parse(serialiseDoc(a(), '0.1.0', NOW));
       change(f);
@@ -662,10 +708,10 @@ describe('cable patch', () => {
     bad((f) => f.patch.pop(), /one cable patch for each array/);
     bad((f) => f.patch[0].pop(), /must have one feeder and way for each of its \d+ enclosures/);
     bad((f) => f.patch[0].push({ feeder: '', way: '' }), /must have one feeder and way/);
-    bad((f) => (f.patch[0][0].feeder = '10'), /one digit, 0 to 9, or blank/);
-    bad((f) => (f.patch[0][0].way = 'a'), /one digit, 0 to 9, or blank/);
-    bad((f) => (f.patch[0][0].way = 4), /one digit, 0 to 9, or blank/);
-    bad((f) => (f.patch[0][0].feeder = ' 1'), /one digit, 0 to 9, or blank/);
+    bad((f) => (f.patch[0][0].feeder = 'ABCDEFG'), /at most 6 characters/);
+    bad((f) => (f.patch[0][0].way = 'a\nb'), /cannot hold line breaks or control characters/);
+    bad((f) => (f.patch[0][0].way = 4), /must be text/);
+    bad((f) => (f.patch[0][0].way = null), /must be text/);
     bad((f) => (f.patch = 'many'), /must be a list/);
     bad((f) => (f.patch[0] = 'x'), /must be a list/);
     bad((f) => delete f.patch, /Cable patches must be a list|Required|expected array/i);
@@ -780,5 +826,17 @@ describe('a sheet that would not open again', () => {
     const doc = sample();
     doc.job = { ...doc.job, showDate: '2026-02-31' };
     expect(saveProblem(doc, '0.1.0', NOW)).toBeNull();
+  });
+});
+
+describe('a file of the current format saved before the revision date and the replaced line were kept', () => {
+  it('opens with a blank revision date and no replaced line, and says nothing', () => {
+    const file = JSON.parse(serialiseDoc(sample(), '0.1.0', NOW)) as Record<string, unknown>;
+    delete file['revision_date'];
+    delete file['replaced'];
+    const opened = openFileText(JSON.stringify(file), null);
+    expect(opened.doc.revisionDate).toBe('');
+    expect(opened.doc.replaced).toBe(false);
+    expect(opened.warning).toBeNull();
   });
 });

@@ -5,9 +5,10 @@ import { parseFixture } from '../testing/fixtures';
 import { newDoc, withOnPlot } from '../ui/document';
 import { sheetModel } from '../ui/sheet-model';
 import { estimateWidth } from './array-image';
-import { DXF_UNITS_NOTE, dxfText, plotDxf, wrapChars } from './plot-dxf';
+import { DXF_DRAFT_NOTE, DXF_UNITS_NOTE, dxfText, plotDxf, wrapChars } from './plot-dxf';
 import { plotContent } from './plot-input';
-import { PLOT_SMALL_PRINT } from './small-print';
+import { PLOT_SMALL_PRINT, RATING_STANDING_SENTENCE } from './small-print';
+import { plotRatingNotes } from './plot-layout';
 
 type Pair = [number, string];
 interface Entity {
@@ -214,6 +215,16 @@ describe('plot DXF', () => {
     expect(noteLines.join(' ')).toContain('Soundvision origin, DSE');
   });
 
+  it('says the origin location is not typed when Origin (P0) is blank', () => {
+    const { text } = buildUncached('a', (d) => {
+      d.job.origin = '';
+    });
+    const noteLines = read(text)
+      .entities.filter((e) => e.type === 'TEXT' && e.layer === 'NOTES')
+      .map((e) => e.g.get(1) as string);
+    expect(noteLines.join(' ')).toContain('is the Soundvision origin. Origin location not typed.');
+  });
+
   it('draws stacks with their own layers and the same Position circle as any array', () => {
     const { content, text } = build('a');
     const f = read(text);
@@ -254,7 +265,7 @@ describe('plot DXF', () => {
 
   it('is named like the PDF, with a revision when there is one', () => {
     expect(suggestedDxfName('Main stage.xmlp', '')).toBe('Main stage.dxf');
-    expect(suggestedDxfName('Main stage', 'B')).toBe('Main stage - Rev B.dxf');
+    expect(suggestedDxfName('Main stage', 'Rev B')).toBe('Main stage - Rev B.dxf');
   });
 
   it('wraps notes at spaces', () => {
@@ -291,5 +302,70 @@ describe('plot DXF', () => {
 
   it('is null when nothing can be drawn', () => {
     expect(plotDxf({ arrays: [], points: [], notDrawn: [], origin: '', sideLabels: true, symbolValues: defaultSymbolValues(), subtitle: '', status: '', footer: () => '' }, estimateWidth)).toBeNull();
+  });
+});
+
+describe('the DXF notes of a Draft and of an Issued sheet', () => {
+  const dxfOf = (status: 'draft' | 'issued', revision = '') =>
+    buildUncached('a', (d) => {
+      d.status = status;
+      d.revision = revision;
+    }).text;
+
+  it('starts the notes of a Draft with a DRAFT line, and says the status and revision', () => {
+    const text = dxfOf('draft', 'Rev B');
+    expect(text).toContain(DXF_DRAFT_NOTE);
+    expect(text).toContain('Status: Draft Rev B');
+    expect(text.indexOf(DXF_DRAFT_NOTE)).toBeLessThan(text.indexOf('Status: Draft Rev B'));
+  });
+
+  it('says in the notes that a newer revision replaced the sheet, only when it did', () => {
+    // The notes are wrapped into lines, each its own text, so the lines are read as one.
+    const noted = (text: string) => [...text.matchAll(/\r\n1\r\n([^\r]*)/g)].map((m) => m[1]).join(' ');
+    const replaced = buildUncached('a', (d) => {
+      d.status = 'issued';
+      d.replaced = true;
+    }).text;
+    expect(noted(replaced)).toContain('This revision was replaced by a newer one. This is an admin note');
+    expect(noted(dxfOf('issued', 'Rev B'))).not.toContain('replaced by a newer one');
+  });
+
+  it('has no DRAFT line when Issued, says so, and carries the status line', () => {
+    const text = dxfOf('issued', 'Rev B');
+    expect(text).not.toContain('DRAFT');
+    expect(text).toContain('Status: Issued Rev B');
+    expect(text.replace(/\s/g, '')).toContain('Thisisanadminnotethat');
+  });
+});
+
+describe('the DXF note of pickups over their rating', () => {
+  const noted = (text: string) => [...text.matchAll(/\r\n1\r\n([^\r]*)/g)].map((m) => m[1]).join(' ');
+
+  it('lists the flagged points and says what the flag means, from the one source of the plot', () => {
+    const { content, text } = buildUncached('c');
+    const flagged = content.points.filter((p) => p.over === true);
+    expect(flagged.length).toBeGreaterThan(0);
+    const notes = noted(text);
+    // The notes are the plot's own, from one source, so the DXF names the figure each flag compared as the page does.
+    for (const sentence of plotRatingNotes(content)) expect(notes).toContain(sentence);
+    expect(notes).toContain("A ! beside a load means the report's total array weight is over the rating written for that pickup's symbol: ");
+    expect(notes).toContain(flagged[0]!.label);
+  });
+
+  it('puts the ! in the text label of a flagged pickup, as the plot page does, and the status line in its notes', () => {
+    const { content, text } = buildUncached('c', (d) => (d.status = 'issued'));
+    const flagged = content.points.filter((p) => p.over === true);
+    const labels = [...text.matchAll(/\r\n1\r\n([^\r]*)/g)].map((m) => m[1]);
+    for (const p of flagged) expect(labels.some((l) => l?.startsWith(`${p.label}  `) && l.endsWith(' !'))).toBe(true);
+    for (const p of content.points.filter((q) => q.over !== true)) expect(labels.some((l) => l?.startsWith(`${p.label}  `) && l.endsWith(' !'))).toBe(false);
+    expect(text.replace(/\s/g, '')).toContain('Thisisanadminnotethatthedesignisgoodtobuild');
+  });
+
+  it('has neither note when no pickup is flagged', () => {
+    const { text } = buildUncached('c', (d) => {
+      d.symbolValues = { ...d.symbolValues, one: '100 t' };
+    });
+    expect(noted(text)).not.toContain('A ! beside a load');
+    expect(noted(text)).toContain(RATING_STANDING_SENTENCE);
   });
 });

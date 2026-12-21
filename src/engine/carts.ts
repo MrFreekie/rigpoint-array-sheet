@@ -3,6 +3,8 @@
 // starts. They come from a size for each type of enclosure, or from the person. Nothing here works out a weight or a load.
 
 import { matchByName } from './compare';
+import { CART_SIZE_LIMIT } from './typed-limits';
+import { judgeFigure, readFigure, type FigureShape, type TypedState } from './typed-number';
 import type { Report } from './types';
 
 /** How many enclosures of one type make a cart. */
@@ -20,9 +22,24 @@ const DEFAULT_CART_SIZES: readonly CartSize[] = [
 ];
 
 /** The largest cart size, the most sizes a file keeps and the longest type name. */
-export const CART_SIZE_MAX = 24;
+export const CART_SIZE_MAX = CART_SIZE_LIMIT.hard;
 export const CART_SIZES_MAX = 100;
 export const CART_TYPE_MAX = 100;
+
+const CART_SIZE_SHAPE: FigureShape = { signed: false, ints: 2, decimals: 0 };
+const inCartSizeLimit = (n: number): boolean => n >= 1 && n <= CART_SIZE_MAX;
+
+/** What may still become a cart size while it is being written: digits only. */
+export const isTypingCartSize = (text: string): boolean => /^\d{0,2}$/.test(text);
+
+/** A cart size typed in Settings: a whole number from 1 to 24, digits only. Null for blank and for anything else. */
+export function parseCartSize(text: string): number | null {
+  const n = readFigure(text, CART_SIZE_SHAPE);
+  return n !== null && inCartSizeLimit(n) ? n : null;
+}
+
+/** What a cart size box holds. A blank box is no size: the type stays one block. */
+export const checkCartSize = (text: string): TypedState => judgeFigure(text, CART_SIZE_SHAPE, inCartSizeLimit, isTypingCartSize);
 
 /** The sizes of a new file, as copies. */
 export const defaultCartSizes = (): CartSize[] => DEFAULT_CART_SIZES.map((s) => ({ ...s }));
@@ -108,6 +125,58 @@ export function groupsText(groups: readonly number[]): string {
   if (groups.length === 0) return 'none';
   if (groups.length === 1) return `${groups[0]}, one block`;
   return groups.join(' + ');
+}
+
+/** How many carts of one enclosure model there are. The type is the first spelling met, trimmed. */
+export interface CartCount {
+  type: string;
+  carts: number;
+}
+
+/** What the count of the system needs of one array: its own counts (cartCounts), and how many times it is built (2 for a pair counted on one card). */
+export interface CartArray {
+  counts: readonly CartCount[];
+  copies: number;
+}
+
+/** Add carts of a type to a tally. The model is the type name as Soundvision prints it, ignoring case. */
+function tally(counts: CartCount[], type: string, carts: number): void {
+  const name = type.trim();
+  const at = counts.find((c) => sameType(c.type, name));
+  if (at) at.carts += carts;
+  else counts.push({ type: name, carts });
+}
+
+/**
+ * The carts of an array by model, in the order the models first appear from the top: a cart is one group of rows between breaks,
+ * and every cart counts, a part cart as much as a full one (10 K2 in fours is 3: 4 + 4 + 2). A cart never holds two types, so the
+ * breaks where the type or the stack column changes are always counted. Only a model with a size in Settings is counted: without one
+ * the app cannot say how many carts it is, so it is left out and never counted as one block. Nothing here works out a weight or a load.
+ */
+export function cartCounts(rows: readonly CartRow[], breaks: readonly number[], sizes: readonly CartSize[]): CartCount[] {
+  const counts: CartCount[] = [];
+  if (rows.length === 0) return counts;
+  // The first row of each cart: row 0, then every break.
+  for (const first of [0, ...normaliseBreaks(breaks, forcedBreaks(rows), rows.length)]) {
+    const type = (rows[first] as CartRow).type;
+    if (sizeFor(sizes, type) !== undefined) tally(counts, type, 1);
+  }
+  return counts;
+}
+
+/** The carts of the whole system by model: every array given, each counted as many times as it is built. */
+export function systemCarts(arrays: readonly CartArray[]): CartCount[] {
+  const counts: CartCount[] = [];
+  for (const a of arrays) for (const c of a.counts) tally(counts, c.type, c.carts * a.copies);
+  return counts;
+}
+
+/** "3 K2 carts", "1 KS28 cart": a count and its model, with the cart singular for one. A blank type is named Unnamed. */
+const cartPhrase = (c: CartCount): string => `${c.carts} ${c.type === '' ? 'Unnamed' : c.type} ${c.carts === 1 ? 'cart' : 'carts'}`;
+
+/** The counts as a person reads them, joined by `joiner`: "6 KARA carts, 4 K2 carts". Empty when there are none. */
+export function cartsText(counts: readonly CartCount[], joiner = ', '): string {
+  return counts.map(cartPhrase).join(joiner);
 }
 
 /** The rows of a report array as the carts see them. */

@@ -2,7 +2,9 @@
 // in the PDF and the image of it. Pure: the report goes in and text comes out. Nothing is calculated, and a blank stays blank.
 
 import { deletedList, displayName, type Doc } from '../files/doc';
+import { findMirrors } from '../engine/symmetry';
 import type { ArrayTuning } from '../engine/types';
+import { MISSING_TUNING_SENTENCE, TUNING_GROUP_KEY, TUNING_NOT_READ_SENTENCE } from '../print/small-print';
 
 export const TUNING_COLUMNS = ['Array', 'Delay', 'Gain', 'Autofilter', 'LF Contour', 'Zoom'] as const;
 
@@ -55,19 +57,31 @@ function figureCell(own: string | null, unit: string, groups: { group: string; v
   ];
 }
 
+/** The lines under the table: what a blank means, what is not read, and the key to the smaller lines when a row has one. */
+export function tuningFootnotes(rows: readonly TuningRow[]): string[] {
+  const groupLines = rows.some((r) => [1, 2].some((c) => (r.cells[c] ?? []).some((l) => l.small)));
+  return [MISSING_TUNING_SENTENCE, TUNING_NOT_READ_SENTENCE, ...(groupLines ? [TUNING_GROUP_KEY] : [])];
+}
+
 /** One row for each array that is not deleted, mirror images included, in the order of the report. */
 export function tuningRows(doc: Doc): TuningRow[] {
   const gone = new Set(deletedList(doc));
   const rows: TuningRow[] = [];
+  // The card of a pair carries the person's title, so the row of the other side says which array it mirrors.
+  const sources = doc.result.report.sources.map((s, i) => ({ ...s, name: displayName(doc, i) }));
+  const shownOf = new Map([...findMirrors(sources, gone)].map(([shown, mirror]) => [mirror, shown]));
   doc.result.report.sources.forEach((s, index) => {
     if (gone.has(index)) return;
     const name = displayName(doc, index);
+    const shown = shownOf.get(index);
+    const reportName = shown === undefined ? undefined : doc.result.report.sources[shown]?.name;
+    const mirrorLine = shown !== undefined && reportName !== undefined && sources[shown]?.name !== reportName ? [line(`Mirror of ${reportName}`, true)] : [];
     const t = s.tuning;
     const text = (value: string) => (value === '' ? [] : [line(value)]);
     rows.push({
       index,
       cells: [
-        [line(name), ...(name !== s.name ? [line(`Soundvision name: ${s.name}`, true)] : [])],
+        [line(name), ...(name !== s.name ? [line(`Soundvision name: ${s.name}`, true)] : []), ...mirrorLine],
         figureCell(t?.delay ?? null, 'ms', (t?.groups ?? []).map((g) => ({ group: g.group, value: g.delay }))),
         figureCell(t?.gain ?? null, 'dB', (t?.groups ?? []).map((g) => ({ group: g.group, value: g.gain }))),
         text(autofilterText(t?.autofilter ?? null)),

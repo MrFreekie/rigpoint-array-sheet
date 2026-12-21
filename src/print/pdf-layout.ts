@@ -4,7 +4,7 @@
 
 import { BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_NOTE, BRIDGE_WEIGHTS_TITLE, type BridgeTable } from '../engine/cable-bridges';
 import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE, POINT_TABLE_WIDTHS_MM } from '../engine/extra-points';
-import { EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, EXTRA_TABLE_WIDTHS_MM, extraTableRows, extrasUsed, mirrorWeightNotes, weightTableColumns, weightTableRows, weightTableWidthsMm, type FixationRow, type RiggingRow, type RiggingWeight } from '../engine/sheet';
+import { EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, EXTRA_TABLE_WIDTHS_MM, extraTableRows, extrasUsed, mirrorWeightNotes, pickupTableRows, weightTableColumns, weightTableRows, weightTableWidthsMm, type FixationRow, type RiggingRow, type RiggingWeight } from '../engine/sheet';
 import { CLOUD_LINK_HEADING, CLOUD_LINK_LABEL } from '../files/cloud-url';
 import { showDateText } from '../files/show-date';
 import { NOT_STATED } from '../ui/format';
@@ -13,8 +13,8 @@ import { CART_SHADE } from '../engine/carts';
 import { isPatchColumn } from '../engine/patch';
 import { CARD_TABLE_WIDTHS_MM, FIXATION_COLUMNS, FIXATION_NUMBER_MM, isLeftColumn, PATCH_CHIP, patchChip, warningText, type CardContent } from './card-content';
 import { CARD_W_MM, PX_PER_MM } from './layout';
-import { zAxisZeroLine } from './panel-header';
-import { BRIDGE_GUIDE_SENTENCE, smallPrintFor, TYPED_MARK, TYPED_VALUES_SENTENCE } from './small-print';
+import { venueText, zAxisZeroLine } from './panel-header';
+import { BRIDGE_GUIDE_SENTENCE, MISSING_FIGURE_SENTENCE, smallPrintFor, summaryRatingNotes, TYPED_MARK, TYPED_VALUES_SENTENCE } from './small-print';
 
 export const PT_PER_MM = 72 / 25.4;
 const mm = (n: number) => n * PT_PER_MM;
@@ -106,6 +106,14 @@ export function layoutPocketCard(content: CardContent, measure: Measure): Laid {
     paragraph(content.zAxisZero, FONT_SIZES.note, 1.2);
     y += mm(1);
   }
+  if (content.replacedNote) {
+    paragraph(content.replacedNote, FONT_SIZES.note, 1.2);
+    y += mm(1);
+  }
+  if (content.statusNote) {
+    paragraph(content.statusNote, FONT_SIZES.note, 1.2);
+    y += mm(1);
+  }
   // The crew's note: a plain paragraph, "Note:" in bold running into the first line, the person's line breaks kept.
   if (content.note) {
     const size = FONT_SIZES.note;
@@ -146,7 +154,8 @@ export function layoutPocketCard(content: CardContent, measure: Measure): Laid {
   const tableRowH = ROW_PT;
   /**
    * `left` is the index of the column that is set left and takes whatever the others leave; every other cell is centred.
-   * A cell of a patch column that holds a digit is a colour chip with the digit on it.
+   * A cell of a patch column that holds a single digit is a colour chip with the digit on it. Any other feeder or way is plain text,
+   * cut with an ellipsis like Type if it is wider than its column, so the row keeps its height.
    */
   const table = (columns: string[], rows: string[][], left: number, widthsMm: Readonly<Record<string, number>>, shade: readonly boolean[] = []) => {
     const widths = columns.map((c) => mm(widthsMm[c] ?? 0));
@@ -172,8 +181,8 @@ export function layoutPocketCard(content: CardContent, measure: Measure): Laid {
           if (text !== '') ops.push(textOp(cx, y + 1.3, text, FONT_SIZES.body, { bold: true, align: 'center', color: chip.text }));
           return;
         }
-        // Type is cut with an ellipsis so it stays on one line in its column and the row keeps its height.
-        const shown = isLeft ? clipToWidth(text, FONT_SIZES.body, bold, x1 - x0 - 4, measure) : text;
+        // Type is cut with an ellipsis so it stays on one line in its column and the row keeps its height, and so is a feeder or way typed as text.
+        const shown = isLeft || (!header && isPatchColumn(columns[i] ?? '')) ? clipToWidth(text, FONT_SIZES.body, bold, x1 - x0 - 4, measure) : text;
         ops.push(textOp(isLeft ? x0 + 2 : (x0 + x1) / 2, y + 0.5, shown, FONT_SIZES.body, { bold, align: isLeft ? 'left' : 'center' }));
       });
       ops.push({ op: 'line', x1: 0, y1: y + tableRowH, x2: W, y2: y + tableRowH, width: 0.4, color: '#777777' });
@@ -191,14 +200,18 @@ export function layoutPocketCard(content: CardContent, measure: Measure): Laid {
     y += mm(1);
   }
   table(content.columns, content.rows, content.columns.findIndex(isLeftColumn), CARD_TABLE_WIDTHS_MM, content.cartShade);
+  // The key and the footnote under the table, with a 1 mm gap above (.pc-key in print.css).
+  y += mm(1);
+  paragraph(content.key, FONT_SIZES.note, 1.2);
+  paragraph(content.footnote, FONT_SIZES.note, 1.2);
 
   return { width: W, height: y, ops };
 }
 
-export const RIGGING_PICKUP_COLUMNS = ['Point', 'Array', 'Pickup', 'Position no.', 'X (m)', 'Y (m)', 'Z (m)', 'Load (kg)'];
+export const RIGGING_PICKUP_COLUMNS = ['Point', 'Array', 'Pickup', 'Position no.', 'X (m)', 'Y (m)', 'Z (m)', 'Load (kg)', 'Rating (symbol, Settings)'];
 export const RIGGING_FIXATION_COLUMNS = ['Array', 'Fixation', 'X (m)', 'Y (m)', 'Z (m)'];
 /** Column widths on the 192 mm rigging page; the print stylesheet's tables use the same shares. */
-export const RIGGING_PICKUP_WIDTHS_MM = [14, 60, 18, 26, 16, 16, 16, 26];
+export const RIGGING_PICKUP_WIDTHS_MM = [13, 41, 13, 17.5, 12, 12, 12, 38, 33.5];
 /** The columns of the Soundvision Array Pickup Points table that are left aligned: Array and Pickup. Every other column is centred. */
 export const RIGGING_PICKUP_LEFT_COLUMNS = [1, 2];
 /** Where the Array column sits in the Rigging Points table. */
@@ -212,9 +225,9 @@ export function clipRiggingCell(text: string, columnMm: number, bold: boolean, m
   return clipMiddle(text, size, bold, mm(columnMm) - RIGGING_CELL_PAD_PT, measure);
 }
 
-/** The line under the rigging heading: show, venue, show date and Z-axis zero. The print preview and the PDF both use it. */
+/** The line under the rigging heading: status, show, venue, show date and Soundvision Z zero. The print preview and the PDF both use it. */
 export function riggingSubtitle(job: { show: string; venue: string; zAxisZero: string; showDate?: string }, status = ''): string {
-  return [status, job.show.trim(), job.venue.trim(), showDateText(job.showDate ?? ''), zAxisZeroLine(job.zAxisZero)].filter(Boolean).join(' · ');
+  return [status, job.show.trim(), venueText(job.venue), showDateText(job.showDate ?? ''), zAxisZeroLine(job.zAxisZero)].filter(Boolean).join(' · ');
 }
 
 /** True when a value typed or changed in the app, which ends in a star, is on the rigging summary. */
@@ -222,13 +235,15 @@ export const typedValuesOnSummary = (rows: readonly Pick<RiggingRow, 'extra'>[],
   extrasUsed(rows) || points.some((r) => r.some((c) => c.endsWith(TYPED_MARK))) || bridges.some((r) => r.some((c) => c.endsWith(TYPED_MARK)));
 
 /** The footnotes under the tables of the rigging summary. The print preview and the PDF both use them. */
-export function riggingFootnotes(typedValues: boolean, bridges = false, mirrorWeights: readonly string[] = []): string[] {
+export function riggingFootnotes(typedValues: boolean, bridges = false, mirrorWeights: readonly string[] = [], ratings: readonly string[] = []): string[] {
   // With a cable bridge table on the page the report's X, Y and Z are named as the Soundvision tables', and the bridge's are said to be the person's.
   return [
-    bridges ? 'X, Y and Z in the Soundvision tables are as the report prints them, with no ground offset taken off.' : 'X, Y and Z are as the report prints them, with no ground offset taken off.',
-    ...(bridges ? ['X, Y and Z in the cable bridge table are typed, or worked out from what is typed. Z is the typed height, with no ground offset taken off.'] : []),
+    bridges ? 'X, Y and Z in the Soundvision tables are measured from the Soundvision origin, as the report prints them, with no build level offset taken off. In the pickup table Z is the pickup Z.' : 'X, Y and Z are measured from the Soundvision origin, as the report prints them, with no build level offset taken off. In the pickup table Z is the pickup Z.',
+    ...(bridges ? ['X, Y and Z in the cable bridge table are typed, or worked out from what is typed. Z is the typed height, with no build level offset taken off.'] : []),
     ...(typedValues ? [TYPED_VALUES_SENTENCE] : []),
     ...mirrorWeights,
+    ...ratings,
+    MISSING_FIGURE_SENTENCE,
     ...(bridges ? [BRIDGE_WEIGHTS_NOTE, BRIDGE_GUIDE_SENTENCE] : []),
   ];
 }
@@ -260,6 +275,10 @@ interface RiggingInput {
   notes: string;
   /** True when a value ending in a star is on the page, so the footnotes say what the star means. */
   typedValues?: boolean;
+  /** The carts of the whole system, one line (systemCartsLine), or none. Printed under the show and venue line. */
+  carts?: string | null;
+  /** The line an Issued sheet prints under the heading, at the same size as the line above it, or blank. */
+  statusLine?: string;
   /** Dark squares of the QR code, and the address it holds. */
   qr: boolean[][];
   qrUrl: string;
@@ -294,11 +313,26 @@ export function layoutRiggingPage(input: RiggingInput, measure: Measure, widthMm
 
   ops.push(textOp(0, y, 'Rigging summary', 14, { bold: true }));
   y += 14 * 1.3;
-  // The line under the heading holds the status, the approval, the show, the venue and the Z-axis zero, so it wraps instead of running off the page.
+  // The line under the heading holds the status, the approval, the show, the venue and the Soundvision Z zero, so it wraps instead of running off the page.
   const subtitleLines = input.subtitle ? wrap(input.subtitle, 8, false, W, measure) : [];
   subtitleLines.forEach((line, i) => ops.push(textOp(0, y + i * 8 * 1.25, line, 8)));
 
-  y += Math.max(subtitleLines.length, 1) * 8 * 1.25 + 8 * 0.25 + mm(3);
+  y += Math.max(subtitleLines.length, 1) * 8 * 1.25;
+  // The status line of an Issued sheet, in its own words and at the same size, under the title block. The print stylesheet's .as-rigging-status matches.
+  if (input.statusLine) {
+    for (const line of wrap(input.statusLine, 8, false, W, measure)) {
+      ops.push(textOp(0, y, line, 8));
+      y += 8 * 1.25;
+    }
+  }
+  // The carts of the system, a line of the same size under it. The print stylesheet's .as-rigging-carts matches.
+  if (input.carts) {
+    for (const line of wrap(input.carts, 8, false, W, measure)) {
+      ops.push(textOp(0, y, line, 8));
+      y += 8 * 1.25;
+    }
+  }
+  y += 8 * 0.25 + mm(3);
 
   /** A table whose first columns are text (left) and the rest numbers (centred in their column). Text that does not fit its column is cut with an ellipsis. */
   const table = (heads: string[], widthsMm: number[], body: string[][], compact = false, leftCols: number | readonly number[] = 2) => {
@@ -333,7 +367,7 @@ export function layoutRiggingPage(input: RiggingInput, measure: Measure, widthMm
     table(
       RIGGING_PICKUP_COLUMNS,
       RIGGING_PICKUP_WIDTHS_MM,
-      input.rows.map((r) => [r.point, r.source, r.location, String(r.pickupPosition), String(r.x), String(r.y), String(r.z), r.load === null ? NOT_STATED : String(r.load)]),
+      pickupTableRows(input.rows, NOT_STATED),
       true,
       RIGGING_PICKUP_LEFT_COLUMNS,
     );
@@ -379,7 +413,7 @@ export function layoutRiggingPage(input: RiggingInput, measure: Measure, widthMm
   }
   // The footnotes under the tables.
   y += mm(2);
-  for (const note of riggingFootnotes(input.typedValues === true, (input.bridges?.rows.length ?? 0) > 0, mirrorWeightNotes(input.rows))) {
+  for (const note of riggingFootnotes(input.typedValues === true, (input.bridges?.rows.length ?? 0) > 0, mirrorWeightNotes(input.rows), summaryRatingNotes(input.rows))) {
     for (const line of wrap(note, 6.5, false, W, measure)) {
       ops.push(textOp(0, y, line, 6.5));
       y += 6.5 * 1.3;

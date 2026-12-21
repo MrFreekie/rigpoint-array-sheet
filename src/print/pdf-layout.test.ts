@@ -1,16 +1,18 @@
+import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseFixture } from '../testing/fixtures';
-import { newDoc } from '../ui/document';
+import { newDoc, withExtra } from '../ui/document';
 import { sheetModel } from '../ui/sheet-model';
 import { canvasMeasurePt, estimateWidth, type DrawOp } from './array-image';
 import { cardContent } from './card-content';
 import { CELL_H_MM, FULL_H_MM, LONG_H_MM, MIN_FULL_SCALE, PX_PER_MM, fitScale, planPages } from './layout';
-import { PT_PER_MM, RIGGING_CELL_PAD_PT, RIGGING_FIXATION_WIDTHS_MM, RIGGING_PICKUP_ARRAY_COLUMN, RIGGING_PICKUP_WIDTHS_MM, clipRiggingCell, layoutPocketCard, layoutRiggingPage, ptToPx, riggingFootnotes, riggingNotes, riggingSubtitle } from './pdf-layout';
+import { PT_PER_MM, RIGGING_CELL_PAD_PT, RIGGING_FIXATION_WIDTHS_MM, RIGGING_PICKUP_ARRAY_COLUMN, RIGGING_PICKUP_COLUMNS, RIGGING_PICKUP_WIDTHS_MM, clipRiggingCell, layoutPocketCard, layoutRiggingPage, ptToPx, riggingFootnotes, riggingNotes, riggingSubtitle } from './pdf-layout';
 import { qrMatrix } from './qr';
 import { riggingFixations, riggingRows } from '../engine/sheet';
-import { smallPrintFor } from './small-print';
+import { ratingFlags, ratingLookup } from '../engine/markers';
+import { RATING_STANDING_SENTENCE, STATUS_LINE, SUMMARY_DEFAULT_SENTENCE, SUMMARY_RATING_SENTENCE, noArrayWeightSentence, smallPrintFor, unreadableRatingSentence } from './small-print';
 
-const ctx = { show: 'Main stage', venue: 'Grand Hall', status: 'issued' as const, revision: 'B', zAxisZero: 'Arena floor' };
+const ctx = { show: 'Main stage', venue: 'Grand Hall', status: 'draft' as const, revision: 'Rev B', zAxisZero: 'Arena floor' };
 const docA = newDoc(parseFixture('a'), 'a.pdf');
 const docB = newDoc(parseFixture('b'), 'b.pdf');
 const docD = newDoc(parseFixture('d'), 'd.pdf');
@@ -21,6 +23,13 @@ const texts = (ops: DrawOp[]) => ops.flatMap((o) => (o.op === 'text' ? [o.text] 
 const pxHeight = (pt: number) => (pt / PT_PER_MM) * PX_PER_MM;
 
 describe('layoutPocketCard', () => {
+  it('has a line of its own that a newer revision replaced the sheet, only when it did', () => {
+    const entry = sheetModel(docA, false).entries.find((e) => e.column.name === 'KARA II L Main')!;
+    const line = 'This revision was replaced by a newer one.';
+    expect(texts(layoutPocketCard(cardContent(entry, { ...ctx, zAxisZero: '', replaced: true }), estimateWidth).ops)).toContain(line);
+    expect(texts(layoutPocketCard(cardContent(entry, { ...ctx, zAxisZero: '' }), estimateWidth).ops)).not.toContain(line);
+  });
+
   it('has the title, every fact and every enclosure row', () => {
     const c = content(docA, 'KARA II L Main', false); // the card that also stands for the right-hand main
     const laid = layoutPocketCard(c, estimateWidth);
@@ -74,12 +83,12 @@ describe('layoutPocketCard', () => {
     expect(heightOf(24) - heightOf(12)).toBeCloseTo(12 * step, 5);
   });
 
-  it('fits a pocket panel at full size with 16 rows, and a long column at full size with 24 and 48', () => {
+  it('fits a pocket panel at full size with 17 rows, and a long column at full size with 24 and 48', () => {
     const base = content(docA, 'KARA II L Main');
     const withRows = (n: number) => ({ ...base, rows: Array.from({ length: n }, (_, i) => base.rows[i % base.rows.length]!) });
     const height = (n: number) => pxHeight(layoutPocketCard(withRows(n), estimateWidth).height);
     expect(fitScale(height(12), CELL_H_MM, MIN_FULL_SCALE)).toEqual({ scale: 1, overflow: false });
-    expect(fitScale(height(16), CELL_H_MM, MIN_FULL_SCALE)).toEqual({ scale: 1, overflow: false });
+    expect(fitScale(height(17), CELL_H_MM, MIN_FULL_SCALE)).toEqual({ scale: 1, overflow: false });
     expect(height(24)).toBeGreaterThan(CELL_H_MM * PX_PER_MM);
     expect(fitScale(height(24), LONG_H_MM, MIN_FULL_SCALE)).toEqual({ scale: 1, overflow: false });
     expect(fitScale(height(48), LONG_H_MM, MIN_FULL_SCALE)).toEqual({ scale: 1, overflow: false });
@@ -95,14 +104,14 @@ describe('layoutRiggingPage', () => {
   const input = (rows = riggingRows(docB.result.report.sources), fixations = riggingFixations(docB.result.report.sources)) => ({
     rows,
     fixations,
-    subtitle: 'Main stage · Grand Hall',
+    subtitle: 'Main stage · Venue: Grand Hall',
     notes: '',
     qr: qrMatrix('https://example.com/'),
     qrUrl: 'https://example.com/',
   });
 
-  it('wraps a long line under the heading, so the approval and the Z-axis zero stay on the page', () => {
-    const subtitle = `Issued Rev B · Approved by ${'N'.repeat(60)}, 23/10/2026 · Main stage · Grand Hall · Z-axis zero: Arena floor, stage deck level`;
+  it('wraps a long line under the heading, so the approval and the Soundvision Z zero stay on the page', () => {
+    const subtitle = `Issued Rev B · Approved by ${'N'.repeat(60)}, 23/10/2026 · Main stage · Venue: Grand Hall · Soundvision Z zero: Arena floor, stage deck level`;
     const one = layoutRiggingPage(input(), estimateWidth);
     const laid = layoutRiggingPage({ ...input(), subtitle }, estimateWidth);
     const lines = texts(laid.ops).filter((t) => subtitle.includes(t) && t.length > 20);
@@ -114,7 +123,7 @@ describe('layoutRiggingPage', () => {
   it('lists every pickup with its position and load', () => {
     const t = texts(layoutRiggingPage(input(), estimateWidth).ops);
     expect(t).toContain('Rigging summary');
-    expect(t).toContain('Main stage · Grand Hall');
+    expect(t).toContain('Main stage · Venue: Grand Hall');
     expect(t).toContain('FL KARA II L');
     expect(t).toContain('182.7');
     expect(t).toContain('52.7');
@@ -200,11 +209,11 @@ describe('layoutRiggingPage', () => {
       expect(t).not.toContain('Fixation');
     });
 
-    it('fits one A4 page with all 12 pickups and 32 fixations, shrunk only to 0.929 (the two footnotes cost a little, and the longer What it shows paragraph of the small print one line more than the 0.939 it was; the Cable bridges paragraph is left out of a page with no bridge; the QR code stands under the small print, the Rigging Points heading costs a line; fixation rows at a pocket card\'s 10.5 pt; 13 pt rows needed 0.88)', () => {
+    it('fits one A4 page with all 12 pickups and 32 fixations, shrunk only to 0.883 (the datum sentence of the X, Y and Z footnote costs a line more than the 0.901 it was; the three footnotes and the rating footnote cost a little, and the longer What it shows paragraph of the small print costs lines more than the 0.939 it was; the Cable bridges paragraph is left out of a page with no bridge; the QR code stands under the small print, the Rigging Points heading costs a line; fixation rows at a pocket card\'s 10.5 pt; 13 pt rows needed 0.88)', () => {
       const laid = layoutRiggingPage(withFixations(), estimateWidth);
       const fit = fitScale(pxHeight(laid.height), FULL_H_MM, MIN_FULL_SCALE);
       expect(fit.overflow).toBe(false);
-      expect(fit.scale).toBe(0.929);
+      expect(fit.scale).toBe(0.883);
     });
 
     it('sets every rigging table in 7 pt text', () => {
@@ -253,14 +262,15 @@ describe('layoutRiggingPage', () => {
   });
 
   describe('riggingSubtitle', () => {
-    it('joins show, venue and Z-axis zero, trimmed, leaving out what is empty', () => {
-      expect(riggingSubtitle({ show: ' Main stage ', venue: 'Grand Hall', zAxisZero: 'Stage floor' })).toBe('Main stage · Grand Hall · Z-axis zero: Stage floor');
-      expect(riggingSubtitle({ show: 'Main stage', venue: ' ', zAxisZero: '' })).toBe('Main stage');
+    it('joins show, venue and Soundvision Z zero, trimmed, leaving out what is empty', () => {
+      expect(riggingSubtitle({ show: ' Main stage ', venue: 'Grand Hall', zAxisZero: 'Stage floor' })).toBe('Main stage · Venue: Grand Hall · Soundvision Z zero: Stage floor');
+      expect(riggingSubtitle({ show: 'Main stage', venue: ' ', zAxisZero: '' })).toBe('Main stage · Venue not typed');
     });
 
     it('puts the show date, UK style, after the venue, and leaves it out when there is none', () => {
-      expect(riggingSubtitle({ show: 'Main stage', venue: 'Grand Hall', zAxisZero: 'Stage floor', showDate: '2026-10-23' })).toBe('Main stage · Grand Hall · 23/10/2026 · Z-axis zero: Stage floor');
-      expect(riggingSubtitle({ show: 'Main stage', venue: 'Grand Hall', zAxisZero: '', showDate: '' })).toBe('Main stage · Grand Hall');
+      expect(riggingSubtitle({ show: 'Main stage', venue: 'Grand Hall', zAxisZero: 'Stage floor', showDate: '2026-10-23' })).toBe('Main stage · Venue: Grand Hall · 23/10/2026 · Soundvision Z zero: Stage floor');
+      expect(riggingSubtitle({ show: 'Main stage', venue: 'Grand Hall', zAxisZero: '', showDate: '' })).toBe('Main stage · Venue: Grand Hall');
+      expect(riggingSubtitle({ show: 'Main stage', venue: '', zAxisZero: '' })).toBe('Main stage · Venue not typed');
     });
   });
 
@@ -348,27 +358,55 @@ describe('which panel a typical mirrored main goes in', () => {
     }
     return newDoc(result, 'a.pdf');
   };
-  // With the Z-axis zero left out, which takes a line of the card when it is typed.
-  const kindOf = (doc: typeof docA, zero = false) => {
-    const c = { ...content(doc, 'KARA II L Main', false), ...(zero ? {} : { zAxisZero: null }) };
+  /** A build level offset of 0.5 m typed for the main: the card gains the offset row and the line that names the Soundvision Z zero. */
+  const withOffset = (doc: typeof docA): typeof docA => ({ ...doc, offsets: { ...doc.offsets, [doc.result.report.sources.findIndex((s) => s.name === 'KARA II L Main')]: '0.5' } });
+  const kindOf = (doc: typeof docA, offset = false) => {
+    const c = content(offset ? withOffset(doc) : doc, 'KARA II L Main', false);
     expect(c.mirrorNote).toBe('Also mirrored with: KARA II R Main');
     expect(c.facts.map((f) => f[0])).toContain('Front motor load');
     return planPages([{ item: 0, heightPx: ptToPx(layoutPocketCard(c, estimateWidth).height) }])[0]?.kind;
   };
 
-  it('keeps 15 rows (the real sample) and 20 rows, with the mirror note and the motor fact, in a pocket panel', () => {
+  // The key, the footnote and the carts row cost one row of the table, so a panel holds 17 rows where it held 18.
+  it('keeps 15 rows (the real sample) and 17 rows, with the mirror note, the motor fact and the carts row, in a pocket panel', () => {
     expect(kindOf(docA)).toBe('grid');
-    expect(kindOf(docWithMainRows(20))).toBe('grid');
+    expect(kindOf(docWithMainRows(17))).toBe('grid');
   });
 
-  it('puts 21 rows in a long column', () => {
-    expect(kindOf(docWithMainRows(21))).toBe('long');
+  it('puts 18 rows, and so 19 and 20, in a long column', () => {
+    expect(kindOf(docWithMainRows(18))).toBe('long');
+    expect(kindOf(docWithMainRows(19))).toBe('long');
+    expect(kindOf(docWithMainRows(20))).toBe('long');
   });
 
-  it('gives the Z-axis zero a line of the card, which the panel has room for up to 19 rows', () => {
-    expect(content(docA, 'KARA II L Main').zAxisZero).toBe('Z-axis zero: Arena floor');
-    expect(kindOf(docWithMainRows(19), true)).toBe('grid');
-    expect(kindOf(docWithMainRows(20), true)).toBe('long');
+  it('gains the row of the carts line when no model of the array has a size, so 18 rows fit a pocket panel and 19 do not, or 16 and 17 with a build level offset', () => {
+    const unsized = (n: number) => ({ ...docWithMainRows(n), cartSizes: [] });
+    expect(kindOf(unsized(17))).toBe('grid');
+    expect(kindOf(unsized(18))).toBe('grid');
+    expect(kindOf(unsized(19))).toBe('long');
+    expect(kindOf(unsized(16), true)).toBe('grid');
+    expect(kindOf(unsized(17), true)).toBe('long');
+  });
+
+  it('counts the longer mirror line of a typed weight, which wraps onto a second line', () => {
+    const typed = (n: number, offset: boolean) => {
+      const doc = docWithMainRows(n);
+      const i = doc.result.report.sources.findIndex((s) => s.name === 'KARA II L Main');
+      const c = content(withExtra(offset ? withOffset(doc) : doc, i, 'front', '10'), 'KARA II L Main', false);
+      expect(c.mirrorNote).toBe('Also mirrored with: KARA II R Main. The additional weight applies to both sides.');
+      return planPages([{ item: 0, heightPx: ptToPx(layoutPocketCard(c, estimateWidth).height) }])[0]?.kind;
+    };
+    expect(typed(16, false)).toBe('grid');
+    expect(typed(17, false)).toBe('long');
+    expect(typed(14, true)).toBe('grid');
+    expect(typed(15, true)).toBe('long');
+  });
+
+  it('gives the Soundvision Z zero a line of the card only when a build level offset is in use, which the panel has room for up to 15 rows', () => {
+    expect(content(docA, 'KARA II L Main').zAxisZero).toBeNull();
+    expect(content(withOffset(docA), 'KARA II L Main').zAxisZero).toBe('Soundvision Z zero: Arena floor');
+    expect(kindOf(docWithMainRows(15), true)).toBe('grid');
+    expect(kindOf(docWithMainRows(16), true)).toBe('long');
   });
 });
 
@@ -399,8 +437,8 @@ describe('a long fact value', () => {
 describe('a warning that runs to several lines', () => {
   const message = 'This is a long message from the report that goes on for a good while so that the box needs at least three lines at the width of a pocket panel. '.repeat(2).trim();
   const warn = { severity: 'WARNING', title: 'Long', message };
-  const laid = layoutPocketCard({ ...content(docA, 'X8 2'), zAxisZero: null, warnings: [warn] }, estimateWidth);
-  const inBox = laid.ops.filter((o): o is Extract<DrawOp, { op: 'text' }> => o.op === 'text' && o.size === 6.5);
+  const laid = layoutPocketCard({ ...content(docA, 'X8 2'), zAxisZero: null, warnings: [warn], key: '', footnote: '' }, estimateWidth);
+  const inBox = laid.ops.filter((o): o is Extract<DrawOp, { op: 'text' }> => o.op === 'text' && o.size === 6.5 && o.text !== '');
 
   it('indents only the first line past the bold word', () => {
     const body = inBox.filter((o) => !o.bold);
@@ -438,7 +476,7 @@ describe('a stacked card with fixations', () => {
 
   it('draws the heading, the column names and every fixation', () => {
     const t = texts(layoutPocketCard(stack, estimateWidth).ops);
-    for (const word of ['Fixations', 'X (m)', 'Y (m)', 'Z (m)', 'Fr', 'Fl', 'Rr', 'Rl', '-2.84', '-2.16', '4.6', '3.9']) expect(t).toContain(word);
+    for (const word of ['Fixations from Soundvision origin', 'X (m)', 'Y (m)', 'Z (m)', 'Fr', 'Fl', 'Rr', 'Rl', '-2.84', '-2.16', '4.6', '3.9']) expect(t).toContain(word);
   });
 
   it('is five table rows and 1 mm taller than the same card without them', () => {
@@ -458,6 +496,121 @@ describe('a stacked card with fixations', () => {
   });
 
   it('leaves the fixation block off a flown array', () => {
-    expect(layoutPocketCard(content(docE, 'Copy of YZ Sym of Left'), estimateWidth).ops.some((o) => o.op === 'text' && o.text === 'Fixations')).toBe(false);
+    expect(layoutPocketCard(content(docE, 'Copy of YZ Sym of Left'), estimateWidth).ops.some((o) => o.op === 'text' && o.text === 'Fixations from Soundvision origin')).toBe(false);
+  });
+});
+
+describe('the rating on the rigging summary', () => {
+  const sources = parseFixture('c').report.sources;
+  const page = (symbol: string) => {
+    const rows = riggingRows(sources, undefined, undefined, undefined, undefined, ratingLookup(ratingFlags(sources, () => symbol, () => symbol === '1 t')));
+    return { rows, laid: layoutRiggingPage({ rows, fixations: [], subtitle: '', notes: '', qr: qrMatrix('x'), qrUrl: 'x' }, estimateWidth) };
+  };
+
+  it('shares the 192 mm page between nine columns, one of them Rating, beside the load', () => {
+    expect(RIGGING_PICKUP_COLUMNS.slice(-2)).toEqual(['Load (kg)', 'Rating (symbol, Settings)']);
+    expect(RIGGING_PICKUP_WIDTHS_MM).toHaveLength(RIGGING_PICKUP_COLUMNS.length);
+    expect(RIGGING_PICKUP_WIDTHS_MM.reduce((a, b) => a + b, 0)).toBe(192);
+  });
+
+  it('prints the value written for the symbol in the Rating column and OVER after the load of a pickup over it', () => {
+    const { rows, laid } = page('1 t');
+    const t = texts(laid.ops);
+    expect(t.some((x) => x.startsWith('Rating'))).toBe(true);
+    // The rating is the one Settings starts with, so the cell says so.
+    expect(t.filter((x) => x === '1 t default')).toHaveLength(rows.length);
+    const over = rows.filter((r) => r.over);
+    expect(over.length).toBeGreaterThan(0);
+    expect(over.length).toBeLessThan(rows.length);
+    // OVER names the figure it was compared with: the report's total array weight, in the column's own unit.
+    for (const r of over) expect(t).toContain(`${r.load} OVER (array ${r.arrayKg})`);
+    expect(t.filter((x) => / OVER \(array [\d.]+\)$/.test(x))).toHaveLength(over.length);
+    expect(t.join(' ')).toContain(SUMMARY_RATING_SENTENCE);
+    expect(t.join(' ')).toContain(RATING_STANDING_SENTENCE);
+    expect(t.join(' ')).toContain(SUMMARY_DEFAULT_SENTENCE);
+  });
+
+  it('fits the longest flagged load and the longest heading in their columns, in Helvetica', async () => {
+    const pdf = await PDFDocument.create();
+    const regular = await pdf.embedFont(StandardFonts.Helvetica);
+    const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+    const helvetica = (t: string, size: number, isBold: boolean) => (isBold ? bold : regular).widthOfTextAtSize(t, size);
+    const load = RIGGING_PICKUP_COLUMNS.indexOf('Load (kg)');
+    const rating = RIGGING_PICKUP_COLUMNS.indexOf('Rating (symbol, Settings)');
+    const point = RIGGING_PICKUP_COLUMNS.indexOf('Point');
+    for (const text of ['1312.25 OVER (array 1014.9)', '589.8 OVER (array 12345.5)']) expect(clipRiggingCell(text, RIGGING_PICKUP_WIDTHS_MM[load] ?? 0, false, helvetica, 7), text).toBe(text);
+    expect(clipRiggingCell('Rating (symbol, Settings)', RIGGING_PICKUP_WIDTHS_MM[rating] ?? 0, true, helvetica, 7)).toBe('Rating (symbol, Settings)');
+    expect(clipRiggingCell('0.25 t default', RIGGING_PICKUP_WIDTHS_MM[rating] ?? 0, false, helvetica, 7)).toBe('0.25 t default');
+    // The Point column holds the longest point labels at 7 pt, such as ABCD12 and SUBS10.
+    for (const text of ['ABCD12', 'SUBS10']) expect(clipRiggingCell(text, RIGGING_PICKUP_WIDTHS_MM[point] ?? 0, false, helvetica, 7), text).toBe(text);
+    // A coordinate of a big venue, three digits and two decimals with a minus, is not cut in X, Y or Z, and Position no. and Pickup headings stay whole.
+    for (const col of ['X (m)', 'Y (m)', 'Z (m)']) expect(clipRiggingCell('-123.45', RIGGING_PICKUP_WIDTHS_MM[RIGGING_PICKUP_COLUMNS.indexOf(col)] ?? 0, false, helvetica, 7), col).toBe('-123.45');
+    for (const col of ['Position no.', 'Pickup', 'Point']) expect(clipRiggingCell(col, RIGGING_PICKUP_WIDTHS_MM[RIGGING_PICKUP_COLUMNS.indexOf(col)] ?? 0, true, helvetica, 7), col).toBe(col);
+    // The Array column holds the longest array name of the sample reports whole, at the 7 pt of the table.
+    for (const text of ['XZ Sym of Copy of YZ Sym of Left', 'Copy of YZ Sym of Left']) expect(clipRiggingCell(text, RIGGING_PICKUP_WIDTHS_MM[RIGGING_PICKUP_ARRAY_COLUMN] ?? 0, false, helvetica, 7), text).toBe(text);
+  });
+
+  it('prints no flag and no sentence when no pickup is over its rating', () => {
+    const t = texts(page('100 t').laid.ops);
+    expect(t.some((x) => x.includes(' OVER '))).toBe(false);
+    expect(t.join(' ')).not.toContain(SUMMARY_RATING_SENTENCE);
+    // No flag is not a pass, and the page says so whenever a rating can be compared.
+    expect(t.join(' ')).toContain(RATING_STANDING_SENTENCE);
+  });
+
+  it('says plainly that a symbol it cannot read gives no flag, and keeps the text as written', () => {
+    const { laid } = page('SWL');
+    const t = texts(laid.ops);
+    expect(t.some((x) => x.includes(' OVER '))).toBe(false);
+    expect(t).toContain('SWL');
+    expect(t.join(' ')).toContain(unreadableRatingSentence(['SWL']));
+    expect(t.join(' ')).not.toContain(RATING_STANDING_SENTENCE);
+  });
+
+  it('names the pickups of an array whose report states no array weight, and says they were not compared', () => {
+    const none = sources.map((s) => ({ ...s, weights: { ...s.weights, total: null } }));
+    const rows = riggingRows(none, undefined, undefined, undefined, undefined, ratingLookup(ratingFlags(none, () => '1 t')));
+    const t = texts(layoutRiggingPage({ rows, fixations: [], subtitle: '', notes: '', qr: qrMatrix('x'), qrUrl: 'x' }, estimateWidth).ops).join(' ');
+    expect(t).toContain(noArrayWeightSentence(rows.map((r) => r.point || `${r.source} ${r.location.toLowerCase()}`)).slice(0, 40));
+    expect(t).not.toContain(' OVER ');
+  });
+});
+
+describe('the status line of an Issued sheet', () => {
+  it('is a line of its own under the title block of the rigging summary, at the size of the line above it, and not among the footnotes', () => {
+    const sources = parseFixture('c').report.sources;
+    const rows = riggingRows(sources);
+    const input = { rows, fixations: [], subtitle: 'Draft', notes: '', qr: qrMatrix('x'), qrUrl: 'x' };
+    const plain = layoutRiggingPage(input, estimateWidth);
+    const laid = layoutRiggingPage({ ...input, statusLine: STATUS_LINE }, estimateWidth);
+    const words = laid.ops.flatMap((o) => (o.op === 'text' && o.size === 8 && o.y < 60 ? [o.text] : []));
+    expect(words.join(' ')).toContain(STATUS_LINE.slice(0, 40));
+    expect(laid.height).toBeGreaterThan(plain.height);
+    // The footnotes are the same with or without it.
+    expect(riggingFootnotes(false)).not.toContain(STATUS_LINE);
+  });
+});
+
+describe('the status line on a pocket card', () => {
+  const issued = { ...ctx, status: 'issued' as const };
+  const entry = (name: string) => sheetModel(docA, false).entries.find((e) => e.column.name === name)!;
+
+  it('is on an Issued card as a plain line in its own words, and not on a Draft', () => {
+    expect(cardContent(entry('KARA II L Main'), issued).statusNote).toBe(STATUS_LINE);
+    expect(cardContent(entry('KARA II L Main'), ctx).statusNote).toBeNull();
+    expect(texts(layoutPocketCard(cardContent(entry('KARA II L Main'), issued), estimateWidth).ops).join(' ')).toContain('This is an admin note that the design is good to build');
+  });
+
+  it('costs an Issued pocket panel three rows: it holds 14 where a Draft holds 17, so the sample of 15 goes in a long column', () => {
+    const kind = (n: number, state: typeof ctx | typeof issued) => {
+      const result = structuredClone(parseFixture('a'));
+      for (const s of result.report.sources) if (s.name === 'KARA II L Main' || s.name === 'KARA II R Main') s.cabinets = Array.from({ length: n }, (_, i) => s.cabinets[i % s.cabinets.length]!);
+      const e = sheetModel(newDoc(result, 'a.pdf'), false).entries.find((x) => x.column.name === 'KARA II L Main')!;
+      return planPages([{ item: 0, heightPx: ptToPx(layoutPocketCard({ ...cardContent(e, state), zAxisZero: null }, estimateWidth).height) }])[0]?.kind;
+    };
+    expect(kind(17, ctx)).toBe('grid');
+    expect(kind(18, ctx)).toBe('long');
+    expect(kind(14, issued)).toBe('grid');
+    expect(kind(15, issued)).toBe('long');
   });
 });

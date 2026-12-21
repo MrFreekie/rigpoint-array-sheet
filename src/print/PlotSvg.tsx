@@ -11,9 +11,14 @@ interface Props {
   rotated?: boolean;
   testId?: string;
   label?: string;
+  /** A size in pixels to the millimetre, for a page that is made into a picture. It has no CSS size and carries its own width and height. */
+  pxPerMm?: number;
 }
 
-export function PlotSvg({ page, palette, rotated = false, testId, label = 'Rigging plot' }: Props) {
+/** How tall a capital is, as a share of the font size, for centring a turned text. */
+export const CAP_HEIGHT = 0.72;
+
+export function PlotSvg({ page, palette, rotated = false, testId, label = 'Rigging plot', pxPerMm }: Props) {
   const body = page.ops.map((o, i) => {
     if (o.op === 'line') {
       return (
@@ -51,11 +56,14 @@ export function PlotSvg({ page, palette, rotated = false, testId, label = 'Riggi
       );
     }
     const size = o.size / PT_PER_MM;
+    // A turned text is centred on its point, up and across, and turned about it.
+    const turned = o.rotate !== undefined;
     return (
       <text
         key={i}
         x={o.x}
-        y={o.y + size * 0.8}
+        y={turned ? o.y + (size * CAP_HEIGHT) / 2 : o.y + size * 0.8}
+        {...(turned ? { transform: `rotate(${-(o.rotate as number)} ${o.x} ${o.y})` } : {})}
         fontSize={size}
         fontWeight={o.bold ? 700 : 400}
         textAnchor={o.align === 'left' ? 'start' : o.align === 'right' ? 'end' : 'middle'}
@@ -82,7 +90,14 @@ export function PlotSvg({ page, palette, rotated = false, testId, label = 'Riggi
     );
   }
   return (
-    <svg viewBox={`0 0 ${PLOT_W_MM} ${PLOT_H_MM}`} role="img" aria-label={label} data-testid={testId} style={{ display: 'block', width: '100%', height: 'auto', background: '#fff' }}>
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox={`0 0 ${PLOT_W_MM} ${PLOT_H_MM}`}
+      role="img"
+      aria-label={label}
+      data-testid={testId}
+      {...(pxPerMm ? { width: PLOT_W_MM * pxPerMm, height: PLOT_H_MM * pxPerMm } : { style: { display: 'block', width: '100%', height: 'auto', background: '#fff' } })}
+    >
       <rect width={PLOT_W_MM} height={PLOT_H_MM} fill="#fff" />
       {body}
     </svg>

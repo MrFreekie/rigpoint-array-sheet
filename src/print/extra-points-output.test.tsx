@@ -53,7 +53,9 @@ describe('the rigging plot with cable picks and custom points', () => {
     const kind = tableNameLines('Auto cable pick', estimateWidth);
     expect(kind.join(' ')).toBe('Auto cable pick');
     for (const line of kind) expect(t).toContain(line);
-    expect(t).toContain('Custom point');
+    const custom = tableNameLines('Custom point', estimateWidth);
+    expect(custom.join(' ')).toBe('Custom point');
+    for (const line of custom) expect(t).toContain(line);
     expect(t).toContain('-14.00*');
     expect(plotRowCount(content)).toBe(content.points.length + 4);
     // The pickup loads and array totals are untouched: the weight is shown only.
@@ -135,7 +137,7 @@ describe('the DXF with cable picks and custom points', () => {
     };
     expect(noted(typedDoc())).not.toContain('carry height');
     const withZ = withCustomPoints(typedDoc(), [{ ...newCustomPoint(), name: 'FOH', x: '0', y: '-14', z: '4.2' }]);
-    expect(noted(withZ)).toContain('Only the custom points with a Z typed carry height, in millimetres from the Soundvision zero as typed, with no ground offset taken off. Everything else is at height 0.');
+    expect(noted(withZ)).toContain('Only the custom points with a Z typed carry height, in millimetres from the Soundvision zero as typed, with no build level offset taken off. Everything else is at height 0.');
   });
 });
 
@@ -167,7 +169,7 @@ describe('the rigging summary with cable picks and custom points', () => {
 describe('the plot controls', () => {
   const preview = (d: Doc) =>
     renderToStaticMarkup(
-      <RiggingPlotPreview doc={d} model={sheetModel(d, false)} locked={false} onJob={() => {}} onPlotPrinted={() => {}} onPlotShow={() => {}} onUnderlay={() => {}} onLayer={() => {}} onCablePicks={() => {}} onCustomPoints={() => {}} onCableBridges={() => {}} onPrintPlot={null} onDownloadPlotPdf={null} />,
+      <RiggingPlotPreview doc={d} model={sheetModel(d, false)} locked={false} onJob={() => {}} onPlotPrinted={() => {}} onPlotShow={() => {}} onUnderlay={() => {}} onLayer={() => {}} onCablePicks={() => {}} onCustomPoints={() => {}} onCableBridges={() => {}} plotExport={{ footer: () => '', checks: 0, confirm: () => true }} onPrintPlot={null} onDownloadPlotPdf={null} />,
     );
 
   it('have an Auto cable picks and a Custom points button beside Venue, with how many each holds', () => {

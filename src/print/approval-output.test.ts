@@ -13,10 +13,11 @@ import { cardContent, cardContext } from './card-content';
 import { printFooter } from './footer';
 import { panelHeader, statusWithApproval } from './panel-header';
 import { renderPdf } from './pdf-export';
-import { riggingSubtitle } from './pdf-layout';
+import { riggingFootnotes, riggingSubtitle } from './pdf-layout';
 import { plotDxf } from './plot-dxf';
 import { plotContent } from './plot-input';
 import { layoutPlotPages, type PlotOp } from './plot-layout';
+import { STATUS_LINE } from './small-print';
 import { layoutTuningPages } from './tuning-layout';
 
 const LINE = 'Approved by Sam Example, 23/10/2026';
@@ -25,7 +26,7 @@ function typed(): Doc {
   const doc = newDoc(parseFixture('a'), 'a.pdf');
   doc.job = { ...doc.job, show: 'Main stage', venue: 'Grand Hall', company: 'Acme Audio', engineer: 'Sam', zAxisZero: 'Arena floor' };
   doc.status = 'issued';
-  doc.revision = 'B';
+  doc.revision = 'Rev B';
   doc.approvedBy = 'Sam Example';
   doc.approvedOn = '2026-10-23';
   return doc;
@@ -47,8 +48,17 @@ describe('the header of a pocket panel', () => {
     const doc = typed();
     doc.approvedBy = '';
     doc.approvedOn = '';
-    expect(panelHeader(doc).approval).toBe('');
-    expect(statusWithApproval(panelHeader(doc))).toBe('Issued Rev B');
+    // An Issued sheet prints the gap and never leaves it blank.
+    expect(panelHeader(doc).approval).toBe('Approver not stated');
+    expect(statusWithApproval(panelHeader(doc))).toBe('Issued Rev B · Approver not stated');
+  });
+
+  it('says No revision after the status of an Issued sheet with none, and nothing for a Draft', () => {
+    const doc = typed();
+    doc.revision = '';
+    expect(panelHeader(doc).status).toBe('Issued No revision');
+    doc.status = 'draft';
+    expect(panelHeader(doc).status).toBe('Draft');
   });
 });
 
@@ -57,10 +67,10 @@ describe('the card image and the rigging summary', () => {
     const doc = typed();
     const entry = sheetModel(doc, false).entries[0]!;
     const content = cardContent(entry, cardContext(doc));
-    expect(content.context).toBe(`Main stage · Grand Hall · Issued Rev B · ${LINE}`);
+    expect(content.context).toBe(`Main stage · Venue: Grand Hall · Issued Rev B · ${LINE}`);
     const layout = layoutCardImage(content, { footer: 'footer', draft: false }, estimateWidth) as ImageLayout;
-    expect(texts(layout.ops)).toContain(`Main stage · Grand Hall · Issued Rev B · ${LINE}`);
-    expect(riggingSubtitle(doc.job, statusWithApproval(panelHeader(doc)))).toBe(`Issued Rev B · ${LINE} · Main stage · Grand Hall · Z-axis zero: Arena floor`);
+    expect(texts(layout.ops)).toContain(`Main stage · Venue: Grand Hall · Issued Rev B · ${LINE}`);
+    expect(riggingSubtitle(doc.job, statusWithApproval(panelHeader(doc)))).toBe(`Issued Rev B · ${LINE} · Main stage · Venue: Grand Hall · Soundvision Z zero: Arena floor`);
   });
 });
 
@@ -81,7 +91,7 @@ describe('the rigging plot and its DXF notes', () => {
   it('print the approval at the right of the second line, whole, and the details are cut to the room it leaves', () => {
     const doc = typed();
     const content = plotContent(doc, sheetModel(doc, false))!;
-    expect(content.details).toBe('Company: Acme Audio · System engineer: Sam · Revision: B');
+    expect(content.details).toBe('Company: Acme Audio · System engineer: Sam · Revision: Rev B');
     expect(content.approval).toBe(LINE);
     const first = layoutPlotPages({ ...content, footer: () => '' }, estimateWidth)[0]!.ops;
     expect(plotTexts(first)).toContain(content.details);
@@ -103,19 +113,19 @@ describe('the rigging plot and its DXF notes', () => {
   });
 });
 
-describe('a long Z-axis zero on the plot and in the DXF', () => {
+describe('a long Soundvision Z zero on the plot and in the DXF', () => {
   const ZERO = 'Arena floor at the front of house, stage deck level at 1.2 m above it';
 
-  it('keeps the Z-axis zero whole on the plot heading, and cuts the show and venue first', () => {
+  it('keeps the Soundvision Z zero whole on the plot heading, and cuts the show and venue first', () => {
     const doc = typed();
     doc.job = { ...doc.job, show: 'S'.repeat(300), venue: 'V'.repeat(300), zAxisZero: ZERO };
     const content = plotContent(doc, sheetModel(doc, false))!;
     const line = plotTexts(layoutPlotPages({ ...content, footer: () => '' }, estimateWidth)[0]!.ops).find((t) => t.startsWith('SSS'));
-    expect(line?.endsWith(` · Z-axis zero: ${ZERO}`)).toBe(true);
+    expect(line?.endsWith(` · Soundvision Z zero: ${ZERO}`)).toBe(true);
     expect(line).toContain('…');
   });
 
-  it('keeps the Z-axis zero, the details and the approval whole in the DXF notes, wrapped over lines', () => {
+  it('keeps the Soundvision Z zero, the details and the approval whole in the DXF notes, wrapped over lines', () => {
     const doc = typed();
     doc.job = { ...doc.job, show: 'S'.repeat(100), venue: 'V'.repeat(100), zAxisZero: ZERO, company: 'C'.repeat(200) };
     const dxf = plotDxf({ ...plotContent(doc, sheetModel(doc, false))!, footer: () => '' }, estimateWidth, { venue: false }) ?? '';
@@ -150,11 +160,11 @@ describe('the PDF', () => {
     const footer = printFooter({ appVersion: '0.1.0', soundvisionVersion: null, fileName: null, defaultName: 'a.arraysheet.json', dirty: false, printedAt: new Date(2026, 9, 22, 9, 5), verb: 'Exported' });
     const bytes = await renderPdf({ doc, model: sheetModel(doc, false), footer, checks: 0 });
     const items = await readPdfItems(bytes.slice());
-    const page1 = items.filter((i) => i.page === 1).map((i) => i.text);
-    expect(page1.filter((t) => t === LINE)).toHaveLength(4);
     const last = Math.max(...items.map((i) => i.page));
+    // Every card has its panel header: the cards come before the plot page and the summary.
+    expect(items.filter((i) => i.page < last - 1 && i.text === LINE)).toHaveLength(sheetModel(doc, false).printedCards.length);
     expect(items.filter((i) => i.page === last).map((i) => i.text).join(' ')).toContain(`Issued Rev B · ${LINE}`);
-    expect(items.filter((i) => i.text.includes(LINE)).length).toBeGreaterThan(4);
+    expect(items.filter((i) => i.text.includes(LINE)).length).toBeGreaterThan(sheetModel(doc, false).printedCards.length);
   });
 
   it('cuts a long name, and never the date, when a logo takes room from the panel header', async () => {
@@ -164,11 +174,36 @@ describe('the PDF', () => {
     const footer = printFooter({ appVersion: '0.1.0', soundvisionVersion: null, fileName: null, defaultName: 'a.arraysheet.json', dirty: false, printedAt: new Date(2026, 9, 22, 9, 5), verb: 'Exported' });
     const bytes = await renderPdf({ doc, model: sheetModel(doc, false), footer, checks: 0 });
     const items = await readPdfItems(bytes.slice());
-    const heads = items.filter((i) => i.page === 1 && i.text.startsWith('Approved by N'));
-    expect(heads).toHaveLength(4);
+    const last = Math.max(...items.map((i) => i.page));
+    const heads = items.filter((i) => i.page < last - 1 && i.text.startsWith('Approved by N'));
+    expect(heads).toHaveLength(sheetModel(doc, false).printedCards.length);
     for (const h of heads) {
       expect(h.text.endsWith('…, 23/10/2026')).toBe(true);
       expect(h.text.length).toBeLessThan(`Approved by ${'N'.repeat(APPROVED_BY_MAX)}, 23/10/2026`.length);
     }
+  });
+});
+
+describe('the status line of an Issued sheet', () => {
+  it('is no longer a footnote of the rigging summary: it has a line of its own under the heading', () => {
+    expect(riggingFootnotes(false, false, [], [])).not.toContain(STATUS_LINE);
+  });
+
+  it('prints in the PDF on the summary and on the plot, and the plot says it in the same words as the DXF', async () => {
+    const doc = typed();
+    const footer = printFooter({ appVersion: '0.1.0', soundvisionVersion: null, fileName: null, defaultName: 'a.arraysheet.json', dirty: false, printedAt: new Date(2026, 9, 22, 9, 5), verb: 'Exported' });
+    const items = await readPdfItems((await renderPdf({ doc, model: sheetModel(doc, false), footer, checks: 0 })).slice());
+    const last = Math.max(...items.map((i) => i.page));
+    const summary = items.filter((i) => i.page === last).map((i) => i.text).join(' ');
+    expect(summary).toContain('This is an admin note that the design is good to build and no changes should be made.');
+    const plot = items.filter((i) => i.page === last - 1).map((i) => i.text).join(' ');
+    expect(plot).toContain('admin note that the design is good to build');
+    expect(plotContent(doc, sheetModel(doc, false))!.statusLine).toBe(STATUS_LINE);
+  });
+
+  it('is not printed on a Draft', () => {
+    const doc = typed();
+    doc.status = 'draft';
+    expect(plotContent(doc, sheetModel(doc, false))!.statusLine).toBeUndefined();
   });
 });

@@ -4,12 +4,12 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { APP_URL } from '../app-info';
-import { EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, EXTRA_TABLE_WIDTHS_MM, extraTableRows, extrasUsed, mirrorWeightNotes, riggingFixations, riggingRows, riggingWeights, weightTableColumns, weightTableRows, weightTableWidthsMm } from '../engine/sheet';
+import { EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, EXTRA_TABLE_WIDTHS_MM, extraTableRows, extrasUsed, mirrorWeightNotes, pickupTableRows, riggingFixations, riggingRows, riggingWeights, weightTableColumns, weightTableRows, weightTableWidthsMm } from '../engine/sheet';
 import type { Doc } from '../files/doc';
-import { NOT_STATED, num } from '../ui/format';
-import { extraFromFor, extraKgFor, type SheetModel } from '../ui/sheet-model';
+import { NOT_STATED } from '../ui/format';
+import { extraFromFor, extraKgFor, ratingOfFor, type SheetModel } from '../ui/sheet-model';
 import { isPatchColumn } from '../engine/patch';
-import { CARD_TABLE_WIDTHS_MM, cardContent, cardContext, FIXATION_COLUMNS, FIXATION_NUMBER_MM, isLeftColumn, patchChip, warningText, type CardContent } from './card-content';
+import { CARD_TABLE_WIDTHS_MM, cardContent, cardContext, FIXATION_COLUMNS, FIXATION_NUMBER_MM, isLeftColumn, patchChip, systemCartsLine, warningText, type CardContent } from './card-content';
 import { CREDIT_TEXT, pageFooterText } from './footer';
 import { fitApproval, panelHeader, statusWithApproval, type PanelHeader } from './panel-header';
 import { qrMatrix, qrPath, qrSize } from './qr';
@@ -19,7 +19,7 @@ import { plotForPrint, pointLabelOf, pointRowsOf } from './plot-input';
 import { BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_TITLE, bridgeTable, bridgeWeightTable, cableBridges } from '../engine/cable-bridges';
 import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE, POINT_TABLE_WIDTHS_MM } from '../engine/extra-points';
 import { firstPageRows, layoutPlotPages, plotPageCount, plotRowCount, PRINT_PALETTE } from './plot-layout';
-import { smallPrintFor } from './small-print';
+import { smallPrintFor, statusLineOf, summaryRatingNotes } from './small-print';
 import { canvasMeasurePt } from './array-image';
 import { CARD_W_MM, FULL_H_MM, MIN_FULL_SCALE, PAGE_W_MM, PANEL_LOGO_MM, fitScale, planPages } from './layout';
 import {
@@ -47,6 +47,8 @@ function CardView({ content }: { content: CardContent }) {
       {content.mirrorNote ? <p className="pc-mirror">{content.mirrorNote}</p> : null}
       {content.reportNameNote ? <p className="pc-mirror">{content.reportNameNote}</p> : null}
       {content.zAxisZero ? <p className="pc-mirror">{content.zAxisZero}</p> : null}
+      {content.replacedNote ? <p className="pc-mirror">{content.replacedNote}</p> : null}
+      {content.statusNote ? <p className="pc-mirror">{content.statusNote}</p> : null}
       {content.note ? (
         <p className="pc-note">
           <strong>Note:</strong> {content.note}
@@ -118,7 +120,7 @@ function CardView({ content }: { content: CardContent }) {
                 return (
                   <td
                     key={j}
-                    className={[j === 0 ? 'pc-no' : isLeftColumn(column) ? 'pc-left' : '', content.cartShade[i] && !isPatchColumn(column) ? 'pc-cart' : ''].filter(Boolean).join(' ') || undefined}
+                    className={[j === 0 ? 'pc-no' : isLeftColumn(column) ? 'pc-left' : isPatchColumn(column) ? 'pc-patch' : '', content.cartShade[i] && !isPatchColumn(column) ? 'pc-cart' : ''].filter(Boolean).join(' ') || undefined}
                   >
                     {chip ? (
                       <span className={`pc-chip${chip.outline ? ' pc-chip-outlined' : ''}${cell === '' ? ' pc-chip-empty' : ''}`} style={{ backgroundColor: chip.fill, color: chip.text }}>
@@ -134,6 +136,8 @@ function CardView({ content }: { content: CardContent }) {
           ))}
         </tbody>
       </table>
+      <p className="pc-key">{content.key}</p>
+      <p className="pc-key">{content.footnote}</p>
     </div>
   );
 }
@@ -177,11 +181,12 @@ export interface PrintOverflow {
 }
 
 export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
-  const { job, status, revision, approvedBy, approvedOn } = doc;
-  const ctx = useMemo(() => cardContext({ job, status, revision, approvedBy, approvedOn }), [job, status, revision, approvedBy, approvedOn]);
+  const { job, status, revision, revisionDate, replaced, approvedBy, approvedOn } = doc;
+  const ctx = useMemo(() => cardContext({ job, status, revision, revisionDate, replaced, approvedBy, approvedOn }), [job, status, revision, revisionDate, replaced, approvedBy, approvedOn]);
   const contents = useMemo(() => model.printedCards.map((e) => ({ index: e.index, content: cardContent(e, ctx) })), [model, ctx]);
   const extraOf = useMemo(() => extraKgFor(doc, model), [doc, model]);
-  const rigging = useMemo(() => riggingRows(model.sources, model.printedSources, extraOf, pointLabelOf(model, doc.job.prefixPa), extraFromFor(model)), [model, extraOf, doc.job.prefixPa]);
+  const ratingOf = useMemo(() => ratingOfFor(doc, model), [doc, model]);
+  const rigging = useMemo(() => riggingRows(model.sources, model.printedSources, extraOf, pointLabelOf(model, doc.job.prefixPa), extraFromFor(model), ratingOf), [model, extraOf, doc.job.prefixPa, ratingOf]);
   const weights = useMemo(() => riggingWeights(model.sources, model.printedSources, extraOf, extraFromFor(model)), [model, extraOf]);
   const extrasOn = extrasUsed(rigging);
   const fixations = useMemo(() => riggingFixations(model.sources, model.printedSources), [model.sources, model.printedSources]);
@@ -190,6 +195,8 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
   const bridgeRows = useMemo(() => bridgeTable(bridgePlots, NOT_STATED), [bridgePlots]);
   const bridgeWeights = useMemo(() => bridgeWeightTable(bridgePlots, NOT_STATED), [bridgePlots]);
   const showNotes = riggingNotes(doc.job);
+  const carts = useMemo(() => systemCartsLine(model), [model]);
+  const statusLine = statusLineOf(doc);
   // Names too long for their column are cut with an ellipsis, by the same rule as the PDF.
   const rigMeasure = useMemo(() => canvasMeasurePt(), []);
   const cell = (text: string, column: number, widthsMm: number[], size = 8) => clipRiggingCell(text, widthsMm[column] ?? 0, false, rigMeasure, size);
@@ -285,6 +292,16 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
           <p className="as-rigging-sub">
             {riggingSubtitle(doc.job, statusWithApproval(header))}
           </p>
+          {statusLine ? (
+            <p className="as-rigging-status" data-testid="print-status-line">
+              {statusLine}
+            </p>
+          ) : null}
+          {carts ? (
+            <p className="as-rigging-carts" data-testid="print-carts">
+              {carts}
+            </p>
+          ) : null}
         </div>
       </div>
       {rigging.length === 0 ? (
@@ -306,16 +323,13 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
               </tr>
             </thead>
             <tbody>
-              {rigging.map((r, i) => (
+              {pickupTableRows(rigging, NOT_STATED).map((r, i) => (
                 <tr key={i}>
-                  <td className="n">{r.point}</td>
-                  <td>{cell(r.source, RIGGING_PICKUP_ARRAY_COLUMN, RIGGING_PICKUP_WIDTHS_MM, 7)}</td>
-                  <td>{r.location}</td>
-                  <td className="n">{r.pickupPosition}</td>
-                  <td className="n">{r.x}</td>
-                  <td className="n">{r.y}</td>
-                  <td className="n">{r.z}</td>
-                  <td className="n">{num(r.load)}</td>
+                  {r.map((v, k) => (
+                    <td key={k} className={RIGGING_PICKUP_LEFT_COLUMNS.includes(k) ? undefined : 'n'}>
+                      {k === RIGGING_PICKUP_ARRAY_COLUMN ? cell(v, k, RIGGING_PICKUP_WIDTHS_MM, 7) : v}
+                    </td>
+                  ))}
                 </tr>
               ))}
             </tbody>
@@ -504,7 +518,7 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
         </table>
       ) : null}
       <div className="as-rigging-foot" data-testid="print-footnotes">
-        {riggingFootnotes(typedValuesOnSummary(rigging, pointRows, bridgeRows.rows), bridgeRows.rows.length > 0, mirrorWeightNotes(rigging)).map((t) => (
+        {riggingFootnotes(typedValuesOnSummary(rigging, pointRows, bridgeRows.rows), bridgeRows.rows.length > 0, mirrorWeightNotes(rigging), summaryRatingNotes(rigging)).map((t) => (
           <p key={t}>{t}</p>
         ))}
       </div>
@@ -579,7 +593,6 @@ export function PrintSheet({ doc, model, footer, checks, onOverflow }: Props) {
 
       {plotPages.map((p, i) => (
         <section key={`plot${i}`} className="as-page as-plot-page" data-testid="print-page">
-          {watermark}
           <PlotSvg page={p} palette={PRINT_PALETTE} rotated testId="print-plot" />
         </section>
       ))}

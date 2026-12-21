@@ -8,6 +8,9 @@ import {
   isDefaultMarker,
   isDefaultPair,
   markerPrims,
+  ratingFlags,
+  ratingKg,
+  ratingLookup,
   SHAPES,
   sameSymbolValues,
   SYMBOL_VALUE_MAX,
@@ -17,6 +20,7 @@ import {
 } from './markers';
 import { numberPickups, plotArrays } from './plot';
 import { parseFixture } from '../testing/fixtures';
+import type { ArraySource } from './types';
 
 describe('the four pickup symbols', () => {
   it('start with the values 2 t, 1 t, 0.5 t and 0.25 t in metric tonnes, and the default is the second shape', () => {
@@ -146,5 +150,73 @@ describe('Update from PDF keeps a symbol only for the same pickup', () => {
     expect(changes).toEqual([
       { kind: 'changed', array: pair.name, what: 'Plot symbol, rear pickup', saved: '0.5 t', now: 'back to 1 t, because the new PDF has no such pickup for this array' },
     ]);
+  });
+});
+
+describe('the rating written for a symbol', () => {
+  it('reads N t as tonnes and N kg as kilograms, to the gram', () => {
+    expect(ratingKg('1 t')).toBe(1000);
+    expect(ratingKg('0.5 t')).toBe(500);
+    expect(ratingKg('0.25 t')).toBe(250);
+    expect(ratingKg('1.1 t')).toBe(1100);
+    expect(ratingKg('500 kg')).toBe(500);
+    expect(ratingKg('62.5 kg')).toBe(62.5);
+  });
+
+  it('ignores case and the space, and the spaces around the text', () => {
+    expect(ratingKg('1T')).toBe(1000);
+    expect(ratingKg('1t')).toBe(1000);
+    expect(ratingKg('2 T')).toBe(2000);
+    expect(ratingKg('500KG')).toBe(500);
+    expect(ratingKg('500 Kg')).toBe(500);
+    expect(ratingKg('  1 t ')).toBe(1000);
+  });
+
+  it('gives no rating for any other text, a rating of 0 or a blank', () => {
+    for (const text of ['', ' ', 'SWL', 'heavy', '1', 'kg', 't', '1 tonne', '1 lb', '1,5 t', '1.5.5 t', '-1 t', '.5 t', '1 t 2', '0 t', '0 kg', '1 t.']) expect(ratingKg(text)).toBeNull();
+  });
+});
+
+describe('the rating flag', () => {
+  const array = (total: number | null, ...which: ('front' | 'rear')[]) => ({ pickups: which.map((w) => ({ which: w })), weights: { total } }) as unknown as ArraySource;
+  const symbols = (text: string) => () => text;
+
+  it('flags a pickup when the array weight is over its rating, front and rear alike', () => {
+    expect(ratingFlags([array(1200, 'front', 'rear')], symbols('1 t'))).toEqual([
+      { arrayIndex: 0, which: 'front', symbol: '1 t', ratingKg: 1000, over: true, arrayKg: 1200, isDefault: false },
+      { arrayIndex: 0, which: 'rear', symbol: '1 t', ratingKg: 1000, over: true, arrayKg: 1200, isDefault: false },
+    ]);
+  });
+
+  it('does not flag a weight at the rating or under it', () => {
+    expect(ratingFlags([array(1000, 'front')], symbols('1 t'))[0]?.over).toBe(false);
+    expect(ratingFlags([array(999.9, 'front')], symbols('1 t'))[0]?.over).toBe(false);
+    expect(ratingFlags([array(1000.1, 'front')], symbols('1 t'))[0]?.over).toBe(true);
+    expect(ratingFlags([array(600, 'front')], symbols('500 kg'))[0]?.over).toBe(true);
+  });
+
+  it('gives each pickup the rating of its own symbol', () => {
+    const flags = ratingFlags([array(800, 'front', 'rear')], (_i, side) => (side === 'front' ? '1 t' : '0.5 t'));
+    expect(flags.map((f) => f.over)).toEqual([false, true]);
+  });
+
+  it('gives no flag for a symbol that cannot be read or an array with no stated weight, and keeps what was written', () => {
+    expect(ratingFlags([array(5000, 'front')], symbols('SWL'))).toEqual([{ arrayIndex: 0, which: 'front', symbol: 'SWL', ratingKg: null, over: false, arrayKg: 5000, isDefault: false }]);
+    expect(ratingFlags([array(5000, 'front')], symbols(''))[0]).toMatchObject({ ratingKg: null, over: false });
+    expect(ratingFlags([array(null, 'front')], symbols('1 t'))[0]).toMatchObject({ ratingKg: 1000, over: false, arrayKg: null });
+  });
+
+  it('carries the array weight it compared and whether nobody typed the value', () => {
+    expect(ratingFlags([array(1200, 'front', 'rear')], symbols('1 t'), (_i, side) => side === 'front')).toMatchObject([{ arrayKg: 1200, isDefault: true }, { arrayKg: 1200, isDefault: false }]);
+  });
+
+  it('lists the pickups of every array in report order, and a lookup finds one by array and side', () => {
+    const flags = ratingFlags([array(1200, 'front'), array(100, 'front', 'rear')], symbols('1 t'));
+    expect(flags.map((f) => [f.arrayIndex, f.which, f.over])).toEqual([[0, 'front', true], [1, 'front', false], [1, 'rear', false]]);
+    const of = ratingLookup(flags);
+    expect(of(0, 'front')?.over).toBe(true);
+    expect(of(1, 'rear')?.over).toBe(false);
+    expect(of(0, 'rear')).toBeNull();
+    expect(of(7, 'front')).toBeNull();
   });
 });

@@ -3,6 +3,7 @@
 
 import { degrees, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
 import { PT_PER_MM } from './pdf-layout';
+import { CAP_HEIGHT } from './PlotSvg';
 import type { PlotOp, PlotPalette } from './plot-layout';
 
 const MARGIN_MM = 6;
@@ -57,6 +58,15 @@ export function drawPlotOps(page: PDFPage, fonts: { regular: PDFFont; bold: PDFF
       const font = o.bold ? fonts.bold : fonts.regular;
       const t = safe(o.text);
       const w = font.widthOfTextAtSize(t, o.size) / PT_PER_MM;
+      if (o.rotate !== undefined) {
+        // Centred on its point and turned about it: work back along the turned text to its start, then turn with the page.
+        const a = (o.rotate * Math.PI) / 180;
+        const cap = (o.size / PT_PER_MM) * CAP_HEIGHT;
+        const sx = o.x - (w / 2) * Math.cos(a) + (cap / 2) * Math.sin(a);
+        const sy = o.y + (w / 2) * Math.sin(a) + (cap / 2) * Math.cos(a);
+        page.drawText(t, { x: PX(sy), y: PY(sx), size: o.size, font, color: hex(palette[o.color]), rotate: degrees(90 + o.rotate) });
+        continue;
+      }
       const startX = o.align === 'left' ? o.x : o.align === 'right' ? o.x - w : o.x - w / 2;
       const baseline = o.y + (o.size / PT_PER_MM) * 0.8;
       page.drawText(t, { x: PX(baseline), y: PY(startX), size: o.size, font, color: hex(palette[o.color]), rotate: degrees(90) });

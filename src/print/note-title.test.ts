@@ -8,7 +8,7 @@ import { estimateWidth, layoutCardImage, noteLines, type DrawOp } from './array-
 import { cardContent, type CardContext } from './card-content';
 import { layoutPocketCard } from './pdf-layout';
 
-const ctx: CardContext = { show: 'Show', venue: 'Hall', status: 'issued', revision: 'B', zAxisZero: 'Floor' };
+const ctx: CardContext = { show: 'Show', venue: 'Hall', status: 'issued', revision: 'Rev B', zAxisZero: 'Floor' };
 const base = newDoc(parseFixture('a'), 'a.pdf');
 const index = base.result.report.sources.findIndex((s) => s.name === 'KARA II L Out');
 const contentOf = (note: string, title = '') => {

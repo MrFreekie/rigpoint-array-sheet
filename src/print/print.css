@@ -172,7 +172,7 @@
   font-size: 90pt;
   font-weight: 800;
   letter-spacing: 0.1em;
-  color: rgb(0 0 0 / 0.07);
+  color: rgb(0 0 0 / 0.27);
   transform: rotate(-35deg);
   pointer-events: none;
   z-index: 1;
@@ -212,6 +212,14 @@
 .pc-mirror {
   margin-bottom: 1mm;
   font-size: 6.5pt;
+}
+
+.pc-key {
+  font-size: 6.5pt;
+}
+
+.pc-table + .pc-key {
+  margin-top: 1mm;
 }
 
 .pc-note {
@@ -297,7 +305,12 @@
   text-overflow: ellipsis;
 }
 
-/* The colour chip behind a feeder or way digit. Printed in colour on the pocket cards. */
+/* A feeder or way typed as text is centred and cut with an ellipsis if it is wider than its column. */
+.pc-table td.pc-patch {
+  text-overflow: ellipsis;
+}
+
+/* The colour chip behind a feeder or way that is a single digit. Printed in colour on the pocket cards. */
 .pc-chip {
   display: block;
   box-sizing: border-box;
@@ -356,8 +369,10 @@
   font-size: 14pt;
 }
 
-.as-rigging-sub {
-  /* The PDF sets this line at 8 pt with 1.25 spacing and 2 pt more under it, and wraps it the same way. */
+.as-rigging-sub,
+.as-rigging-status,
+.as-rigging-carts {
+  /* The PDF sets this line at 8 pt with 1.25 spacing and 2 pt more under it, and wraps it the same way. The carts line is set the same, under it. */
   margin: 0 0 calc(3mm + 2pt);
   font-size: 8pt;
   line-height: 1.25;
@@ -446,7 +461,9 @@
 }
 
 .as-rigging-head h2,
-.as-rigging-head .as-rigging-sub {
+.as-rigging-head .as-rigging-sub,
+.as-rigging-head .as-rigging-status,
+.as-rigging-head .as-rigging-carts {
   margin-bottom: 0;
 }
 

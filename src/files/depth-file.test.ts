@@ -26,7 +26,7 @@ describe('the pickup to max depth in the document', () => {
     expect(withDepth(typed, i, '').depths).toEqual({});
   });
 
-  it('cannot be changed on an approved or superseded file, and makes the file count as edited', () => {
+  it('cannot be changed on an Issued file, and makes the file count as edited', () => {
     const doc = a();
     expect(withDepth({ ...doc, locked: true }, 0, '1')).toEqual({ ...doc, locked: true });
     expect(editKey(withDepth(doc, 0, '1'))).not.toBe(editKey(doc));
@@ -45,10 +45,21 @@ describe('the pickup to max depth in a saved file', () => {
   it('is saved as one text for each array, written plainly, and opens again as it was', () => {
     const doc = a();
     const i = indexOf(doc, 'KARA II L Main');
-    const saved = JSON.parse(serialiseDoc(withDepth(doc, i, '1,50'), '0.1.0', NOW));
+    const saved = JSON.parse(serialiseDoc(withDepth(doc, i, '1.50'), '0.1.0', NOW));
     expect(saved.max_depth_m).toHaveLength(doc.result.report.sources.length);
     expect(saved.max_depth_m[i]).toBe('1.5');
-    expect(roundTrip(withDepth(doc, i, '1,50')).depths).toEqual({ [i]: '1.5' });
+    expect(roundTrip(withDepth(doc, i, '1.50')).depths).toEqual({ [i]: '1.5' });
+  });
+
+  it('is saved blank when the box is red, whatever was typed', () => {
+    const doc = a();
+    const i = indexOf(doc, 'KARA II L Main');
+    for (const red of ['1,50', '1.5 m', '150', '0', '1.234', '1e1']) {
+      const typed = withDepth(doc, i, red);
+      expect(depthOf(typed, i)).toBe(red);
+      expect(JSON.parse(serialiseDoc(typed, '0.1.0', NOW)).max_depth_m[i]).toBe('');
+      expect(roundTrip(typed).depths).toEqual({});
+    }
   });
 
   it('refuses a depth that is not a depth, and a wrong number of them', () => {
@@ -61,7 +72,7 @@ describe('the pickup to max depth in a saved file', () => {
   it('is kept on a read-only file', () => {
     const doc = a();
     const i = indexOf(doc, 'KARA II L Main');
-    const approved = openFileText(edited(withDepth(doc, i, '2'), (f) => (f['status'] = 'approved')), 'x.json').doc;
+    const approved = openFileText(edited(withDepth(doc, i, '2'), (f) => (f['status'] = 'issued')), 'x.json').doc;
     expect(approved.locked).toBe(true);
     expect(depthOf(approved, i)).toBe('2');
   });

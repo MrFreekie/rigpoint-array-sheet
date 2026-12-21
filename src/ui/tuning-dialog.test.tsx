@@ -24,6 +24,18 @@ describe('Tuning sheet', () => {
     expect(out.match(/<tbody>[\s\S]*<\/tbody>/)?.[0].match(/<tr>/g)).toHaveLength(18);
   });
 
+  it('names the sheet as every printed output does, and says what is not read and what the smaller lines are', () => {
+    const d = docOf();
+    d.status = 'issued';
+    d.revision = 'Rev B';
+    d.job.show = 'Main stage';
+    const out = html(d);
+    expect(out).toContain('data-testid="tuning-identity"');
+    expect(out).toContain('Main stage · Venue not typed · Issued Rev B · Approver not stated');
+    expect(out).toContain('FIR and air compensation are not read by the app. Take them from the Soundvision report.');
+    expect(out).toContain('A smaller line is the delay or gain of the Soundvision group named.');
+  });
+
   it('says a file saved before tuning was read has none, and how to get it, and offers no downloads', () => {
     const out = html(withoutTuning());
     expect(out).toContain('This file was saved before the app read tuning values. Use Update from PDF with the same report to read them. Update from PDF also brings back any array you deleted.');

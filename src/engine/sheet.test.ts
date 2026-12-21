@@ -4,7 +4,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseFixture } from '../testing/fixtures';
 import { rng } from '../testing/random';
-import { flySheetColumn, minus, parseOffset, riggingFixations, riggingRows } from './sheet';
+import { ratingFlags, ratingLookup } from './markers';
+import { arrayWeights, comparePoints, flySheetColumn, loadWithMark, minus, OVER_RATING_MARK, OVER_RATING_WORD, parseOffset, pickupTableRows, riggingFixations, riggingRows, riggingWeights } from './sheet';
 import type { ArraySource } from './types';
 
 const a = parseFixture('a').report.sources;
@@ -61,10 +62,10 @@ describe('flySheetColumn, report B', () => {
 describe('riggingRows', () => {
   it('matches the sample rigging sheet for report B', () => {
     expect(riggingRows(b).filter((r) => r.source.startsWith('FL'))).toEqual([
-      { point: '', source: 'FL KARA II L', location: 'Front', pickupPosition: 16, x: 7.5, y: 3.91, z: 8.71, load: 182.7, extra: null, arrayHasExtra: false, extraFrom: null },
-      { point: '', source: 'FL KARA II L', location: 'Rear', pickupPosition: 0, x: 7.5, y: 3.08, z: 8.37, load: 52.7, extra: null, arrayHasExtra: false, extraFrom: null },
-      { point: '', source: 'FL KARA II R', location: 'Front', pickupPosition: 16, x: -7.5, y: 3.91, z: 8.71, load: 182.7, extra: null, arrayHasExtra: false, extraFrom: null },
-      { point: '', source: 'FL KARA II R', location: 'Rear', pickupPosition: 0, x: -7.5, y: 3.08, z: 8.37, load: 52.7, extra: null, arrayHasExtra: false, extraFrom: null },
+      { point: '', source: 'FL KARA II L', location: 'Front', pickupPosition: 16, x: 7.5, y: 3.91, z: 8.71, load: 182.7, extra: null, arrayHasExtra: false, extraFrom: null, symbol: '', ratingKg: null, over: false, arrayKg: null, ratingDefault: false },
+      { point: '', source: 'FL KARA II L', location: 'Rear', pickupPosition: 0, x: 7.5, y: 3.08, z: 8.37, load: 52.7, extra: null, arrayHasExtra: false, extraFrom: null, symbol: '', ratingKg: null, over: false, arrayKg: null, ratingDefault: false },
+      { point: '', source: 'FL KARA II R', location: 'Front', pickupPosition: 16, x: -7.5, y: 3.91, z: 8.71, load: 182.7, extra: null, arrayHasExtra: false, extraFrom: null, symbol: '', ratingKg: null, over: false, arrayKg: null, ratingDefault: false },
+      { point: '', source: 'FL KARA II R', location: 'Rear', pickupPosition: 0, x: -7.5, y: 3.08, z: 8.37, load: 52.7, extra: null, arrayHasExtra: false, extraFrom: null, symbol: '', ratingKg: null, over: false, arrayKg: null, ratingDefault: false },
     ]);
   });
 
@@ -133,17 +134,20 @@ describe('minus', () => {
 
 describe('parseOffset', () => {
   it.each([
-    ['', 0], ['  ', 0], ['0', 0], ['0.3', 0.3], ['-1.25', -1.25], ['−1', -1], [' 2 ', 2], ['0,3', 0.3], ['-1,25', -1.25], ['0.3m', 0.3], ['1 m', 1], ['2,5 metres', 2.5],
+    ['', 0], ['  ', 0], ['0', 0], ['0.3', 0.3], ['-1.25', -1.25], ['−1', -1], [' 2 ', 2], ['12.5', 12.5], ['-0', 0],
   ])('reads %j as %j', (text, expected) => expect(parseOffset(text)).toBe(expected));
 
-  it.each(['abc', '1,250.5', '1,2,3', '1.', '.5', '1e3', '--1', '1 kg', '1 mm', 'm', 'metres', ' M ', '-m'])('rejects %j', (text) => expect(parseOffset(text)).toBeNull());
+  it.each(['abc', '0,3', '-1,25', '0.3m', '1 m', '2,5 metres', '1,250.5', '1,2,3', '1.', '.5', '1e3', '--1', '1 kg', '1 mm', 'm', 'metres', ' M ', '-m', '1.234', '12345'])('rejects %j', (text) =>
+    expect(parseOffset(text)).toBeNull(),
+  );
 
-  // A file saved before the comma and the unit were read can hold an offset that was refused then and reads as a figure now.
-  // Opening such a file again can change its heights. This is a known change of meaning: the test documents it.
-  it('reads an offset that an older version of the app refused, so an older file can open with other heights', () => {
-    expect(parseOffset('1,5')).toBe(1.5);
-    expect(parseOffset('0.3m')).toBe(0.3);
-    expect(parseOffset('1 m')).toBe(1);
+  // A file saved before offsets were held to two decimals, or with a comma or a unit, can hold an offset that reads now as nothing.
+  // It opens red and the heights stay hidden until it is fixed: a figure is never changed to another.
+  it('refuses what an earlier version of the app read, so an older file opens red and not with other heights', () => {
+    expect(parseOffset('1,5')).toBeNull();
+    expect(parseOffset('0.3m')).toBeNull();
+    expect(parseOffset('1 m')).toBeNull();
+    expect(parseOffset('0.125')).toBeNull();
   });
 });
 
@@ -195,5 +199,113 @@ describe('flySheetColumn fixations, report E', () => {
   it('has none for an array that states none', () => {
     expect(flySheetColumn(named(e, 'KS28 4')).fixations).toEqual([]);
     expect(flySheetColumn(named(a, 'X8 2')).fixations).toEqual([]);
+  });
+});
+
+describe('arrayWeights', () => {
+  it('is the array weight with 0 additional and no star when nothing is typed', () => {
+    expect(arrayWeights(414.2, [null])).toEqual({ array: 414.2, additional: 0, typed: false, total: 414.2 });
+    expect(arrayWeights(414.2, [])).toEqual({ array: 414.2, additional: 0, typed: false, total: 414.2 });
+  });
+
+  it('keeps the report figure as stated when nothing is typed, even with more than two decimals, as the plot and the summary print it', () => {
+    expect(arrayWeights(414.236, [null]).total).toBe(414.236);
+    expect(arrayWeights(414.236, [10]).total).toBe(424.24);
+  });
+
+  it('adds what is typed for every pickup to the report total, in whole hundredths', () => {
+    expect(arrayWeights(235.4, [10.1, 0.2])).toEqual({ array: 235.4, additional: 10.3, typed: true, total: 245.7 });
+    expect(arrayWeights(414.2, [10, null])).toEqual({ array: 414.2, additional: 10, typed: true, total: 424.2 });
+  });
+
+  it('counts a typed 0 as typed', () => {
+    expect(arrayWeights(100, [0])).toEqual({ array: 100, additional: 0, typed: true, total: 100 });
+  });
+
+  it('has no total when the report states no array weight, however much is typed', () => {
+    expect(arrayWeights(null, [12.5])).toEqual({ array: null, additional: 12.5, typed: true, total: null });
+    expect(arrayWeights(null, [])).toEqual({ array: null, additional: 0, typed: false, total: null });
+  });
+
+  it('never reads the motor loads, which need not add up to the report total', () => {
+    const source = { ...named(b, 'FL KARA II L'), weights: { ...named(b, 'FL KARA II L').weights, total: 300, frontMotorLoad: 100, rearMotorLoad: 50 } };
+    const [w] = riggingWeights([source], undefined, (_, side) => (side === 'front' ? 10 : 5));
+    expect(w).toMatchObject({ array: 300, additional: 15, typed: true, total: 315 });
+    // The old sum of the motor loads and the additional weight was 165.
+    expect(w?.total).not.toBe(165);
+  });
+});
+
+describe('the rating on the rows of the pickup table', () => {
+  const c = parseFixture('c').report.sources;
+  const ratingOf = (symbol: string) => ratingLookup(ratingFlags(c, () => symbol));
+  const heavy = c.findIndex((s) => s.pickups.length > 0 && (s.weights.total ?? 0) > 1000);
+
+  it('carries the value written for each symbol, what it reads as and whether the array weight is over it', () => {
+    const rows = riggingRows(c, undefined, undefined, undefined, undefined, ratingOf('1 t'));
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) {
+      const source = c.find((s) => s.name === r.source)!;
+      expect(r).toMatchObject({ symbol: '1 t', ratingKg: 1000, over: (source.weights.total ?? 0) > 1000 });
+    }
+    expect(heavy).toBeGreaterThanOrEqual(0);
+    expect(rows.some((r) => r.over)).toBe(true);
+  });
+
+  it('has no flag for a value it cannot read, and still keeps what was written', () => {
+    const rows = riggingRows(c, undefined, undefined, undefined, undefined, ratingOf('SWL'));
+    expect(rows.every((r) => r.symbol === 'SWL' && r.ratingKg === null && !r.over)).toBe(true);
+  });
+
+  it('is blank when no rating was looked up', () => {
+    expect(riggingRows(c).every((r) => r.symbol === '' && r.ratingKg === null && !r.over)).toBe(true);
+  });
+
+  it('is one shared row: the report figures, the load with OVER when flagged, and the value written for the symbol', () => {
+    const rows = riggingRows(c, undefined, undefined, undefined, undefined, ratingOf('1 t'));
+    const cells = pickupTableRows(rows, '–');
+    expect(cells).toHaveLength(rows.length);
+    cells.forEach((cell, i) => {
+      const r = rows[i]!;
+      expect(cell).toEqual([r.point, r.source, r.location, String(r.pickupPosition), String(r.x), String(r.y), String(r.z), r.over ? `${r.load} OVER (array ${r.arrayKg})` : String(r.load), '1 t']);
+    });
+    expect(cells.some((c) => c[7]!.includes(' OVER (array '))).toBe(true);
+    expect(cells.some((c) => !c[7]!.includes(' OVER'))).toBe(true);
+  });
+
+  it('prints a dash for a load the report does not state, with the mark when it is flagged, and for a symbol never looked up', () => {
+    const row = { ...riggingRows(c)[0]!, load: null };
+    expect(pickupTableRows([row], '–')[0]).toEqual([row.point, row.source, row.location, String(row.pickupPosition), String(row.x), String(row.y), String(row.z), '–', '–']);
+    expect(pickupTableRows([{ ...row, over: true, arrayKg: 1014.9, symbol: '1 t' }], '–')[0]!.slice(7)).toEqual(['– OVER (array 1014.9)', '1 t']);
+    // A rating nobody typed says so.
+    expect(pickupTableRows([{ ...row, symbol: '1 t', ratingDefault: true }], '–')[0]!.slice(7)).toEqual(['–', '1 t default']);
+  });
+
+  it('puts the ! of the plot or the word of the summary after the load, and nothing when not over', () => {
+    expect(OVER_RATING_MARK).toBe('!');
+    expect(OVER_RATING_WORD).toBe('OVER');
+    expect(loadWithMark('182.7', true, OVER_RATING_MARK)).toBe('182.7 !');
+    expect(loadWithMark('182.7', true, OVER_RATING_WORD)).toBe('182.7 OVER');
+    expect(loadWithMark('182.7', false, OVER_RATING_WORD)).toBe('182.7');
+  });
+});
+
+describe('the order of the pickups on the summary, the plot table and the PDF', () => {
+  it('counts a point number as a number, puts the pickups of an array off the plot last, and keeps ties as they were', () => {
+    const order = ['PA10', 'PA2', '', 'PA1', 'PA2', 'CP1'];
+    expect([...order].sort(comparePoints)).toEqual(['CP1', 'PA1', 'PA2', 'PA2', 'PA10', '']);
+    expect(comparePoints('PA2', 'PA2')).toBe(0);
+    expect(comparePoints('', '')).toBe(0);
+  });
+
+  it('sorts the rows by point number, and arrays that are not numbered stay in report order after them', () => {
+    const c = parseFixture('c').report.sources;
+    const numbered = new Map<number, string>([[0, 'PA3'], [1, 'PA1']]);
+    const rows = riggingRows(c, undefined, undefined, (i, side) => (numbered.has(i) ? `${numbered.get(i)}${side === 'front' ? '' : 'R'}` : ''));
+    const points = rows.map((r) => r.point);
+    const first = points.findIndex((p) => p === '');
+    expect(points.slice(0, first)).toEqual([...points.slice(0, first)].sort(comparePoints));
+    expect(points.slice(first).every((p) => p === '')).toBe(true);
+    expect(rows.filter((r) => r.point === '').map((r) => r.source)).toEqual(riggingRows(c).filter((r) => r.source !== c[0]?.name && r.source !== c[1]?.name).map((r) => r.source));
   });
 });

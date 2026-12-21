@@ -342,16 +342,18 @@ describe('plot symbols', () => {
     expect(editKey(withMarker(set, 3, 'front', { shape: 'one' }))).toBe(doc.savedKey);
   });
 
-  it('on a read-only file are kept for this session only, like the print choice', () => {
+  it('cannot be changed on a read-only file, because the symbol sets the rating flag', () => {
     const locked = { ...fresh(), locked: true };
     locked.savedKey = editKey(locked);
     const set = withMarker(locked, 3, 'front', choose);
-    expect(markerOf(set, 3, 'front')).toEqual(choose);
-    expect(set.markers).toEqual({});
+    expect(set).toBe(locked);
+    expect(markerOf(set, 3, 'front')).toEqual({ shape: 'one' });
     expect(editKey(set)).toBe(locked.savedKey);
-    const again = withMarker(set, 5, 'rear', { shape: 'half' });
-    expect(markerOf(again, 3, 'front')).toEqual(choose);
-    expect(markerOf(again, 5, 'rear')).toEqual({ shape: 'half' });
+  });
+
+  it('read on a read-only file as saved, whatever an older session left in the override', () => {
+    const locked = { ...fresh(), locked: true, markerOverride: { 3: { front: choose, rear: choose } } };
+    expect(markerOf(locked, 3, 'front')).toEqual({ shape: 'one' });
   });
 
   it('go with an array through Update from PDF when its pickup is still there, and are reset when it is not', () => {

@@ -24,9 +24,9 @@ describe('the cloud link on the rigging plot', () => {
     expect(page.links).toHaveLength(2);
     for (const l of page.links!) {
       expect(l.url).toBe(URL);
-      expect(l.x).toBeGreaterThanOrEqual(214);
+      expect(l.x).toBeGreaterThanOrEqual(213);
       expect(l.x + l.w).toBeLessThanOrEqual(284.01);
-      expect(l.y).toBeGreaterThan(145);
+      expect(l.y).toBeGreaterThan(130);
       expect(l.y + l.h).toBeLessThan(178);
     }
     expect(page.overflow).toBe(false);

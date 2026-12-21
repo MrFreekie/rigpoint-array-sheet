@@ -22,7 +22,8 @@ describe('bad input', () => {
   it('reports text that is not a Soundvision report', () => {
     const r = parseSoundvision([{ page: 1, x: 70, y: 700, text: 'Invoice 1234' }]);
     expect(r.ok).toBe(false);
-    expect(r.problems.map((p) => p.message)).toContain(NOT_A_REPORT);
+    expect(r.problems.map((p) => p.message)).toEqual([NOT_A_REPORT]);
+    expect(NOT_A_REPORT.startsWith('This does not look like a Soundvision report')).toBe(true);
     expect(r.report.sources).toEqual([]);
   });
 

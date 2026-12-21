@@ -4,6 +4,7 @@
 
 import { logoFit } from '../files/logo';
 import { CART_SHADE } from '../engine/carts';
+import { DRAFT_RGBA } from './draft-mark';
 import { isPatchColumn } from '../engine/patch';
 import { CARD_TABLE_WIDTHS_MM, FIXATION_COLUMNS, isLeftColumn, PATCH_CHIP, patchChip, warningText, type CardContent } from './card-content';
 import { CREDIT_TEXT } from './footer';
@@ -186,6 +187,12 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
   if (content.zAxisZero) {
     paragraph(content.zAxisZero, 12, { color: '#333', gap: 8 });
   }
+  if (content.replacedNote) {
+    paragraph(content.replacedNote, 12, { color: '#333', gap: 8 });
+  }
+  if (content.statusNote) {
+    paragraph(content.statusNote, 12, { color: '#333', gap: 8 });
+  }
   if (content.note) {
     const size = 13;
     const leadW = measure('Note: ', size, true);
@@ -239,9 +246,8 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
   const typeIndex = content.columns.findIndex(isLeftColumn);
   widths[typeIndex] = inner - widths.reduce((a, b) => a + b, 0);
   const xs = widths.reduce<number[]>((acc, w, i) => [...acc, (acc[i] ?? PAD) + w], [PAD]);
-  // A shaded cart fills its rows from the left edge to the first patch column, so the chips and the pencil boxes stay on white.
-  const firstPatch = content.columns.findIndex(isPatchColumn);
-  const shadeTo = firstPatch === -1 ? IMAGE_W - PAD : (xs[firstPatch] ?? IMAGE_W - PAD);
+  // A shaded cart fills its rows right across, Feeder and Way included, as an image has no pencil boxes to keep clear.
+  const shadeTo = IMAGE_W - PAD;
   const tableRow = (cells: string[], header: boolean, shaded = false) => {
     if (header) ops.push({ op: 'rect', x: PAD, y, w: inner, h: rowH, fill: '#e4e4e4', stroke: null, lineWidth: 0 });
     else if (shaded) ops.push({ op: 'rect', x: PAD, y: y + 1, w: shadeTo - PAD, h: rowH - 1, fill: CART_SHADE, stroke: null, lineWidth: 0 });
@@ -258,14 +264,16 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
         return;
       }
       const bold = header || i === 0;
-      text(left ? clipToWidth(cell, 14, bold, x1 - x0 - 16, measure) : cell, 14, { bold, x: left ? x0 + 8 : (x0 + x1) / 2, align: left ? 'left' : 'center', yy: y + 3 });
+      text(left || (!header && isPatchColumn(content.columns[i] ?? '')) ? clipToWidth(cell, 14, bold, x1 - x0 - 16, measure) : cell, 14, { bold, x: left ? x0 + 8 : (x0 + x1) / 2, align: left ? 'left' : 'center', yy: y + 3 });
     });
     ops.push({ op: 'line', x1: PAD, y1: y + rowH, x2: IMAGE_W - PAD, y2: y + rowH, width: header ? 2 : 1, color: header ? '#000' : '#777' });
     y += rowH;
   };
   tableRow(content.columns, true);
   content.rows.forEach((row, i) => tableRow(row, false, content.cartShade[i] === true));
-  y += 16;
+  y += 12;
+  paragraph(content.key, 12, { color: '#333', gap: 2 });
+  paragraph(content.footnote, 12, { color: '#333', gap: 8 });
 
   // Footer: which file, which version, when.
   for (const line of wrap(options.footer, 11, false, inner, measure)) {
@@ -279,7 +287,7 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
   const height = Math.max(y, 200);
   if (options.draft) {
     ops.push({
-      op: 'text', x: IMAGE_W / 2, y: height / 2 - 60, text: 'DRAFT', size: 150, bold: true, align: 'center', color: 'rgba(0,0,0,0.07)', rotate: -35,
+      op: 'text', x: IMAGE_W / 2, y: height / 2 - 60, text: 'DRAFT', size: 150, bold: true, align: 'center', color: DRAFT_RGBA, rotate: -35,
     });
   }
   return { width: IMAGE_W, height, ops, images };

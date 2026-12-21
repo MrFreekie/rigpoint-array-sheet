@@ -15,7 +15,7 @@ import { estimateWidth, layoutCardImage, type DrawOp } from './array-image';
 import { cardContent, CARD_TABLE_WIDTHS_MM } from './card-content';
 import { layoutPocketCard } from './pdf-layout';
 
-const ctx = { show: 'Main stage', venue: 'Grand Hall', status: 'issued' as const, revision: 'B', zAxisZero: 'Arena floor' };
+const ctx = { show: 'Main stage', venue: 'Grand Hall', status: 'issued' as const, revision: 'Rev B', zAxisZero: 'Arena floor' };
 const base = parseFixture('d').report;
 
 /** Sample D with the left stack in two rows, R2 #1 above R1 #1, and the right stack in one row of two, R1 #1 beside R1 #2. */

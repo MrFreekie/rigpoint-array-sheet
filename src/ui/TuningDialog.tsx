@@ -3,8 +3,9 @@
 // in the file, so it opens the same on every status. The PDF and image buttons save this table on its own.
 
 import type { Doc } from '../files/doc';
+import { panelHeader, statusWithApproval } from '../print/panel-header';
 import { Dialog } from './Dialog';
-import { hasTuning, noTuningNotice, tuningRows, TUNING_COLUMNS } from './tuning-rows';
+import { hasTuning, noTuningNotice, tuningFootnotes, tuningRows, TUNING_COLUMNS } from './tuning-rows';
 
 interface Props {
   doc: Doc;
@@ -18,8 +19,13 @@ interface Props {
 export function TuningDialog({ doc, locked, busy, onPdf, onImage, onClose }: Props) {
   const has = hasTuning(doc);
   const rows = has ? tuningRows(doc) : [];
+  // The same identity every printed output carries, so a screenshot of the table is never of an unnamed sheet.
+  const header = panelHeader(doc);
   return (
     <Dialog title="Tuning sheet" className="tuning-dialog" onClose={onClose}>
+      <p className="muted" data-testid="tuning-identity">
+        {[header.title, statusWithApproval(header), header.replaced].filter(Boolean).join(' · ')}
+      </p>
       {!has ? (
         <p>{noTuningNotice(locked)}</p>
       ) : (
@@ -57,6 +63,11 @@ export function TuningDialog({ doc, locked, busy, onPdf, onImage, onClose }: Pro
               </tbody>
             </table>
           </div>
+          {tuningFootnotes(rows).map((note) => (
+            <p key={note} className="muted">
+              {note}
+            </p>
+          ))}
         </>
       )}
       <div className="dialog-actions">

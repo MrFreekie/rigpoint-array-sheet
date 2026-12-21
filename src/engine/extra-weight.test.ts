@@ -9,8 +9,8 @@ describe('an additional weight typed for a pickup', () => {
     expect(parseExtra('12')).toBe(12);
     expect(parseExtra('12.5')).toBe(12.5);
     expect(parseExtra('0.25')).toBe(0.25);
-    expect(parseExtra('.5')).toBe(0.5);
-    expect(parseExtra('12.')).toBe(12);
+    expect(parseExtra('.5')).toBeNull();
+    expect(parseExtra('12.')).toBeNull();
     expect(parseExtra('.')).toBeNull();
   });
 
@@ -25,9 +25,12 @@ describe('an additional weight typed for a pickup', () => {
     for (const no of ['a', '-', '1.555', '1..', '1234567', ' 1']) expect(isTypingExtra(no), no).toBe(false);
   });
 
-  it('is saved plainly: 12 not 12., 0.5 not .5, blank when it is not a weight', () => {
-    expect(canonicalExtra('12.')).toBe('12');
-    expect(canonicalExtra('.5')).toBe('0.5');
+  it('is saved plainly: 7.5 not 007.50, blank when it cannot be used', () => {
+    expect(canonicalExtra('12.')).toBe('');
+    expect(canonicalExtra('.5')).toBe('');
+    expect(canonicalExtra('12,5')).toBe('');
+    expect(canonicalExtra('12.5 kg')).toBe('');
+    expect(canonicalExtra('100001')).toBe('');
     expect(canonicalExtra('007.50')).toBe('7.5');
     expect(canonicalExtra('')).toBe('');
     expect(canonicalExtra('.')).toBe('');
@@ -72,6 +75,18 @@ describe('following a typed weight through Update from PDF', () => {
     const { kept, reset } = trackExtras(report, next, { [main]: { front: '12.5', rear: '' } });
     expect(kept).toEqual({});
     expect(reset).toEqual([{ array: 'KARA II L Main', side: 'front', weight: '12.5' }]);
+  });
+
+  it('carries a red box on as typed, and does not list it as a weight lost: it was never used', () => {
+    const next = structuredClone(report);
+    const { kept, reset } = trackExtras(report, next, { [main]: { front: '12,5', rear: '' } });
+    expect(reset).toEqual([]);
+    expect(Object.values(kept)).toEqual([{ front: '12,5', rear: '' }]);
+    const target = next.sources.find((s) => s.name === 'KARA II L Main')!;
+    target.pickups = target.pickups.map((p) => ({ ...p, position: Number(p.position) + 1 }));
+    const moved = trackExtras(report, next, { [main]: { front: '12,5', rear: '' } });
+    expect(moved.kept).toEqual({});
+    expect(moved.reset).toEqual([]);
   });
 
   it('drops the weight of an array that is not in the new PDF', () => {

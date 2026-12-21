@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseFixture } from '../testing/fixtures';
 import { compareReports, matchByName } from './compare';
-import type { Report } from './types';
+import { pickupName, type Report } from './types';
 
 const a = () => structuredClone(parseFixture('a').report);
 const b = () => structuredClone(parseFixture('b').report);
@@ -113,7 +113,7 @@ describe('compareReports and fixations', () => {
     const next = e();
     next.sources[10]!.fixations![0]!.at.x = -2.9;
     expect(compareReports(e(), next)).toEqual([
-      { kind: 'changed', array: 'KARA II 2', what: 'Fixation Fr', saved: '-2.84, 4.6, 1', now: '-2.9, 4.6, 1' },
+      { kind: 'changed', array: 'KARA II 2', what: 'Fixation Fr', saved: '-2.84, 4.6, 1', now: '-2.9, 4.6, 1', difference: 'X -0.06 m' },
     ]);
   });
 
@@ -125,12 +125,28 @@ describe('compareReports and fixations', () => {
     };
     expect(compareReports(twice(4), twice(4))).toEqual([]);
     expect(compareReports(twice(4), twice(7))).toEqual([
-      { kind: 'changed', array: 'KARA II 2', what: 'Fixation Fr #2', saved: '4, 5, 6', now: '7, 5, 6' },
+      { kind: 'changed', array: 'KARA II 2', what: 'Fixation Fr #2', saved: '4, 5, 6', now: '7, 5, 6', difference: 'X +3.00 m' },
     ]);
     const first = twice(4);
     first.sources[10]!.fixations![0]!.at.x = 7;
     expect(compareReports(twice(4), first)).toEqual([
-      { kind: 'changed', array: 'KARA II 2', what: 'Fixation Fr', saved: '1, 2, 3', now: '7, 2, 3' },
+      { kind: 'changed', array: 'KARA II 2', what: 'Fixation Fr', saved: '1, 2, 3', now: '7, 2, 3', difference: 'X +6.00 m' },
+    ]);
+  });
+
+  it('tells how far a position, a pickup and an azimuth moved, to the hundredth, and the short way round for an azimuth', () => {
+    const next = e();
+    const s = next.sources[0]!;
+    s.position = { x: s.position!.x + 0.25, y: s.position!.y, z: s.position!.z - 0.4 };
+    s.pickups[0]!.at = { ...s.pickups[0]!.at, y: s.pickups[0]!.at.y + 1.005 };
+    s.azimuth = 350;
+    const saved = e();
+    saved.sources[0]!.azimuth = 10;
+    const out = compareReports(saved, next).map((c) => [c.what, c.difference]);
+    expect(out).toEqual([
+      ['Position X, Y, Z', 'X +0.25 m, Z -0.40 m'],
+      ['Azimuth', '-20 deg'],
+      [`${pickupName(s.pickups[0]!)} pickup`, 'Y +1.01 m'],
     ]);
   });
 

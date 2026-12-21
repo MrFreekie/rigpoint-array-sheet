@@ -14,7 +14,8 @@ import { symbolValue, type Shape } from './markers';
 import type { PlotPoint, Pt2 } from './plot';
 import { PREFIXES_DEFAULT, type Prefixes } from './prefixes';
 import type { ArraySource, Report } from './types';
-import { readTyped } from './typed-number';
+import { COORD_XY_LIMIT, COORD_Z_LIMIT, overSoft } from './typed-limits';
+import { judgeFigure, readFigure, type FigureShape, type TypedState } from './typed-number';
 
 /** The most cable picks and custom points a file may hold. */
 export const CABLE_PICKS_MAX = 40;
@@ -23,7 +24,7 @@ export const CUSTOM_POINTS_MAX = 60;
 export const POINT_NAME_MAX = 16;
 export const POINT_NOTES_MAX = 60;
 /** The farthest a custom point may lie from the origin along X or Y, in metres. */
-export const POINT_COORD_MAX_M = 9999;
+export const POINT_COORD_MAX_M = COORD_XY_LIMIT.hard;
 
 /** The symbol a new cable pick and a new custom point start with: half a tonne, and one tonne. */
 const CABLE_PICK_SHAPE: Shape = 'half';
@@ -66,18 +67,25 @@ export interface CustomPoint {
 export const newCablePick = (): CablePick => ({ a: null, b: null, shape: CABLE_PICK_SHAPE, weight: '', mirror: false, notes: '' });
 export const newCustomPoint = (): CustomPoint => ({ name: '', x: '', y: '', z: '', shape: CUSTOM_POINT_SHAPE, weight: '', notes: '' });
 
+const COORD_SHAPE: FigureShape = { signed: true, ints: 4, decimals: 2 };
+const inCoordLimit = (n: number): boolean => Math.abs(n) <= POINT_COORD_MAX_M;
+
 /** A coordinate as typed: a number of metres, with a minus for the other side, at most 2 decimals. Null for blank or anything else. */
 export function parseCoord(text: string): number | null {
-  const t = readTyped(text);
-  if (!/^-?\d{1,4}(\.\d{1,2})?$/.test(t)) return null;
-  const n = Number(t);
-  return Math.abs(n) <= POINT_COORD_MAX_M ? (Object.is(n, -0) ? 0 : n) : null;
+  const n = readFigure(text, COORD_SHAPE);
+  return n !== null && inCoordLimit(n) ? n : null;
 }
+
+/** What an X or Y box holds: blank, a coordinate, one over the soft limit, a start of one, text that is not one, or a number outside the limit. */
+export const checkCoord = (text: string): TypedState => judgeFigure(text, COORD_SHAPE, inCoordLimit, isTypingCoord, overSoft(COORD_XY_LIMIT));
+
+/** What a Z box holds. The same as an X or Y box, with its own soft limit. */
+export const checkCoordZ = (text: string): TypedState => judgeFigure(text, COORD_SHAPE, inCoordLimit, isTypingCoord, overSoft(COORD_Z_LIMIT));
 
 export const isValidCoord = (text: string): boolean => text.trim() === '' || parseCoord(text) !== null;
 
-/** What the person may type while writing a coordinate. */
-export const isTypingCoord = (text: string): boolean => /^[-−]?\d{0,4}([.,]\d{0,2})?$/.test(text);
+/** What may still become a coordinate while it is being written. */
+export const isTypingCoord = (text: string): boolean => /^-?\d{0,4}(\.\d{0,2})?$/.test(text);
 
 /** The text saved in the file: blank, or the coordinate written plainly. */
 export function canonicalCoord(text: string): string {

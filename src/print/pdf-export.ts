@@ -11,9 +11,10 @@ import { APP_URL } from '../app-info';
 import { cloudUrlOf } from '../files/cloud-url';
 import { riggingFixations, riggingRows, riggingWeights } from '../engine/sheet';
 import type { Doc } from '../files/doc';
-import { extraFromFor, extraKgFor, type SheetModel } from '../ui/sheet-model';
+import { extraFromFor, extraKgFor, ratingOfFor, type SheetModel } from '../ui/sheet-model';
 import type { DrawOp, Measure } from './array-image';
-import { cardContent, cardContext } from './card-content';
+import { cardContent, cardContext, systemCartsLine } from './card-content';
+import { DRAFT_PDF_CHANNEL } from './draft-mark';
 import { CREDIT_TEXT, pageFooterText } from './footer';
 import {
   CELL_PAD_MM,
@@ -36,6 +37,7 @@ import { NOT_STATED } from '../ui/format';
 import { drawPlotOps, plotRect } from './plot-pdf';
 import { firstPageRows, layoutPlotPages, plotPageCount, plotRowCount, PRINT_PALETTE } from './plot-layout';
 import { qrMatrix } from './qr';
+import { statusLineOf } from './small-print';
 import { wrap } from './array-image';
 
 const MARGIN_MM = 6;
@@ -112,7 +114,7 @@ export function drawOps(page: PDFPage, fonts: Fonts, safe: (t: string) => string
   }
 }
 
-/** A light word set at an angle across a box. Marks a draft. */
+/** A grey word set at an angle across a box, drawn before the figures so none is hidden. Marks a draft. */
 export function drawWatermark(page: PDFPage, font: PDFFont, left: number, top: number, w: number, h: number, size: number, pageH = A4.h) {
   const text = 'DRAFT';
   const angle = (35 * Math.PI) / 180;
@@ -127,7 +129,7 @@ export function drawWatermark(page: PDFPage, font: PDFFont, left: number, top: n
     y: cy - (hx * Math.sin(angle) + hy * Math.cos(angle)),
     size,
     font,
-    color: rgb(0.92, 0.92, 0.92),
+    color: rgb(DRAFT_PDF_CHANNEL, DRAFT_PDF_CHANNEL, DRAFT_PDF_CHANNEL),
     rotate: degrees(35),
   });
 }
@@ -257,7 +259,7 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
     const pages = layoutPlotPages({ ...plotData, footer: (i) => footerFor(plan.length + i + 1) }, measure);
     for (const plotPage of pages) {
       const page = pdf.addPage([A4.w, A4.h]);
-      if (draft) drawWatermark(page, fonts.bold, margin, margin, pageW, mm(PAGE_H_MM), 90);
+      // The plot's DRAFT mark is one of its own steps, so it is drawn with the rest.
       drawPlotOps(page, fonts, safe, plotPage.ops, PRINT_PALETTE, logo?.image ?? null);
       // The plot is turned onto the page, so each area is turned with it.
       for (const l of plotPage.links ?? []) addLink(pdf, page, plotRect(l), l.url);
@@ -265,7 +267,7 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
   }
 
   // The rigging summary page, last.
-  const summaryRows = riggingRows(model.sources, model.printedSources, extraKgFor(doc, model), pointLabelOf(model, doc.job.prefixPa), extraFromFor(model));
+  const summaryRows = riggingRows(model.sources, model.printedSources, extraKgFor(doc, model), pointLabelOf(model, doc.job.prefixPa), extraFromFor(model), ratingOfFor(doc, model));
   const summaryPoints = pointRowsOf(doc, model);
   const summaryBridgePlots = cableBridges(doc.cableBridges, doc.job.prefixCb);
   const summaryBridges = bridgeTable(summaryBridgePlots, NOT_STATED);
@@ -279,7 +281,9 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
       bridges: summaryBridges,
       bridgeWeights: summaryBridgeWeights,
       subtitle: riggingSubtitle(doc.job, statusWithApproval(header)),
+      carts: systemCartsLine(model),
       typedValues: typedValuesOnSummary(summaryRows, summaryPoints, summaryBridges.rows),
+      statusLine: statusLineOf(doc),
       notes: riggingNotes(doc.job),
       qr: qrMatrix(APP_URL),
       qrUrl: APP_URL,

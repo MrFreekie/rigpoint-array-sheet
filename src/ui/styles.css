@@ -540,6 +540,16 @@ input {
   font-weight: 600;
 }
 
+/* A figure over the soft limit is used. The message is not red: it asks the person to check the figure. */
+.field-check {
+  font-size: 0.9rem;
+  padding: 0.15rem 0.5rem;
+  border-left: 4px solid var(--check-border);
+  background: var(--check-bg);
+  color: var(--check-text);
+  font-weight: 600;
+}
+
 /* Array cards */
 
 .card-grid {
@@ -618,6 +628,11 @@ input {
   margin: 0.15rem 0 0;
   font-size: 0.8rem;
   color: var(--muted);
+}
+
+.card-key {
+  margin: 0.4rem 0 0;
+  font-size: 0.8rem;
 }
 
 .check-field {
@@ -817,20 +832,15 @@ th.n {
   padding: 0.15rem 0.15rem;
 }
 
-.patch-select {
-  width: 2.4rem;
+.patch-input {
+  width: 3.6rem;
+  box-sizing: border-box;
   padding: 0.15rem 0.2rem;
   border: 2px solid var(--border-strong);
   border-radius: 0.25rem;
   font: inherit;
   font-weight: 700;
   text-align: center;
-  text-align-last: center;
-}
-
-.patch-select option {
-  background: Canvas;
-  color: CanvasText;
 }
 
 @media (max-width: 30rem) {
@@ -1034,7 +1044,7 @@ select {
   overflow: auto;
 }
 
-/* Under the rigging plot: the origin note, the ground offset every array uses, the Venue button, Print rigging plot and Download DXF. They wrap on a phone. */
+/* Under the rigging plot: the origin note, the Venue button, Print rigging plot and Download DXF. They wrap on a phone. */
 .plot-controls {
   display: flex;
   flex-wrap: wrap;
@@ -1368,4 +1378,10 @@ select {
 .settings input[type='file'] {
   min-width: 0;
   width: 100%;
+}
+
+/* A date box shows the same ring as every other box when one of its parts has focus. */
+input[type='date']:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
 }

@@ -13,6 +13,7 @@ export {
   extraOf,
   isDeleted,
   isDirty,
+  issuedUnsaved,
   isLocked,
   isOnPlot,
   isPrinted,
@@ -32,6 +33,8 @@ export {
   STATUS_LABELS,
   STATUSES,
   updatedDoc,
+  carriedDoc,
+  settleDocWeights,
   visibleProblems,
   withCartBreak,
   withCartReset,
@@ -48,26 +51,27 @@ export {
   withSymbolValue,
   withSymbolValuesReset,
   withTitle,
+  withRevision,
+  withIssuedDate,
 } from '../files/doc';
 export type { Doc, Job, PlotShow, Status } from '../files/doc';
 
 export interface EffectiveOffset {
   /** The offset to use, or null when what was typed is not a number. */
   value: number | null;
-  /** The text the person typed in the field that is wrong, for the error message. */
-  badField: 'default' | 'array' | null;
+  /** Set when the text typed for the array is the one that is wrong, for the error message. */
+  badField: 'array' | null;
 }
 
 /**
- * The offset for one array: its own if typed, else its mirror's (the mirror is what is shown on the
- * sheet when the pair is collapsed), else the one for every array.
+ * The build level offset for one array: its own if typed, else its mirror's (the mirror is what is shown on the sheet when the pair
+ * is collapsed), else none, which is 0. A text that cannot be read is no offset at all: the value is null, and the heights are hidden.
  */
 export function effectiveOffset(doc: Doc, index: number, mirrorIndex?: number): EffectiveOffset {
   const typed = (i: number | undefined) => (i === undefined ? '' : (doc.offsets[i] ?? ''));
   const own = typed(index).trim() !== '' ? typed(index) : typed(mirrorIndex);
-  const useOwn = own.trim() !== '';
-  const value = parseOffset(useOwn ? own : doc.job.defaultOffset);
-  return { value, badField: value === null ? (useOwn ? 'array' : 'default') : null };
+  const value = parseOffset(own);
+  return { value, badField: value === null ? 'array' : null };
 }
 
 /** The name a saved file is suggested with: show date, show name and venue. */

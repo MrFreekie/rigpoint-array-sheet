@@ -1,5 +1,6 @@
 // Builds the PDF and reads it back with the app's own PDF reader, so the tests see what a person would.
 
+import { PT_PER_MM } from './pdf-layout';
 import { PDFArray, PDFDict, PDFDocument, PDFName, decodePDFRawStream, type PDFRawStream } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { readPdfItems } from '../files/pdf-items';
@@ -21,7 +22,7 @@ const FOOTER = printFooter({
 
 function sampleDoc(name: 'a' | 'b' | 'c' | 'e' = 'a'): Doc {
   const doc = newDoc(parseFixture(name), `${name}.pdf`);
-  doc.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme Audio', zAxisZero: 'Arena floor', defaultOffset: '', origin: 'DSE', sideLabels: true, gridM: 10, notes: '', showDate: '', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', logo: '' };
+  doc.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme Audio', zAxisZero: 'Arena floor', origin: 'DSE', sideLabels: true, gridM: 10, notes: '', showDate: '', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', logo: '' };
   return doc;
 }
 
@@ -200,8 +201,10 @@ describe('renderPdf', () => {
     const page1 = text(1);
     expect(page1).not.toContain('RIGPOINT ARRAY');
     expect(page1.match(/Created with RigPoint Array Sheet/g)).toHaveLength(4);
-    expect(page1.match(/Main stage · Grand Hall/g)).toHaveLength(4);
-    expect(page1.match(/Z-axis zero: Arena floor/g)).toHaveLength(4);
+    expect(page1.match(/Main stage · Venue: Grand Hall/g)).toHaveLength(4);
+    // No offset is in use, so the key under each table names the Soundvision origin and the Z zero typed, and there is no line of its own.
+    expect(page1.match(/Heights are from the Soundvision origin: Arena floor/g)).toHaveLength(4);
+    expect(page1).not.toContain('Soundvision Z zero:');
     expect(page1.match(/Page 1 of 5/g)?.length).toBeGreaterThanOrEqual(4);
     expect(page1).toContain('RigPoint Array Sheet 0.1.0 · Soundvision 2026.3.1');
     // One credit line under the footer of each of the four panels, below the footer text.
@@ -218,7 +221,7 @@ describe('renderPdf', () => {
     expect(draft.items.filter((i) => i.page === plotPage && i.text === 'DRAFT')).toHaveLength(2); // the header and the watermark
     const issued = sampleDoc();
     issued.status = 'issued';
-    issued.revision = 'B';
+    issued.revision = 'Rev B';
     const done = await make(issued);
     expect(done.items.some((i) => i.text === 'DRAFT')).toBe(false);
     expect(done.all).toContain('ISSUED REV B');
@@ -239,6 +242,17 @@ describe('renderPdf', () => {
     expect(text(3)).toContain('KARA II L Out');
     expect(text(3)).not.toContain('KARA II R Main');
     expect(text(3)).not.toContain('KARA II L Main');
+  });
+
+  it('says the carts of every card, and of the whole system on the rigging page whatever is chosen for printing', async () => {
+    let doc = sampleDoc();
+    doc.cartSizes = [...doc.cartSizes, ...['SB28', 'X8', 'X12'].map((type) => ({ type, size: 24 }))];
+    for (const i of [0, 4, 6, 8, 9]) doc = withPrinted(doc, i, false);
+    const { text } = await make(doc);
+    expect(text(1)).toContain('2 KARA II carts');
+    expect(text(1)).toContain('1 X12 cart');
+    expect(text(3)).toContain('Carts in the system: 14 KARA II carts, 4 SB28 carts, 6 X8 carts, 4 X12 carts.');
+    expect(text(3)).toContain('Includes mirrored arrays.');
   });
 
   it('has the QR address and the approved small print on the last page', async () => {
@@ -365,5 +379,35 @@ describe('renderPdf with fixations (report E)', () => {
     expect(all).toContain('X (m) Y (m) Z (m)');
     expect(all).toContain('-2.84');
     expect(all).toContain('3.9');
+  });
+});
+
+describe('the plot page of the PDF', () => {
+  it('carries the DRAFT mark as one of the plot\'s own steps, turned with the page and centred on the plot, and only for a Draft', async () => {
+    const draft = await make(sampleDoc());
+    const plotPage = draft.items.find((i) => i.text === 'Rigging plot')!.page;
+    const marks = draft.items.filter((i) => i.page === plotPage && i.text === 'DRAFT');
+    expect(marks).toHaveLength(2); // the status at the head, and the mark
+    // The mark's start, then half its width along its direction and half a capital's height up, is the centre of the plot: 142 mm across and 99 mm down the landscape page, 6 mm in from the paper.
+    const mark = marks.reduce((a, b) => (a.y < b.y ? a : b));
+    const angle = (125 * Math.PI) / 180;
+    const width = (130 * (722 + 722 + 722 + 611 + 611)) / 1000;
+    const cap = 130 * 0.72;
+    const cx = mark.x + (width / 2) * Math.cos(angle) - (cap / 2) * Math.sin(angle);
+    const cy = mark.y + (width / 2) * Math.sin(angle) + (cap / 2) * Math.cos(angle);
+    expect(Math.abs(cx - (99 + 6) * PT_PER_MM)).toBeLessThan(3);
+    expect(Math.abs(cy - (142 + 6) * PT_PER_MM)).toBeLessThan(3);
+    const issued = sampleDoc();
+    issued.status = 'issued';
+    const done = await make(issued);
+    expect(done.items.some((i) => i.text === 'DRAFT')).toBe(false);
+  });
+
+  it('prints the status line of an Issued sheet on the plot page and on the summary, and none for a Draft', async () => {
+    const issued = sampleDoc();
+    issued.status = 'issued';
+    const done = await make(issued);
+    expect(done.all.match(/This is an admin note that the design is good to build/g)?.length).toBeGreaterThanOrEqual(2);
+    expect((await make(sampleDoc())).all).not.toContain('admin note');
   });
 });

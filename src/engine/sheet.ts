@@ -1,11 +1,13 @@
 // What the fly sheet and rigging summary show for each array.
 // Almost everything is copied from the report. The two heights are the exception: the owner's
-// fly sheet subtracts a ground offset (the floor level the heights are measured from) from the
+// fly sheet subtracts a build level offset (the floor level the heights are measured from) from the
 // report's heights. That subtraction, rounded to the 0.01 m the report prints, is the only sum here.
 
 import { addKg, kgText, sumKg, TYPED_MARK } from './extra-weight';
+import type { RatingOf } from './markers';
 import { panflexLabel, type PanflexLabel } from './panflex';
-import { readTyped } from './typed-number';
+import { OFFSET_LIMIT, overSoft } from './typed-limits';
+import { judgeFigure, readFigure, readTyped, type FigureShape, type TypedState } from './typed-number';
 import { pickupName, type ArraySource, type Fixation, type Pickup, type PickupWord, type SoundvisionWarning } from './types';
 
 interface SheetRow {
@@ -32,9 +34,9 @@ export interface FlySheetColumn {
   frontMotorLoad: number | null;
   rearMotorLoad: number | null;
   groundOffset: number;
-  /** Position Z minus the ground offset. */
+  /** Position Z minus the build level offset. */
   topHeight: number | null;
-  /** Bottom elevation minus the ground offset. */
+  /** Bottom elevation minus the build level offset. */
   bottomHeight: number | null;
   topSite: number | null;
   bottomSite: number | null;
@@ -42,7 +44,7 @@ export interface FlySheetColumn {
   bumper: string | null;
   motors: number | null;
   pickups: Pickup[];
-  /** The fixation positions as the report prints them, with no ground offset taken off. Empty when it states none. */
+  /** The fixation positions as the report prints them, with no build level offset taken off. Empty when it states none. */
   fixations: Fixation[];
   position: ArraySource['position'];
   rows: SheetRow[];
@@ -109,11 +111,36 @@ export interface RiggingRow {
   arrayHasExtra: boolean;
   /** The name of the array whose typed weight this array takes, when it is a mirror image that a card stands for. Null otherwise. */
   extraFrom: string | null;
+  /** The value written in Settings for this pickup's symbol, such as "1 t", or blank when no rating was looked up. */
+  symbol: string;
+  /** The rating that value reads as, in kilograms, or null when it cannot be read. */
+  ratingKg: number | null;
+  /** True when the report's total array weight is over the rating. Never true without a rating. */
+  over: boolean;
+  /** The report's total array weight, the figure compared with the rating, or null when the report does not state it. */
+  arrayKg: number | null;
+  /** True when the value written for the symbol is the one Settings starts with and nobody typed it. */
+  ratingDefault: boolean;
 }
 
 /**
- * One row per pickup of every flown array, in report order. Give `include` (positions in the report)
- * to list only some of the arrays.
+ * The order the pickups are listed in on the summary, the plot table and the PDF: by point number, PA1, PA2 ... PA10 (a number counts
+ * as a number, not as text), with the pickups of an array that is not on the plot, which have no number, after them. Equal numbers keep
+ * the order of the report.
+ */
+export function comparePoints(a: string, b: string): number {
+  if (a === b) return 0;
+  if (a === '') return 1;
+  if (b === '') return -1;
+  const split = (t: string) => /^(\D*)(\d+)(.*)$/.exec(t);
+  const [ma, mb] = [split(a), split(b)];
+  if (ma && mb && ma[1] === mb[1]) return Number(ma[2]) - Number(mb[2]) || (ma[3] ?? '').localeCompare(mb[3] ?? '');
+  return a.localeCompare(b);
+}
+
+/**
+ * One row per pickup of every flown array, sorted by point number (`comparePoints`), the pickups of an array in report order after
+ * that. Give `include` (positions in the report) to list only some of the arrays.
  */
 export function riggingRows(
   sources: readonly ArraySource[],
@@ -121,6 +148,7 @@ export function riggingRows(
   extraOf: ExtraKg = () => null,
   pointOf: PointLabel = () => '',
   extraFromOf: ExtraFrom = () => null,
+  ratingOf: RatingOf = () => null,
 ): RiggingRow[] {
   const rows: RiggingRow[] = [];
   for (const [index, s] of sources.entries()) {
@@ -129,6 +157,7 @@ export function riggingRows(
     const extraFrom = arrayHasExtra ? extraFromOf(index) : null;
     for (const p of s.pickups) {
       const single = s.pickups.length === 1;
+      const rating = ratingOf(index, p.which);
       rows.push({
         point: pointOf(index, p.which),
         source: s.name,
@@ -141,10 +170,42 @@ export function riggingRows(
         extra: extraOf(index, p.which),
         arrayHasExtra,
         extraFrom,
+        symbol: rating?.symbol ?? '',
+        ratingKg: rating?.ratingKg ?? null,
+        over: rating?.over ?? false,
+        arrayKg: rating?.arrayKg ?? null,
+        ratingDefault: rating?.isDefault ?? false,
       });
     }
   }
-  return rows;
+  return rows.sort((a, b) => comparePoints(a.point, b.point));
+}
+
+/** The mark printed beside the load of a pickup on the plot when the report's total array weight is over its rating. A character and not a colour, so it reads on a black and white print, and short enough for the plot's narrow Load column. */
+export const OVER_RATING_MARK = '!';
+
+/** The word printed beside the load on the rigging summary, which has the room for it. */
+export const OVER_RATING_WORD = 'OVER';
+
+/** A load as printed, with the mark or word beside it when its pickup is over its rating. */
+export const loadWithMark = (load: string, over: boolean, mark: string): string => (over ? `${load} ${mark}` : load);
+
+/** The load cell of the summary: the report's load and, when the pickup is over its rating, OVER with the array weight it was compared with, in kilograms like the column. */
+export const summaryLoadCell = (r: Pick<RiggingRow, 'load' | 'over' | 'arrayKg'>, dash: string): string =>
+  loadWithMark(r.load === null ? dash : String(r.load), r.over && r.arrayKg !== null, `${OVER_RATING_WORD} (array ${r.arrayKg})`);
+
+/** The rating cell of the summary: the value written for the symbol, with "default" after it when nobody typed it, or a dash when the pickup has no symbol. */
+export const summaryRatingCell = (r: Pick<RiggingRow, 'symbol' | 'ratingDefault'>, dash: string): string => (r.symbol === '' ? dash : r.ratingDefault ? `${r.symbol} ${DEFAULT_RATING_WORD}` : r.symbol);
+
+/** The word printed after a rating nobody typed. */
+export const DEFAULT_RATING_WORD = 'default';
+
+/**
+ * The rows of the rigging summary's table of pickups, the same on the screen, in print and in the PDF: the report's figures as printed, the load with OVER
+ * and the array weight beside it when its pickup is over its rating, and the value written for the pickup's symbol. `dash` stands for a figure that is not stated.
+ */
+export function pickupTableRows(rows: readonly RiggingRow[], dash: string): string[][] {
+  return rows.map((r) => [r.point, r.source, r.location, String(r.pickupPosition), String(r.x), String(r.y), String(r.z), summaryLoadCell(r, dash), summaryRatingCell(r, dash)]);
 }
 
 /** The rigging point number (PA1 ...) of a pickup of the array at this position in the report, or blank when it has none. */
@@ -156,33 +217,49 @@ type ExtraKg = (arrayIndex: number, side: 'front' | 'rear') => number | null;
 /** The name of the array whose typed weight the array at this position in the report takes as its own, or null when it has its own. */
 export type ExtraFrom = (arrayIndex: number) => string | null;
 
-/** The weights of one array on the rigging summary: what the report states, what was typed, and what they make together. */
-export interface RiggingWeight {
-  source: string;
-  /** The total weight of the array as the report states it, or null when it does not. */
+/** The three weights of one array, the same on the card, the plot and the rigging summary. */
+export interface ArrayWeights {
+  /** The array weight as the report states it, or null when it does not. */
+  array: number | null;
+  /** The sum of the additional weights typed for its pickups, 0 when none was typed. */
+  additional: number;
+  /** True when any pickup has an additional weight typed, even one of 0. The additional weight and the total then carry a star. */
+  typed: boolean;
+  /** The array weight plus the additional weight, or null when the report states no array weight. The report's own figure is never changed. */
   total: number | null;
-  /** The sum of the additional weights typed for its pickups, or null when none was typed. */
-  extra: number | null;
-  /** The motor loads of its pickups plus the additional weights, or null when none was typed or a pickup has no load stated. */
-  pickupSum: number | null;
+}
+
+/**
+ * The one place the weight of an array is made, so the card, the print view, the PDF, the images, the plot and the summary agree.
+ * The total is the report's array weight plus what was typed, never the sum of the motor loads, which need not add up to it.
+ * `extras` holds the additional weight typed for each pickup of the array, null for a pickup with none.
+ */
+export function arrayWeights(array: number | null, extras: readonly (number | null)[]): ArrayWeights {
+  const typedKg = extras.filter((v): v is number => v !== null);
+  const additional = sumKg(...typedKg);
+  // With nothing typed the total is the report's own figure, as the plot and the summary print it, and not that figure rounded to hundredths.
+  const typed = typedKg.length > 0;
+  return { array, additional, typed, total: array === null ? null : typed ? addKg(array, additional) : array };
+}
+
+/** The weights of one array on the rigging summary: what the report states, what was typed, and what they make together. */
+export interface RiggingWeight extends ArrayWeights {
+  source: string;
   /** The name of the array whose typed weight this array takes, when it is a mirror image that a card stands for. Null otherwise. */
   extraFrom: string | null;
 }
 
 /**
- * One entry for each array that has a pickup, in report order: its stated total weight and, when additional weights were
- * typed, their sum and the pickups' loads plus that sum. `include` works as for riggingRows.
+ * One entry for each array that has a pickup, in report order: its stated array weight, the additional weight typed for its
+ * pickups, and the two added together. `include` works as for riggingRows.
  */
 export function riggingWeights(sources: readonly ArraySource[], include?: ReadonlySet<number>, extraOf: ExtraKg = () => null, extraFromOf: ExtraFrom = () => null): RiggingWeight[] {
   const out: RiggingWeight[] = [];
   for (const [index, s] of sources.entries()) {
     if (include && !include.has(index)) continue;
     if (s.pickups.length === 0) continue;
-    const extras = s.pickups.map((p) => extraOf(index, p.which)).filter((v): v is number => v !== null);
-    const loads = s.pickups.map((p) => (p.which === 'front' ? s.weights.frontMotorLoad : s.weights.rearMotorLoad));
-    const extra = extras.length > 0 ? sumKg(...extras) : null;
-    const pickupSum = extra === null || loads.some((l) => l === null) ? null : addKg(sumKg(...(loads as number[])), extra);
-    out.push({ source: s.name, total: s.weights.total, extra, pickupSum, extraFrom: extra === null ? null : extraFromOf(index) });
+    const weights = arrayWeights(s.weights.total, s.pickups.map((p) => extraOf(index, p.which)));
+    out.push({ ...weights, source: s.name, extraFrom: weights.typed ? extraFromOf(index) : null });
   }
   return out;
 }
@@ -225,16 +302,16 @@ export function extraTableRows(rows: readonly RiggingRow[], dash: string): strin
 
 /** The columns of the array weights table. The typed and summed columns appear only when an additional weight is in use. */
 export const weightTableColumns = (used: boolean): string[] =>
-  used ? ['Array', 'Soundvision Array Weight (kg)', 'Additional weight (kg)', 'Total (kg)'] : ['Array', 'Soundvision Array Weight (kg)'];
+  used ? ['Array', 'Soundvision Array Weight (kg)', 'Additional weight (kg)', 'Total weight (kg)'] : ['Array', 'Soundvision Array Weight (kg)'];
 export const weightTableWidthsMm = (used: boolean): number[] => (used ? [40, 58, 44, 50] : [120, 72]);
 
-/** The rows of the array weights table. The total is the report's figure, always shown as its own item. `dash` stands for a figure that is not stated. */
+/** The rows of the array weights table. The total is the report's array weight plus the additional weight, always shown as its own item. `dash` stands for a figure that is not stated. */
 export function weightTableRows(weights: readonly RiggingWeight[], used: boolean, dash: string): string[][] {
   return weights.map((w) => {
-    const total = w.total === null ? dash : kgText(w.total);
-    if (!used) return [w.source, total];
-    if (w.extra === null) return [w.source, total, 'none', total];
-    return [weightArrayName(w.source, w.extraFrom), total, `${kgText(w.extra)}${TYPED_MARK}`, w.pickupSum === null ? dash : `${kgText(w.pickupSum)}${TYPED_MARK}`];
+    const array = w.array === null ? dash : kgText(w.array);
+    if (!used) return [w.source, array];
+    if (!w.typed) return [w.source, array, 'none', array];
+    return [weightArrayName(w.source, w.extraFrom), array, `${kgText(w.additional)}${TYPED_MARK}`, w.total === null ? dash : `${kgText(w.total)}${TYPED_MARK}`];
   });
 }
 
@@ -251,7 +328,7 @@ export interface FixationRow {
 }
 
 /**
- * One row per fixation of every array that states them, in report order, with the numbers as printed (no ground
+ * One row per fixation of every array that states them, in report order, with the numbers as printed (no build level
  * offset). `include` works as for riggingRows.
  */
 export function riggingFixations(sources: readonly ArraySource[], include?: ReadonlySet<number>): FixationRow[] {
@@ -263,9 +340,19 @@ export function riggingFixations(sources: readonly ArraySource[], include?: Read
   return rows;
 }
 
-/** A ground offset typed by the user: blank means 0, anything that is not a number is rejected. A comma is a decimal point, and "m" may follow. */
+const OFFSET_SHAPE: FigureShape = { signed: true, ints: 4, decimals: 2 };
+
+/** What may still become an offset while it is being written. */
+export const isTypingOffset = (text: string): boolean => /^-?\d{0,4}(\.\d{0,2})?$/.test(text);
+
+const inOffsetLimit = (n: number): boolean => Math.abs(n) <= OFFSET_LIMIT.hard;
+
+/** A build level offset typed by the user: blank means 0, anything that is not digits and a point, at most 2 decimals, or is over the hard limit, is rejected. */
 export function parseOffset(text: string): number | null {
-  const t = readTyped(text, 'm');
-  if (t === '') return 0;
-  return /^-?\d+(?:\.\d+)?$/.test(t) ? Number(t) : null;
+  if (readTyped(text) === '') return 0;
+  const n = readFigure(text, OFFSET_SHAPE);
+  return n !== null && inOffsetLimit(n) ? n : null;
 }
+
+/** What an offset box holds. A blank box is no offset, and is no problem. */
+export const checkOffset = (text: string): TypedState => judgeFigure(text, OFFSET_SHAPE, inOffsetLimit, isTypingOffset, overSoft(OFFSET_LIMIT));

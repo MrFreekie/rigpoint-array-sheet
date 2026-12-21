@@ -1,15 +1,37 @@
-// The cable patch plan: for each enclosure row of an array, a feeder and a way, each one digit. It is notes only. Nothing here
-// counts feeders or ways, checks them against anything or works out a load or a length. The colours are the resistor code,
-// so a digit can also be read from a colour chip across a stage.
+// The cable patch plan: for each enclosure row of an array, a feeder (a multicore, loom or bundle cable number) and a way, each a
+// short piece of text. It is notes only. Nothing here counts feeders or ways, checks them against anything, warns about a repeat or a
+// gap, or works out a load or a length. A single digit also shows as a colour chip, the resistor code, so it can be read across a stage.
 
 import { matchByName } from './compare';
 import type { Report } from './types';
 
-/** The ten values a feeder or a way can take, in the order the dropdown lists them. Blank is also allowed. */
+/** The longest feeder or way, in characters. A value of this length such as MC12-3 or LOOM12 fits the Feeder and Way columns of a pocket card at 7 pt; a run of the widest capitals does not and is cut with an ellipsis. */
+export const PATCH_MAX = 6;
+
+/** The ten digits that have a colour chip, in the order of the resistor code. */
 export const PATCH_DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'] as const;
 export type PatchDigit = (typeof PATCH_DIGITS)[number];
-/** A feeder or a way as stored: one digit, or blank for nothing chosen. */
-export type PatchValue = PatchDigit | '';
+/** A feeder or a way as typed: up to PATCH_MAX characters, or blank for nothing typed. */
+export type PatchValue = string;
+
+/** True when `text` is one of the ten digits that have a colour chip. */
+export const isPatchDigit = (text: string): text is PatchDigit => (PATCH_DIGITS as readonly string[]).includes(text);
+
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u001f\u007f]/g;
+
+/** Cut to `PATCH_MAX` characters without leaving half of a character that takes two. */
+const cut = (text: string): string => {
+  const out = text.slice(0, PATCH_MAX);
+  const last = out.charCodeAt(out.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? out.slice(0, -1) : out;
+};
+
+/** A feeder or a way as it is being typed: no control characters, no space at the start, at most PATCH_MAX characters. A space at the end stays so the next character can follow it. */
+export const typedPatch = (text: string): string => cut(text.replace(CONTROL, '').replace(/^\s+/, ''));
+
+/** A feeder or a way as it is kept, printed and saved: what is typed with no space at either end. */
+export const cleanPatch = (text: string): string => cut(text.replace(CONTROL, '').trim()).trim();
 
 /** The feeder and the way of one enclosure row. */
 export interface PatchRow {
@@ -19,12 +41,13 @@ export interface PatchRow {
 
 export type PatchField = keyof PatchRow;
 
+/** The rows as they are kept, printed and saved. */
+export const cleanPatchRows = (rows: readonly PatchRow[]): PatchRow[] => rows.map((r) => ({ feeder: cleanPatch(r.feeder), way: cleanPatch(r.way) }));
+
 const EMPTY_PATCH_ROW: PatchRow = { feeder: '', way: '' };
 
-export const isPatchValue = (v: unknown): v is PatchValue => v === '' || (typeof v === 'string' && (PATCH_DIGITS as readonly string[]).includes(v));
-
 /** True when a row has a feeder or a way. */
-const patchRowUsed = (r: PatchRow): boolean => r.feeder !== '' || r.way !== '';
+const patchRowUsed = (r: PatchRow): boolean => cleanPatch(r.feeder) !== '' || cleanPatch(r.way) !== '';
 
 /** True when any row of a patch has a feeder or a way. */
 export const patchUsed = (rows: readonly PatchRow[]): boolean => rows.some(patchRowUsed);

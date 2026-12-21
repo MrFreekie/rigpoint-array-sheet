@@ -2,14 +2,14 @@
 // Venue. A change shows on the plot at once. In a read-only file they open to be looked at and change nothing.
 
 import { useId } from 'react';
-import { isTypingExtra } from '../engine/extra-weight';
+import { checkExtra } from '../engine/extra-weight';
+import { ADDITIONAL_WEIGHT_LIMIT, COORD_XY_LIMIT, COORD_Z_LIMIT } from '../engine/typed-limits';
 import {
   CABLE_PICKS_MAX,
   cleanPointText,
   CUSTOM_POINTS_MAX,
-  isTypingCoord,
-  isValidCoord,
-  isValidPointWeight,
+  checkCoord,
+  checkCoordZ,
   lineChoices,
   newCablePick,
   newCustomPoint,
@@ -80,7 +80,6 @@ export function CablePicksDialog({ picks, points, placed, prefix = 'CP', symbolV
           const own = cables[at];
           const twin = pick.mirror ? cables[at + 1] : undefined;
           const label = own?.label ?? `${prefix}${at + 1}`;
-          const bad = !isValidPointWeight(pick.weight);
           const lineSelect = (which: 'a' | 'b', name: string) => {
             const ref = pick[which];
             const known = ref === null || choices.some((c) => refKey(c.ref) === refKey(ref));
@@ -120,10 +119,11 @@ export function CablePicksDialog({ picks, points, placed, prefix = 'CP', symbolV
                     inputMode="decimal"
                     value={pick.weight}
                     disabled={locked}
-                    aria-invalid={bad}
                     unit="kg"
-                    typing={isTypingExtra}
+                    check={checkExtra}
                     example="12.5"
+                    limit={ADDITIONAL_WEIGHT_LIMIT.limitText}
+                    soft={ADDITIONAL_WEIGHT_LIMIT.softText}
                     onText={(text) => set(i, { weight: text })}
                   />
                 </label>
@@ -181,10 +181,11 @@ export function CustomPointsDialog({ points, placed, otherLabels = [], symbolVal
       aria-label={axis === 'z' ? `Z height (m), point ${i + 1}` : `${axis.toUpperCase()} (m), point ${i + 1}`}
       value={value}
       disabled={locked}
-      aria-invalid={!isValidCoord(value)}
       unit="m"
-      typing={isTypingCoord}
+      check={axis === 'z' ? checkCoordZ : checkCoord}
       example="12.5"
+      limit={(axis === 'z' ? COORD_Z_LIMIT : COORD_XY_LIMIT).limitText}
+      soft={(axis === 'z' ? COORD_Z_LIMIT : COORD_XY_LIMIT).softText}
       onText={(text) => set(i, { [axis]: text })}
     />
   );
@@ -240,10 +241,11 @@ export function CustomPointsDialog({ points, placed, otherLabels = [], symbolVal
                       aria-label={`Weight (kg), point ${i + 1}`}
                       value={p.weight}
                       disabled={locked}
-                      aria-invalid={!isValidPointWeight(p.weight)}
                       unit="kg"
-                      typing={isTypingExtra}
+                      check={checkExtra}
                       example="12.5"
+                      limit={ADDITIONAL_WEIGHT_LIMIT.limitText}
+                    soft={ADDITIONAL_WEIGHT_LIMIT.softText}
                       onText={(text) => set(i, { weight: text })}
                     />
                   </td>

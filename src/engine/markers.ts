@@ -1,8 +1,9 @@
 // The pickup symbols of the rigging plot: four shapes, picked for each pickup. Each shape has a value written for it, such
-// as "1 t", set once for the whole job in Settings. A symbol is a guide only. Nothing here works out a load.
+// as "1 t", set once for the whole job in Settings. A symbol is a guide only. The one comparison made with it is the rating flag:
+// the report's own array weight against the rating written for a pickup's symbol. Nothing here works out a load.
 
 import { matchByName } from './compare';
-import { pickupWord, type PickupWord, type Report } from './types';
+import { pickupWord, type ArraySource, type PickupWord, type Report } from './types';
 
 /** The four symbols: 2 ton, 1 ton (the default), half ton and quarter ton. Metric tonnes. */
 export const SHAPES = ['two', 'one', 'half', 'quarter'] as const;
@@ -37,8 +38,67 @@ export function symbolValue(values: Readonly<Record<Shape, string>>, shape: Shap
   return cleanSymbolValue(values[shape]).trim() || DEFAULT_SYMBOL_VALUES[shape];
 }
 
+/** True when the value written for a shape is the one Settings starts with, so nobody typed it. */
+export const isDefaultSymbolValue = (values: Readonly<Record<Shape, string>>, shape: Shape): boolean => symbolValue(values, shape) === DEFAULT_SYMBOL_VALUES[shape];
+
 export const sameSymbolValues = (a: Readonly<Record<Shape, string>>, b: Readonly<Record<Shape, string>>): boolean =>
   SHAPES.every((shape) => symbolValue(a, shape) === symbolValue(b, shape));
+
+/**
+ * The rating written for a symbol, in kilograms. It is read in two forms only, "N t" (metric tonnes) and "N kg", where N may have
+ * a point decimal, ignoring case and the space. Any other text, a rating of 0 and a blank give null: no rating.
+ */
+export function ratingKg(text: string): number | null {
+  const m = /^(\d+(?:\.\d+)?)\s*(t|kg)$/i.exec(text.trim());
+  if (!m) return null;
+  const n = Number(m[1]);
+  // A tonne is 1000 kg, rounded to the gram so that 1.1 t is 1100 kg and not 1100.0000000000002.
+  const kg = (m[2] ?? '').toLowerCase() === 't' ? Math.round(n * 1e6) / 1e3 : n;
+  return kg > 0 ? kg : null;
+}
+
+/** What the rating comparison finds for one pickup. */
+export interface RatingFlag {
+  /** Position in the report of the array. */
+  arrayIndex: number;
+  which: PickupSide;
+  /** The value written for the pickup's symbol, as typed in Settings. */
+  symbol: string;
+  /** The rating that value reads as, or null when it cannot be read. */
+  ratingKg: number | null;
+  /** True when the report's total array weight is over the rating. Never true without a rating and a stated total. */
+  over: boolean;
+  /** The report's total array weight, the figure compared with the rating, or null when the report does not state it. Typed weights are not in it. */
+  arrayKg: number | null;
+  /** True when the value is the one Settings starts with and nobody typed it, so the page says "default" beside it. */
+  isDefault: boolean;
+}
+
+/** The value written for the symbol of a pickup of the array at this position in the report. */
+export type SymbolOf = (arrayIndex: number, side: PickupSide) => string;
+
+/**
+ * One entry for each pickup of each array, in report order: the value written for its symbol, the rating that reads as, and
+ * whether the report's own total array weight is over it. A design guide only. Additional weights typed in the app are not
+ * counted, and an unreadable value gives no flag.
+ */
+export function ratingFlags(sources: readonly ArraySource[], symbolOf: SymbolOf, isDefaultOf: (arrayIndex: number, side: PickupSide) => boolean = () => false): RatingFlag[] {
+  return sources.flatMap((s, arrayIndex) =>
+    s.pickups.map((p) => {
+      const symbol = symbolOf(arrayIndex, p.which);
+      const rating = ratingKg(symbol);
+      return { arrayIndex, which: p.which, symbol, ratingKg: rating, over: rating !== null && s.weights.total !== null && s.weights.total > rating, arrayKg: s.weights.total, isDefault: isDefaultOf(arrayIndex, p.which) };
+    }),
+  );
+}
+
+/** The flag of a pickup, looked up by its array's position in the report and its side. A pickup the flags do not hold has none. */
+export type RatingOf = (arrayIndex: number, side: PickupSide) => RatingFlag | null;
+
+export function ratingLookup(flags: readonly RatingFlag[]): RatingOf {
+  const byPickup = new Map(flags.map((f) => [`${f.arrayIndex}:${f.which}`, f]));
+  return (arrayIndex, side) => byPickup.get(`${arrayIndex}:${side}`) ?? null;
+}
 
 export interface Marker {
   shape: Shape;

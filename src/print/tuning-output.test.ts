@@ -2,7 +2,9 @@
 
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
+import { withTitle } from '../files/doc';
 import { suggestedTuningName } from '../files/file-name';
+import { findMirrors } from '../engine/symmetry';
 import { readPdfItems } from '../files/pdf-items';
 import { parseFixture } from '../testing/fixtures';
 import { newDoc, type Doc } from '../ui/document';
@@ -13,6 +15,7 @@ import { cardContent } from './card-content';
 import { CREDIT_TEXT, printFooter } from './footer';
 import { panelHeader } from './panel-header';
 import { renderPdf } from './pdf-export';
+import { MISSING_TUNING_SENTENCE, TUNING_GROUP_KEY, TUNING_NOT_READ_SENTENCE } from './small-print';
 import { layoutTuningPages } from './tuning-layout';
 import { renderTuningPdf } from './tuning-pdf';
 
@@ -20,7 +23,7 @@ const FOOTER = printFooter({ appVersion: '0.1.0', soundvisionVersion: '2026.3.1'
 
 function sampleDoc(name: 'a' | 'e' = 'a'): Doc {
   const doc = newDoc(parseFixture(name), `${name}.pdf`);
-  doc.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme Audio', zAxisZero: 'Arena floor', defaultOffset: '', origin: 'DSE', sideLabels: true, gridM: 10, notes: '', showDate: '', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', logo: '' };
+  doc.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme Audio', zAxisZero: 'Arena floor', origin: 'DSE', sideLabels: true, gridM: 10, notes: '', showDate: '', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', logo: '' };
   return doc;
 }
 
@@ -35,15 +38,25 @@ describe('layoutTuningPages', () => {
     const pages = layoutTuningPages(input, estimateWidth, geometry);
     expect(pages).toHaveLength(1);
     const all = texts(pages[0]!.ops);
-    expect(all).toEqual(expect.arrayContaining(['Tuning sheet', 'Main stage · Grand Hall', 'Array', 'Delay', 'Gain', 'Autofilter', 'LF Contour', 'Zoom']));
+    expect(all).toEqual(expect.arrayContaining(['Tuning sheet', 'Main stage · Venue: Grand Hall', 'Array', 'Delay', 'Gain', 'Autofilter', 'LF Contour', 'Zoom']));
     expect(all).toEqual(expect.arrayContaining(['KARA II L Main', '180 Hz, 2 dB', '4.17 ms', 'SUBS: 4 ms', 'SUBS: -2 dB', CREDIT_TEXT]));
     expect(all.some((t) => t.includes('Page 1 of 1'))).toBe(true);
+  });
+
+  it('has the footnote that says what a blank cell means, on the last page only', () => {
+    const one = texts(layoutTuningPages(input, estimateWidth, geometry)[0]!.ops);
+    expect(one).toContain(MISSING_TUNING_SENTENCE);
+    const many = { ...input, rows: [...input.rows, ...input.rows, ...input.rows] };
+    const pages = layoutTuningPages(many, estimateWidth, { width: 842, height: 595, font: 9, margin: 28 });
+    expect(pages.length).toBeGreaterThan(1);
+    pages.forEach((p, n) => expect(texts(p.ops).includes(MISSING_TUNING_SENTENCE)).toBe(n === pages.length - 1));
   });
 
   it('holds a row for every array that is not deleted, and nothing from the FIR or air lines', () => {
     const all = texts(layoutTuningPages(input, estimateWidth, geometry)[0]!.ops);
     for (const r of input.rows) expect(all).toContain(r.cells[0]![0]!.text);
-    expect(all.join(' ')).not.toMatch(/FIR|Air compensation/);
+    // The only mention is the sentence that says the app does not read them.
+    expect(all.filter((t) => /FIR|Air compensation/.test(t))).toEqual([TUNING_NOT_READ_SENTENCE]);
   });
 
   it('runs onto more pages when a page height is given, repeating the heading row and numbering the pages', () => {
@@ -103,8 +116,8 @@ describe('a table wider than the page', () => {
     expect(column('Autofilter')).toEqual(['Reduced latency', '(Disabled LF filters)']);
   });
 
-  it('gives the Z-axis zero a line of its own, whole, under the details', () => {
-    const zero = 'Z-axis zero: ' + 'Arena floor at the front of house, '.repeat(2).trim();
+  it('gives the Soundvision Z zero a line of its own, whole, under the details', () => {
+    const zero = 'Soundvision Z zero: ' + 'Arena floor at the front of house, '.repeat(2).trim();
     const sheet = layoutTuningPages({ header: { ...header, details: 'Example Arena', zero }, rows: [row], footer: () => 'footer' }, estimateWidth, { width: 640, height: null, font: 9, margin: 28 })[0]!;
     const lines = texts(sheet.ops);
     expect(lines).toContain(zero);
@@ -112,10 +125,17 @@ describe('a table wider than the page', () => {
     expect(lines.join(' ')).not.toContain('…');
   });
 
-  it('wraps a Z-axis zero that is longer than the line, and never cuts it', () => {
-    const zero = 'Z-axis zero: ' + 'Arena floor at the front of house, '.repeat(12).trim();
+  it('gives the line that a newer revision replaced the sheet a line of its own, only when it did', () => {
+    const replaced = 'This revision was replaced by a newer one.';
+    const sheet = layoutTuningPages({ header: { ...header, details: 'Example Arena', replaced }, rows: [row], footer: () => 'footer' }, estimateWidth, { width: 640, height: null, font: 9, margin: 28 })[0]!;
+    expect(texts(sheet.ops)).toContain(replaced);
+    expect(texts(page.ops)).not.toContain(replaced);
+  });
+
+  it('wraps a Soundvision Z zero that is longer than the line, and never cuts it', () => {
+    const zero = 'Soundvision Z zero: ' + 'Arena floor at the front of house, '.repeat(12).trim();
     const sheet = layoutTuningPages({ header: { ...header, details: 'Example Arena', zero }, rows: [row], footer: () => 'footer' }, estimateWidth, { width: 640, height: null, font: 9, margin: 28 })[0]!;
-    const lines = texts(sheet.ops).filter((t) => zero.includes(t) && t.length > 10);
+    const lines = texts(sheet.ops).filter((t) => zero.includes(t) && t.length > 5);
     expect(lines.length).toBeGreaterThan(1);
     expect(lines.join(' ')).toBe(zero);
     expect(texts(sheet.ops).join(' ')).not.toContain('…');
@@ -194,7 +214,32 @@ describe('the tuning sheet stays out of the other outputs', () => {
 describe('suggestedTuningName', () => {
   it('is the show, the revision and Tuning sheet', () => {
     expect(suggestedTuningName('Main stage', '', 'pdf')).toBe('Main stage - Tuning sheet.pdf');
-    expect(suggestedTuningName('Main stage.xmlp', 'B', 'png')).toBe('Main stage - Rev B - Tuning sheet.png');
+    expect(suggestedTuningName('Main stage.xmlp', 'Rev B', 'png')).toBe('Main stage - Rev B - Tuning sheet.png');
     expect(suggestedTuningName('a/b: c', '', 'pdf')).toBe('a b c - Tuning sheet.pdf');
+  });
+});
+
+describe('what the tuning sheet says under the table', () => {
+  const doc = sampleDoc();
+  const input = { header: panelHeader(doc), rows: tuningRows(doc), footer: (n: number, total: number) => `${FOOTER} · Page ${n} of ${total}` };
+  it('says what is not read, and keys the smaller lines only when a row has one', () => {
+    expect(TUNING_NOT_READ_SENTENCE).toBe('FIR and air compensation are not read by the app. Take them from the Soundvision report.');
+    expect(TUNING_GROUP_KEY).toBe('A smaller line is the delay or gain of the Soundvision group named.');
+    const one = texts(layoutTuningPages(input, estimateWidth, geometry)[0]!.ops);
+    expect(one).toEqual(expect.arrayContaining([MISSING_TUNING_SENTENCE, TUNING_NOT_READ_SENTENCE, TUNING_GROUP_KEY]));
+    const plain = { ...input, rows: input.rows.map((r) => ({ ...r, cells: r.cells.map((c) => c.filter((l) => !l.small)) })) };
+    const without = texts(layoutTuningPages(plain, estimateWidth, geometry)[0]!.ops);
+    expect(without).toContain(TUNING_NOT_READ_SENTENCE);
+    expect(without).not.toContain(TUNING_GROUP_KEY);
+  });
+
+  it('names the array a mirror partner mirrors when the card of the pair carries a typed title', () => {
+    const doc = newDoc(parseFixture('e'), 'e.pdf');
+    const pair = findMirrors(doc.result.report.sources, new Set());
+    const [shown, mirror] = [...pair][0]!;
+    const plain = tuningRows(doc).find((r) => r.index === mirror)!;
+    expect(plain.cells[0]!.some((l) => l.text.startsWith('Mirror of'))).toBe(false);
+    const titled = tuningRows(withTitle(doc, shown, 'Main left')).find((r) => r.index === mirror)!;
+    expect(titled.cells[0]!.map((l) => l.text)).toContain(`Mirror of ${doc.result.report.sources[shown]!.name}`);
   });
 });

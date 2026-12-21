@@ -1,83 +1,67 @@
-import { useId, useRef, useState, type InputHTMLAttributes } from 'react';
-import { figureBeforePartialUnit, looksGrouped, readTyped, type TypedUnit } from '../engine/typed-number';
+import { useId, useState, type InputHTMLAttributes } from 'react';
+import { typedMessage, type TypedState, type TypedUnit } from '../engine/typed-number';
 
 interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'type' | 'value'> {
   value: string;
-  /** The unit of the figure. It may follow what is typed or pasted (12.5 kg) and is taken off. */
+  /** The unit of the figure. The label shows it, and the person never types it. */
   unit: TypedUnit;
-  /** True for what may be kept while the figure is being written, as the engine's isTyping functions say. */
-  typing: (text: string) => boolean;
+  /** What the box holds, as the engine's check functions say. */
+  check: (text: string) => TypedState;
   /** A short example of a figure the box takes, for the message. */
   example: string;
+  /** How many decimals the box takes, for the message when a figure has too many. Two unless it says otherwise. */
+  decimals?: number;
+  /** What the box takes, for the message when a figure is outside it, such as "0 to 100000 kg". */
+  limit: string;
+  /** What the box says beside a figure that is used but over its soft limit. Blank for a box with none. */
+  soft?: string | null;
+  /** What the sheet does with a box it cannot use, finishing the message. Blank unless the box says otherwise. */
+  consequence?: string;
   onText: (text: string) => void;
 }
 
-const UNIT_NAME: Record<TypedUnit, string> = { kg: 'kilograms', m: 'metres', deg: 'degrees' };
-
 /**
- * A box for a figure. A comma is read as a decimal point and the unit may follow the figure. Text that cannot be read is not
- * kept, and the box says so, with what was refused, until the next change that is kept or the person leaves the box.
- *
- * Two cases are judged with care, because a wrong figure must never be kept without a word. A figure written with a thousands
- * separator (1,250, a comma typed in the run) is refused and the box goes back to what it held before the keys now being typed, since the keys before it (1,2 then
- * 1,25) were already kept as small figures. A unit that is still being typed (12.5 then k, then g) is shown as typed and judged
- * when the box is left.
+ * A box for a figure: plain digits and a point, in the unit the label states. What is typed goes on to the document exactly as
+ * typed, so the box never changes a figure. Text that cannot be used, or a figure outside the limit, turns the box red and the
+ * message says what was typed and what the sheet does instead. Both come from what the box holds, not from a flag of its own, so
+ * the message stays after the person leaves the box and until a figure that can be used is typed. A figure over the soft limit is
+ * used: the box stays as it is, and a message that is not red stays beside it, so the person can check the figure. A start that may
+ * still become a figure (a lone minus, 12.) is not judged until the person leaves the box.
  */
-export function TypedInput({ value, unit, typing, example, onText, onBlur, onFocus, ...rest }: Props) {
+export function TypedInput({ value, unit, check, example, limit, decimals, soft = null, consequence = 'This box counts as blank.', onText, onBlur, onFocus, ...rest }: Props) {
   const id = useId();
-  const [refused, setRefused] = useState<string | null>(null);
-  const [draft, setDraft] = useState<string | null>(null);
-  // What the box held before the keys now being typed, so a refused figure can put it back (see above).
-  const runStart = useRef(value);
-  const running = useRef(false);
-  const commaTyped = useRef(false);
+  const [focused, setFocused] = useState(false);
+  const judged = check(value);
+  const state = judged === 'partial' ? (focused ? 'ok' : 'unreadable') : judged;
+  const refused = state === 'unreadable' || state === 'outside' ? state : null;
+  const checkText = state === 'soft' ? soft : null;
   return (
     <>
       <input
+        maxLength={20}
         {...rest}
         type="text"
-        value={draft ?? value}
-        aria-describedby={[rest['aria-describedby'], refused === null ? null : `${id}-refused`].filter(Boolean).join(' ') || undefined}
+        value={value}
+        aria-invalid={refused !== null}
+        aria-describedby={[rest['aria-describedby'], refused === null ? null : `${id}-refused`, checkText === null ? null : `${id}-check`].filter(Boolean).join(' ') || undefined}
         onFocus={(e) => {
-          running.current = false;
+          setFocused(true);
           onFocus?.(e);
         }}
-        onChange={(e) => {
-          const raw = e.target.value;
-          const shown = draft ?? value;
-          // Keys typed one after another are one run. A paste, or a key that replaces or edits the text, starts another.
-          if (!(running.current && raw.length === shown.length + 1 && raw.startsWith(shown))) {
-            runStart.current = value;
-            commaTyped.current = false;
-          }
-          running.current = true;
-          if (raw.includes(',')) commaTyped.current = true;
-          const read = readTyped(raw, unit);
-          const figure = figureBeforePartialUnit(raw, unit);
-          if (typing(read)) {
-            setRefused(null);
-            setDraft(null);
-            onText(read);
-          } else if (figure !== null && typing(readTyped(figure))) {
-            setRefused(null);
-            setDraft(raw);
-          } else {
-            setDraft(null);
-            setRefused(raw);
-            if (commaTyped.current && looksGrouped(read)) onText(runStart.current);
-          }
-        }}
+        onChange={(e) => onText(e.target.value)}
         onBlur={(e) => {
-          // A unit left unfinished is judged now: the box goes back to what it kept, and the message stays to say what was refused.
-          running.current = false;
-          setRefused(draft);
-          setDraft(null);
+          setFocused(false);
           onBlur?.(e);
         }}
       />
       {refused === null ? null : (
         <span id={`${id}-refused`} role="alert" className="field-error">
-          {`"${refused.slice(0, 20)}" was not kept. Type a number of ${UNIT_NAME[unit]}, such as ${example}.`}
+          {typedMessage(refused, value, { unit, example, limit, then: consequence, ...(decimals === undefined ? {} : { decimals }) })}
+        </span>
+      )}
+      {checkText === null ? null : (
+        <span id={`${id}-check`} role="status" className="field-check" data-testid="check-this-figure">
+          {checkText}
         </span>
       )}
     </>

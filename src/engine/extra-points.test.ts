@@ -143,7 +143,8 @@ describe('a custom point', () => {
 
   it('accepts only metres with at most two decimals, a minus for the other side, within the limit', () => {
     expect(parseCoord('-12.5')).toBe(-12.5);
-    expect(parseCoord('3,25')).toBe(3.25);
+    expect(parseCoord('3.25')).toBe(3.25);
+    expect(parseCoord('3,25')).toBeNull();
     expect(parseCoord('−4')).toBe(-4);
     expect(parseCoord('-0')).toBe(0);
     for (const bad of ['', '1.234', 'abc', '10000', '1e3']) expect(parseCoord(bad)).toBeNull();

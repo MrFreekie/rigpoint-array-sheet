@@ -27,7 +27,7 @@ test('an auto cable pick from two single pickups lands on the plot and in the ri
   await expect(table).toContainText('Mirror of CP1');
   await expect(table).toContainText('Auto cable picks and custom points');
   const saved = await save(page);
-  expect(saved.json['format']).toBe('arraysheet/27');
+  expect(saved.json['format']).toBe('arraysheet/28');
   expect(saved.json['cable_picks']).toEqual([expect.objectContaining({ weight: '150', mirror: true, shape: 'half' })]);
 });
 
@@ -44,9 +44,12 @@ test('a custom point takes its typed name and place, and C1 when it has no name'
   await dialog.getByLabel('Notes, point 1').fill('Delay feed');
   await dialog.getByLabel('X (m), point 2').fill('2');
   await dialog.getByLabel('Y (m), point 2').fill('3');
-  // Only a coordinate can be typed.
+  // Only a coordinate can be typed: anything else stays in the box, red.
   await dialog.getByLabel('Y (m), point 2').pressSequentially('x');
-  await expect(dialog.getByLabel('Y (m), point 2')).toHaveValue('3');
+  await expect(dialog.getByLabel('Y (m), point 2')).toHaveValue('3x');
+  await expect(dialog.getByLabel('Y (m), point 2')).toHaveAttribute('aria-invalid', 'true');
+  await dialog.getByLabel('Y (m), point 2').fill('3');
+  await expect(dialog.getByLabel('Y (m), point 2')).not.toHaveAttribute('aria-invalid', 'true');
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(preview(page)).toContainText('FOH');
   await expect(preview(page)).toContainText('C1');
@@ -67,9 +70,11 @@ test('a custom point can have a Z height, and a name that is another label on th
   await dialog.getByLabel('X (m), point 1').fill('4');
   await dialog.getByLabel('Y (m), point 1').fill('-6');
   await dialog.getByLabel('Z height (m), point 1').fill('4.2');
-  // Only a height can be typed.
+  // Only a height can be typed: anything else stays in the box, red.
   await dialog.getByLabel('Z height (m), point 1').pressSequentially('x');
-  await expect(dialog.getByLabel('Z height (m), point 1')).toHaveValue('4.2');
+  await expect(dialog.getByLabel('Z height (m), point 1')).toHaveValue('4.2x');
+  await expect(dialog.getByLabel('Z height (m), point 1')).toHaveAttribute('aria-invalid', 'true');
+  await dialog.getByLabel('Z height (m), point 1').fill('4.2');
   await expect(dialog.getByTestId('custom-name-warning')).toHaveCount(0);
   // PA1 is the label of an array pickup in this report.
   await dialog.getByLabel('Name, point 1').fill('PA1');
@@ -77,7 +82,7 @@ test('a custom point can have a Z height, and a name that is another label on th
   await dialog.getByLabel('Name, point 1').fill('Delay');
   await expect(dialog.getByTestId('custom-name-warning')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Close' }).click();
-  await expect(preview(page)).toContainText(/Custom point Z\s*4\.20\* m/);
+  await expect(preview(page)).toContainText(/Custom point\s*Z\s*4\.20\*\s*m/);
   await expect(page.getByTestId('rigging-extra-points')).toContainText('4.20*');
   const saved = await save(page);
   expect(saved.json['custom_points']).toEqual([expect.objectContaining({ name: 'Delay', z: '4.2' })]);

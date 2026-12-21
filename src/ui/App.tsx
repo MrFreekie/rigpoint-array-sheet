@@ -1,53 +1,51 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
-import { compareReports, type Change } from '../engine/compare';
-import { trackExtras } from '../engine/extra-weight';
-import { trackCarts } from '../engine/carts';
-import { trackPatches, type PatchField, type PatchValue } from '../engine/patch';
-import { symbolValue, trackMarkers, type Marker, type PickupSide } from '../engine/markers';
+import type { PatchField, PatchValue } from '../engine/patch';
+import type { Marker, PickupSide } from '../engine/markers';
 import { riggingFixations, riggingRows, riggingWeights } from '../engine/sheet';
 import type { ParseResult, Problem } from '../engine/types';
-import { openFileText, saveProblem, serialiseDoc } from '../files/array-file-io';
+import { blankedNote, blankedOnSave, openFileText, saveProblem, serialiseDoc } from '../files/array-file-io';
 import { isShowDate } from '../files/show-date';
 import { browserStore, readAutosave, writeAutosave, type Restorable } from '../files/autosave';
-import { deletedList, editKey, isDirty, isLocked, keepsHandle, markSaved, sameDocument, statusLocks } from '../files/doc';
+import { editKey, isDirty, isLocked, keepsHandle, markSaved, sameDocument, statusLocks } from '../files/doc';
 import { downloadBlob } from '../files/download';
 import { canShareFiles, shareFile } from '../files/share';
-import { localDateText, suggestedFileName, suggestedImageName, suggestedPdfName, suggestedPlotPdfName, suggestedTuningName } from '../files/file-name';
+import { localDateText, nameDate, suggestedFileName, suggestedImageName, suggestedPdfName, suggestedPlotPdfName, suggestedTuningName } from '../files/file-name';
 import { ensurePermission, fsAccessSupported, pickFileToOpen } from '../files/fs-access';
 import { idbStore } from '../files/kv';
 import { onLaunchFile } from '../files/launch';
 import { MAX_FILE_BYTES } from '../files/limits';
 import { addRecent, listRecent, removeRecent, sameHandle, type RecentFile } from '../files/recent';
-import { approvalOf } from '../files/approval';
+import { approvalOf, issuedGaps, issuedGapsText } from '../files/approval';
 import { nextRevision } from '../files/revision';
 import { saveText } from '../files/save-flow';
 import { takeSharedFile } from '../files/share-target';
 import { cardImageBlob } from '../print/array-image';
-import { cardContent, cardContext } from '../print/card-content';
+import { cardContent, cardContext, systemCartsLine } from '../print/card-content';
 import { printFooter } from '../print/footer';
-import { zAxisZeroLine } from '../print/panel-header';
 import { PrintSheet, type PrintOverflow } from '../print/PrintSheet';
 import { ArrayCard } from './ArrayCard';
 import { CompareDialog } from './CompareDialog';
+import { FOCUS_RETURN } from './Dialog';
 import type { CartSize } from '../engine/carts';
 import type { Shape } from '../engine/markers';
 import type { Underlay } from '../engine/underlay';
-import { fileTitle, newDoc, showTitle, STATUS_LABELS, updatedDoc, visibleProblems, extraOf, markerOf, withCartBreak, withCartReset, withCartSizes, withDeleted, withDepth, depthOf, withExtra, withPatch, withLayerHidden, withMarker, withNote, plotShown, withOnPlot, withPlotPrinted, withPlotShow, withPrinted, withSymbolValue, withSymbolValuesReset, withTitle, withUnderlay, withCablePicks, withCableBridges, withCustomPoints, type Doc, type Job, type PlotShow, type Status } from './document';
-import { JobForm } from './JobForm';
+import { fileTitle, issuedUnsaved, newDoc, showTitle, STATUS_LABELS, updatedDoc, visibleProblems, markerOf, withCartBreak, withCartReset, withCartSizes, withDeleted, settleDocWeights, withDepth, depthOf, withExtra, withPatch, withLayerHidden, withMarker, withNote, plotShown, withOnPlot, withPlotPrinted, withPlotShow, withPrinted, withSymbolValue, withSymbolValuesReset, withTitle, withUnderlay, withIssuedDate, withRevision, withCablePicks, withCableBridges, withCustomPoints, type Doc, type Job, type PlotShow, type Status } from './document';
+import { JobForm, REVISION_INPUT_ID } from './JobForm';
 import { NotesPanel } from './NotesPanel';
 import { reportFromFile } from './load-report';
 import { ProblemsPanel, ReadOkChip } from './ProblemsPanel';
 import { pointLabelOf, pointRowsOf } from '../print/plot-input';
-import { bridgeTable, bridgeWeightTable, cableBridges, withBridgeChanges, type CableBridge } from '../engine/cable-bridges';
-import { cablePickChanges, type CablePick, type CustomPoint } from '../engine/extra-points';
+import { bridgeTable, bridgeWeightTable, cableBridges, type CableBridge } from '../engine/cable-bridges';
+import type { CablePick, CustomPoint } from '../engine/extra-points';
+import { offeredRenames, updateChanges, updatedFrom, type RenamePair } from './update-changes';
 import { NOT_STATED } from './format';
 import { RecentFilesDialog } from './RecentFilesDialog';
-import { RiggingPlotPreview } from './RiggingPlotPreview';
+import { RiggingPlotPreview, type PlotExport } from './RiggingPlotPreview';
 import { RiggingSummary } from './RiggingSummary';
 import { SettingsDialog } from './SettingsDialog';
 import { TuningDialog } from './TuningDialog';
-import { extraFromFor, extraKgFor, sheetModel, type SheetEntry, type SheetModel } from './sheet-model';
+import { extraFromFor, extraKgFor, extrasShown, ratingOfFor, sheetModel, type SheetEntry, type SheetModel } from './sheet-model';
 import { ThemeButton } from './ThemeButton';
 import { UpdatePrompt } from './UpdatePrompt';
 
@@ -57,7 +55,10 @@ const isJson = (file: File) => file.type === 'application/json' || /\.json$/i.te
 interface PendingCompare {
   fresh: ParseResult;
   sourceName: string;
-  changes: Change[];
+  /** The arrays that went and the arrays that came with the same enclosures, which the person may say are the same array renamed. */
+  offered: RenamePair[];
+  /** Positions in the saved report of the offered pairs the person chose to treat as one. None to begin with. */
+  chosen: number[];
 }
 
 export function App() {
@@ -70,6 +71,9 @@ export function App() {
   // The browser would not keep the safety copy, so the person is told to save to a file.
   const [autosaveFailed, setAutosaveFailed] = useState<string | null>(null);
   const [compare, setCompare] = useState<PendingCompare | null>(null);
+  // The pairs the person chose to treat as one array, and the list of differences that follows from the choice.
+  const chosenRenames = useMemo(() => (compare ? compare.offered.filter((p) => compare.chosen.includes(p.from)) : []), [compare]);
+  const compareChanges = useMemo(() => (doc && compare ? updateChanges(doc, compare.fresh, compare.sourceName, chosenRenames) : []), [doc, compare, chosenRenames]);
   const [showMirrors, setShowMirrors] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [tuningOpen, setTuningOpen] = useState(false);
@@ -97,14 +101,29 @@ export function App() {
   const [cardsOff, setCardsOff] = useState(false);
   // The header menu on a narrow screen: Open and Save stay in view, the rest wait behind a Menu button.
   const [menuOpen, setMenuOpen] = useState(false);
-  // Escape closes the open menu wherever the focus is, not only inside the header.
+  const menuToggle = useRef<HTMLButtonElement>(null);
+  /** Closes the menu and, when the Menu button is on screen, puts focus back on it, so a button of the menu that is now hidden is not left holding it. */
+  const closeMenu = () => {
+    setMenuOpen(false);
+    const toggle = menuToggle.current;
+    if (toggle && toggle.getClientRects().length > 0) toggle.focus();
+  };
+  // Escape, or a tap outside the header, closes the open menu wherever the focus is, not only inside the header.
   useEffect(() => {
     if (!menuOpen) return;
-    const close = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false);
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeMenu();
     };
-    document.addEventListener('keydown', close);
-    return () => document.removeEventListener('keydown', close);
+    const outside = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && !target.closest('.header-actions, .header-menu-toggle')) setMenuOpen(false);
+    };
+    document.addEventListener('keydown', escape);
+    document.addEventListener('pointerdown', outside);
+    return () => {
+      document.removeEventListener('keydown', escape);
+      document.removeEventListener('pointerdown', outside);
+    };
   }, [menuOpen]);
   // Out of date as soon as the sheet changes.
   const toShare = waiting && waiting.from === doc ? waiting.file : null;
@@ -177,24 +196,38 @@ export function App() {
     }
   }
 
+  /** The footer of a file made for download or sharing, stamped now. */
+  const exportFooter = () =>
+    printFooter({
+      appVersion: __APP_VERSION__,
+      soundvisionVersion: doc?.result.report.document.version ?? null,
+      fileName: doc?.fileName ?? null,
+      defaultName: doc ? suggestedFileName(fileTitle(doc), doc.revision, nameDate(doc.revisionDate)) : '',
+      dirty,
+      printedAt: new Date(),
+      verb: 'Exported',
+    });
+
+  /**
+   * True when `what` may leave the app. An Issued sheet from a file that is not saved as it stands asks first, so the paper or the
+   * image matches a file that can be opened again. A Draft goes out as it is. Ctrl+P cannot be asked: its footer says (not saved).
+   */
+  function confirmIssued(what: string): boolean {
+    if (!doc || !issuedUnsaved(doc)) return true;
+    return window.confirm(`This sheet is ${STATUS_LABELS[doc.status]}, but the file is not saved as it stands. Save it first, so that ${what} matches a saved file. Press OK to carry on without saving, or Cancel to go back and save.`);
+  }
+
   async function saveImages(entries: readonly SheetEntry[], send = false) {
     if (!doc || entries.length === 0) return;
+    if (!confirmIssued(entries.length === 1 ? 'the image' : 'the images')) return;
     setBusy(true);
     setError(null);
     try {
       const ctx = cardContext(doc);
-      const footer = printFooter({
-        appVersion: __APP_VERSION__,
-        soundvisionVersion: doc.result.report.document.version,
-        fileName: doc.fileName,
-        defaultName: suggestedFileName(fileTitle(doc), doc.revision, localDateText()),
-        dirty,
-        printedAt: new Date(),
-        verb: 'Exported',
-      });
+      const footer = exportFooter();
       for (const entry of entries) {
         const blob = await cardImageBlob(cardContent(entry, ctx), { footer, draft: doc.status === 'draft', logo: doc.job.logo });
-        const name = suggestedImageName(showTitle(doc), entry.column.name);
+        const name = suggestedImageName(showTitle(doc), entry.column.name, doc.revision, nameDate(doc.revisionDate));
         // Share sends one card at a time.
         if (send) return await share(new File([blob], name, { type: 'image/png' }));
         downloadBlob(name, blob);
@@ -202,8 +235,8 @@ export function App() {
       }
       setNotice(
         entries.length === 1
-          ? `Saved ${entries[0]?.column.name} as an image.`
-          : `Saved ${entries.length} images. Your browser may ask whether to allow several downloads.`,
+          ? `Downloaded ${entries[0]?.column.name} as an image.`
+          : `Downloaded ${entries.length} images. Your browser may ask whether to allow several downloads.`,
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The images could not be made.');
@@ -215,8 +248,9 @@ export function App() {
   /** The PDF in one click: made on this device and downloaded, with no print window. */
   async function onDownloadPdf(plotOnly = false, send = false) {
     if (!doc || !model) return;
-    if (plotOnly ? !doc.result.ok || model.badOffsets : !printable) return;
+    if (plotOnly ? !doc.result.ok : !printable) return;
     // The plot and the summary alone: the cards are left out of the model, as in the print window.
+    if (!confirmIssued('the PDF')) return;
     const pdfModel = plotOnly ? sheetModel(doc, showMirrors, true) : model;
     setBusy(true);
     setError(null);
@@ -226,22 +260,14 @@ export function App() {
         doc,
         model: pdfModel,
         checks,
-        footer: printFooter({
-          appVersion: __APP_VERSION__,
-          soundvisionVersion: doc.result.report.document.version,
-          fileName: doc.fileName,
-          defaultName: suggestedFileName(fileTitle(doc), doc.revision, localDateText()),
-          dirty,
-          printedAt: new Date(),
-          verb: 'Exported',
-        }),
+        footer: exportFooter(),
       });
-      const name = (plotOnly ? suggestedPlotPdfName : suggestedPdfName)(fileTitle(doc), doc.revision, localDateText());
+      const name = (plotOnly ? suggestedPlotPdfName : suggestedPdfName)(fileTitle(doc), doc.revision, nameDate(doc.revisionDate));
       if (send) {
         await share(new File([bytes as BlobPart], name, { type: 'application/pdf' }));
       } else {
         downloadBlob(name, new Blob([bytes as BlobPart], { type: 'application/pdf' }));
-        setNotice(`Saved ${name}.`);
+        setNotice(`Downloaded ${name}.`);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The PDF could not be made.');
@@ -253,19 +279,12 @@ export function App() {
   /** The tuning sheet, on its own: a PDF or an image of the table in the Tuning dialog. The main PDF and the cards never hold it. */
   async function saveTuning(kind: 'pdf' | 'png') {
     if (!doc) return;
+    if (!confirmIssued('the tuning sheet')) return;
     setBusy(true);
     setError(null);
     try {
-      const footer = printFooter({
-        appVersion: __APP_VERSION__,
-        soundvisionVersion: doc.result.report.document.version,
-        fileName: doc.fileName,
-        defaultName: suggestedFileName(fileTitle(doc), doc.revision, localDateText()),
-        dirty,
-        printedAt: new Date(),
-        verb: 'Exported',
-      });
-      const name = suggestedTuningName(fileTitle(doc), doc.revision, kind, localDateText());
+      const footer = exportFooter();
+      const name = suggestedTuningName(fileTitle(doc), doc.revision, kind, nameDate(doc.revisionDate));
       if (kind === 'pdf') {
         const { renderTuningPdf } = await import('../print/tuning-pdf');
         const bytes = await renderTuningPdf({ doc, footer, checks });
@@ -274,7 +293,7 @@ export function App() {
         const { tuningImageBlob } = await import('../print/tuning-image');
         downloadBlob(name, await tuningImageBlob(doc, footer));
       }
-      setNotice(`Saved ${name}.`);
+      setNotice(`Downloaded ${name}.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : kind === 'pdf' ? 'The tuning sheet PDF could not be made.' : 'The tuning sheet image could not be made.');
     } finally {
@@ -283,12 +302,14 @@ export function App() {
   }
 
   function onPrint() {
+    if (!confirmIssued('the printout')) return;
     flushSync(() => setPrintedAt(new Date()));
     window.print();
   }
 
   /** The rigging plot and the rigging summary alone: the cards are left out while the print window is open. */
   function onPrintPlot() {
+    if (!confirmIssued('the printout')) return;
     flushSync(() => {
       setCardsOff(true);
       setPrintedAt(new Date());
@@ -378,18 +399,24 @@ export function App() {
   /** Save writes back to the file it came from; Save As (asNew) always asks where. Without the browser feature it downloads. */
   async function onSave(asNew: boolean) {
     if (!doc || locked) return;
-    const snapshot = doc;
-    const suggested = suggestedFileName(fileTitle(snapshot), snapshot.revision, localDateText());
     setError(null);
     // Saving it would leave a file with a date that no copy of the app can use.
-    if (snapshot.job.showDate !== '' && !isShowDate(snapshot.job.showDate)) {
+    if (doc.job.showDate !== '' && !isShowDate(doc.job.showDate)) {
       setNotice(null);
       setError('Show date is not a real date. Correct it or clear it under Show details, then save. Nothing was saved.');
       return;
     }
+    // An Issued sheet with no revision or no approver is allowed, but the person is told once, here where the file locks, what the sheet will print.
+    const gaps = issuedGapsText(issuedGaps(doc));
+    if (gaps && !window.confirm(`This Issued file will be read-only once saved. ${gaps} Press OK to save it anyway, or Cancel to go back and fill the gap.`)) return;
+    // An Issued sheet with no revision date gets today's on its first save, and keeps it.
+    const snapshot = withIssuedDate(doc, localDateText());
+    if (snapshot !== doc) setDoc(snapshot);
+    const suggested = suggestedFileName(fileTitle(snapshot), snapshot.revision, nameDate(snapshot.revisionDate));
     try {
       const outcome = await saveText({ text: serialiseDoc(snapshot, __APP_VERSION__), suggestedName: suggested, handle, asNew });
       if (outcome.kind === 'cancelled') return;
+      const blanked = blankedNote(blankedOnSave(snapshot));
       if (outcome.kind === 'denied') {
         setError(`The browser did not allow the app to write to ${outcome.name}. Nothing was saved. Try Save As.`);
         return;
@@ -398,12 +425,12 @@ export function App() {
       if (!cur || !sameDocument(cur, snapshot)) {
         // Another file was opened while this one was being written: leave the new document alone.
         if (outcome.kind === 'handle') void remember(outcome.handle);
-        setNotice(`Saved ${outcome.kind === 'handle' ? 'to' : 'as'} ${outcome.name}.`);
+        setNotice(`Saved ${outcome.kind === 'handle' ? 'to' : 'as'} ${outcome.name}.${blanked}`);
         return;
       }
       const key = editKey(snapshot);
       // Anything typed while a picker was open stays unsaved: only what was written counts as saved.
-      // A file written as approved or superseded locks the document if its status still says so.
+      // A file written as Issued locks the document if its status still says so.
       const lockNow = statusLocks(snapshot.status) && statusLocks(cur.status);
       setDoc((c) => (c ? markSaved(c, snapshot, outcome.name, key) : c));
       void browserStore.clear();
@@ -415,10 +442,10 @@ export function App() {
       }
       setNotice(
         lockNow
-          ? `Saved ${outcome.kind === 'handle' ? 'to' : 'as'} ${outcome.name}. It is ${STATUS_LABELS[snapshot.status].toLowerCase()}, so it is now read-only.`
+          ? `Saved ${outcome.kind === 'handle' ? 'to' : 'as'} ${outcome.name}. It is ${STATUS_LABELS[snapshot.status].toLowerCase()}, so it is now read-only.${blanked}`
           : outcome.kind === 'handle'
-            ? `Saved to ${outcome.name}.`
-            : `Saved as ${outcome.name}. Your browser puts it in its downloads folder unless it asks where.`,
+            ? `Saved to ${outcome.name}.${blanked}`
+            : `Saved as ${outcome.name}. Your browser puts it in its downloads folder unless it asks where.${blanked}`,
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The file could not be saved.');
@@ -442,22 +469,39 @@ export function App() {
 
   function onStatus(status: Status) {
     if (!doc) return;
-    if (statusLocks(status) && !window.confirm('Approved and superseded files are read-only once saved. To change one later you will need to create a new revision. Continue?')) return;
+    if (statusLocks(status) && !window.confirm('Issued files are read-only once saved. To change one later you will need to create a new revision. Continue?')) return;
     setDoc({ ...doc, status });
   }
 
   function createRevision() {
     if (!doc) return;
-    const revision = nextRevision(doc.revision);
-    // The approval belongs to the revision it was typed for, so the new draft starts without one.
-    setDoc({ ...doc, status: 'draft', revision, approvedBy: '', approvedOn: '', fileName: null, savedKey: null, locked: false, noPrint: doc.printOverride ?? doc.noPrint, printOverride: null, noPlot: doc.plotOverride ?? doc.noPlot, plotOverride: null, plotPrintOff: doc.plotPrintOverride ?? doc.plotPrintOff, plotPrintOverride: null, plotShow: plotShown(doc), plotShowOverride: null, markers: doc.markerOverride ?? doc.markers, markerOverride: null });
+    const stepped = nextRevision(doc.revision);
+    const revision = stepped ?? doc.revision;
+    // The approval belongs to the revision it was typed for, so the new draft starts without one. The date is today's.
+    setDoc({ ...doc, status: 'draft', revision, revisionDate: localDateText(), replaced: false, approvedBy: '', approvedOn: '', fileName: null, savedKey: null, locked: false, noPrint: doc.printOverride ?? doc.noPrint, printOverride: null, noPlot: doc.plotOverride ?? doc.noPlot, plotOverride: null, plotPrintOff: doc.plotPrintOverride ?? doc.plotPrintOff, plotPrintOverride: null, plotShow: plotShown(doc), plotShowOverride: null, markers: doc.markerOverride ?? doc.markers, markerOverride: null });
     // A new revision never writes over the file it came from: Save asks where.
     setHandle(null);
-    setNotice(`Revision ${revision} started as a draft. It is not saved yet. Save it to keep it under its new name.`);
+    // The refusal that asked for this new revision is answered.
+    setError(null);
+    if (stepped === null) {
+      // The app cannot tell what comes next, so the person types it, in the box that holds the revision.
+      setNotice(`A new revision was started as a draft, but the app cannot tell what follows "${doc.revision.slice(0, 20)}". Type the new revision in the Revision box under Show details. It is not saved yet.`);
+      window.setTimeout(() => document.getElementById(REVISION_INPUT_ID)?.focus(), 0);
+    } else {
+      setNotice(`${revision} started as a draft. It is not saved yet. Save it to keep it under its new name.`);
+    }
+  }
+
+  /** True when the file may be updated from a newer PDF. A locked file is refused, with a message asking for a new revision. */
+  function canUpdate(): boolean {
+    if (!doc || !locked) return true;
+    setNotice(null);
+    setError(`${STATUS_LABELS[doc.status]} files are read-only. Create a new revision, then update.`);
+    return false;
   }
 
   async function onUpdateChosen(file: File | undefined) {
-    if (!file || !doc) return;
+    if (!file || !doc || !canUpdate()) return;
     if (!isPdf(file)) {
       setError('That is not a PDF. Choose the newer report exported from Soundvision.');
       return;
@@ -477,11 +521,8 @@ export function App() {
         setError(`The new PDF was read, but the sheet could not be saved with it, so nothing was changed. ${problem}`);
         return;
       }
-      const reportChanges = compareReports(doc.result.report, fresh.report, new Set(deletedList(doc)), doc.titles, trackMarkers(doc.result.report, fresh.report, doc.markers).reset.map((r) => ({ array: r.array, side: r.side, value: symbolValue(doc.symbolValues, r.shape), fallback: symbolValue(doc.symbolValues, 'one') })), trackPatches(doc.result.report, fresh.report, doc.patches).reset, trackCarts(doc.result.report, fresh.report, doc.carts).reset, trackExtras(doc.result.report, fresh.report, doc.extras).reset).concat(cablePickChanges(doc.result.report, fresh.report, doc.cablePicks, doc.job.prefixCp));
-      // The cable bridges are kept as typed. They are listed with a difference in the report, and are not one themselves.
-      const changes = withBridgeChanges(reportChanges, doc.cableBridges);
-      if (changes.length === 0) setNotice(`${file.name} matches this file. There is nothing to update.`);
-      else setCompare({ fresh, sourceName: file.name, changes });
+      if (updateChanges(doc, fresh, file.name).length === 0) setNotice(`${file.name} matches this file. There is nothing to update.`);
+      else setCompare({ fresh, sourceName: file.name, offered: offeredRenames(doc, fresh), chosen: [] });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That file could not be read.');
     } finally {
@@ -491,9 +532,10 @@ export function App() {
 
   function applyUpdate() {
     if (!doc || !compare) return;
-    setDoc(updatedDoc(doc, compare.fresh, compare.sourceName));
+    const settled = updatedFrom(doc, compare.fresh, compare.sourceName, chosenRenames);
+    setDoc(settled.doc);
     setUndoStack([]);
-    setNotice(`Updated from ${compare.sourceName}. The file has unsaved changes.`);
+    setNotice(`Updated from ${compare.sourceName}. The file has unsaved changes.${settled.notice ? ` ${settled.notice}` : ''}`);
     setCompare(null);
   }
 
@@ -544,14 +586,23 @@ export function App() {
   const undoDelete = () => {
     const index = undoStack[undoStack.length - 1];
     if (index === undefined) return;
+    tellWeightsMoved(index);
     setDoc((d) => (d ? withDeleted(d, index, false) : d));
     setUndoStack((s) => s.slice(0, -1));
   };
+  /** Says so when restoring an array moves a weight typed on its mirror image to it. */
+  const tellWeightsMoved = (index: number) => {
+    const cur = docRef.current;
+    if (!cur || cur.locked) return;
+    const notice = settleDocWeights({ ...cur, deleted: { ...cur.deleted, [index]: false } }).notice;
+    if (notice) setNotice(notice);
+  };
   const restoreArray = (index: number) => {
+    tellWeightsMoved(index);
     setDoc((d) => (d ? withDeleted(d, index, false) : d));
     setUndoStack((s) => s.filter((i) => i !== index));
   };
-  const setRevision = (revision: string) => setDoc((d) => (d && !d.locked ? { ...d, revision } : d));
+  const setRevision = (revision: string) => setDoc((d) => (d ? withRevision(d, revision, localDateText()) : d));
   const setApproval = (patch: { approvedBy?: string; approvedOn?: string }) => setDoc((d) => (d && !d.locked ? { ...d, ...patch } : d));
 
   return (
@@ -577,7 +628,7 @@ export function App() {
             {doc ? (
               <span className="status-chip">
                 {STATUS_LABELS[doc.status]}
-                {doc.revision ? ` · Rev ${doc.revision}` : ''}
+                {doc.revision ? ` · ${doc.revision}` : ''}
               </span>
             ) : null}
             {doc?.result.ok && problems.length === 0 ? <ReadOkChip /> : null}
@@ -610,7 +661,9 @@ export function App() {
             aria-expanded={menuOpen}
             aria-controls="header-menu"
             data-testid="header-menu-toggle"
-            onClick={() => setMenuOpen((o) => !o)}
+            ref={menuToggle}
+            {...{ [FOCUS_RETURN]: '' }}
+            onClick={() => (menuOpen ? closeMenu() : setMenuOpen(true))}
           >
             {menuOpen ? 'Close menu' : 'Menu'}
           </button>
@@ -634,7 +687,7 @@ export function App() {
             id="header-menu"
             className={`header-menu${menuOpen ? ' open' : ''}`}
             onClick={(e) => {
-              if ((e.target as HTMLElement).closest('button')) setMenuOpen(false);
+              if ((e.target as HTMLElement).closest('button')) closeMenu();
             }}
           >
             <div className="header-group">
@@ -654,8 +707,10 @@ export function App() {
           <button
             type="button"
             className="button"
-            disabled={!doc || locked || busy}
-            onClick={() => updateInput.current?.click()}
+            disabled={!doc || busy}
+            onClick={() => {
+              if (canUpdate()) updateInput.current?.click();
+            }}
             title="Compare a newer Soundvision PDF with this file"
           >
             Update from PDF
@@ -676,7 +731,7 @@ export function App() {
               doc && !printable
                 ? printCount === 0 && doc.result.ok
                   ? 'Choose at least one array to print'
-                  : 'Fix the problems with the report or the ground offsets first'
+                  : 'Fix the problems with the report or the build level offsets first'
                 : 'Print, or save as PDF from the print window'
             }
           >
@@ -687,7 +742,7 @@ export function App() {
             className="button"
             disabled={!printable || busy}
             onClick={() => void onDownloadPdf()}
-            title={doc && !printable ? 'Fix the problems with the report or the ground offsets, and choose at least one array' : 'Download the PDF without opening the print window'}
+            title={doc && !printable ? 'Fix the problems with the report or the build level offsets, and choose at least one array' : 'Download the PDF without opening the print window'}
           >
             Download PDF
           </button>
@@ -697,7 +752,7 @@ export function App() {
               className="button"
               disabled={!printable || busy}
               onClick={() => void onDownloadPdf(false, true)}
-              title={doc && !printable ? 'Fix the problems with the report or the ground offsets, and choose at least one array' : 'Send the PDF to another app'}
+              title={doc && !printable ? 'Fix the problems with the report or the build level offsets, and choose at least one array' : 'Send the PDF to another app'}
             >
               Share PDF
             </button>
@@ -707,7 +762,7 @@ export function App() {
             className="button"
             disabled={!printable || busy}
             onClick={() => model && void saveImages(model.entries.filter((e) => e.print))}
-            title={doc && !printable ? 'Fix the problems with the report or the ground offsets, and choose at least one array' : 'Download one image for every array chosen for printing'}
+            title={doc && !printable ? 'Fix the problems with the report or the build level offsets, and choose at least one array' : 'Download one image for every array chosen for printing'}
           >
             Download Images ({printCount})
           </button>
@@ -842,7 +897,7 @@ export function App() {
             <h1 id="empty-heading">Open a Soundvision report</h1>
             <p>
               Choose the PDF report you exported from Soundvision, or drop it anywhere on this page. The app shows the array and rigging
-              information it states, exactly as printed. Apart from a few figures it works out from what you type (heights from your ground offset, an additional weight, an auto cable pick and the cable bridges), it does not calculate loads or check that a rig is safe.
+              information it states, exactly as printed. Apart from a few figures it works out from what you type (heights from your build level offset, an additional weight, an auto cable pick and the cable bridges), it does not calculate loads or test whether a rig is safe. It prints the rating you type for each pickup symbol beside the load, and flags a pickup when the report's total array weight is over that rating. The flag is a design guide only, not a check of the rig and not a working load limit.
             </p>
             <p>You can also open a file you saved from this app. Files are read on this device only. Nothing is uploaded.</p>
             <p>
@@ -881,14 +936,15 @@ export function App() {
             onPrinted={setPrinted}
             onOnPlot={setOnPlot}
             onPlotPrinted={setPlotPrinted}
-            onPrintPlot={doc.result.ok && !model?.badOffsets ? onPrintPlot : null}
-            onDownloadPlotPdf={doc.result.ok && !model?.badOffsets && !busy ? () => void onDownloadPdf(true) : null}
+            onPrintPlot={doc.result.ok ? onPrintPlot : null}
+            onDownloadPlotPdf={doc.result.ok && !busy ? () => void onDownloadPdf(true) : null}
             onPlotShow={setPlotShow}
             onUnderlay={setUnderlay}
             onLayer={setLayerHidden}
             onCablePicks={setCablePicks}
             onCustomPoints={setCustomPoints}
             onCableBridges={setCableBridges}
+            plotExport={{ footer: exportFooter, checks, confirm: confirmIssued }}
             onImage={(entry) => void saveImages([entry])}
             onShare={canShare ? (entry) => void saveImages([entry], true) : undefined}
           />
@@ -925,10 +981,18 @@ export function App() {
         <TuningDialog doc={doc} locked={locked} busy={busy} onPdf={() => void saveTuning('pdf')} onImage={() => void saveTuning('png')} onClose={() => setTuningOpen(false)} />
       ) : null}
       {compare ? (
-        <CompareDialog changes={compare.changes} sourceName={compare.sourceName} onUpdate={applyUpdate} onKeep={() => setCompare(null)} />
+        <CompareDialog
+          changes={compareChanges}
+          sourceName={compare.sourceName}
+          offered={compare.offered}
+          chosen={compare.chosen}
+          onChoose={(from, on) => setCompare({ ...compare, chosen: on ? [...compare.chosen, from] : compare.chosen.filter((f) => f !== from) })}
+          onUpdate={applyUpdate}
+          onKeep={() => setCompare(null)}
+        />
       ) : null}
     </div>
-    {doc && printable && model ? (
+    {doc && model && (printable || (cardsOff && doc.result.ok)) ? (
       <PrintSheet
         doc={doc}
         model={model}
@@ -937,7 +1001,7 @@ export function App() {
           appVersion: __APP_VERSION__,
           soundvisionVersion: doc.result.report.document.version,
           fileName: doc.fileName,
-          defaultName: suggestedFileName(fileTitle(doc), doc.revision, localDateText()),
+          defaultName: suggestedFileName(fileTitle(doc), doc.revision, nameDate(doc.revisionDate)),
           dirty,
           printedAt,
         })}
@@ -987,11 +1051,12 @@ interface ReportProps {
   onCablePicks: (picks: CablePick[]) => void;
   onCustomPoints: (points: CustomPoint[]) => void;
   onCableBridges: (bridges: CableBridge[]) => void;
+  plotExport: PlotExport;
   onImage: (entry: SheetEntry) => void;
   onShare?: ((entry: SheetEntry) => void) | undefined;
 }
 
-function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo, onRestore, showMirrors, onShowMirrors, locked, onJob, onStatus, onRevision, onApproval, onOffset, onTitle, onNote, onMarker, onExtra, onDepth, onPatch, onCartBreak, onCartReset, onPrinted, onOnPlot, onPlotPrinted, onPrintPlot, onDownloadPlotPdf, onPlotShow, onUnderlay, onLayer, onCablePicks, onCustomPoints, onCableBridges, onImage, onShare }: ReportProps) {
+function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo, onRestore, showMirrors, onShowMirrors, locked, onJob, onStatus, onRevision, onApproval, onOffset, onTitle, onNote, onMarker, onExtra, onDepth, onPatch, onCartBreak, onCartReset, onPrinted, onOnPlot, onPlotPrinted, onPrintPlot, onDownloadPlotPdf, onPlotShow, onUnderlay, onLayer, onCablePicks, onCustomPoints, onCableBridges, plotExport, onImage, onShare }: ReportProps) {
   const { report, ok } = doc.result;
   const printCount = model ? model.entries.filter((e) => e.print).length : 0;
   return (
@@ -1022,6 +1087,11 @@ function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo,
                 </button>
               </span>
             ) : null}
+              {systemCartsLine(model) ? (
+                <span className="muted tool-note" data-testid="system-carts">
+                  {systemCartsLine(model)}
+                </span>
+              ) : null}
               <span className="muted tool-note" data-testid="print-count">
                 {printCount === model.entries.length
                   ? `All ${printCount} arrays shown are chosen for printing and as images.`
@@ -1054,14 +1124,15 @@ function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo,
                 <ArrayCard
                   key={entry.index}
                   column={entry.column}
+                  weights={entry.weights}
                   locked={locked}
                   coversMirror={entry.coversMirror}
                   mirrorOf={entry.mirrorOf}
-                  zAxisZero={zAxisZeroLine(doc.job.zAxisZero)}
+                  pairedWith={entry.pairedWith}
+                  zAxisZero={doc.job.zAxisZero}
+                  offsetInUse={entry.offset.value !== 0}
                   offsetText={doc.offsets[entry.index] ?? ''}
                   offsetBad={entry.offset.badField === 'array'}
-                  defaultBad={entry.offset.badField === 'default'}
-                  usingDefault={(doc.offsets[entry.index] ?? '').trim() === ''}
                   onOffset={(t) => onOffset(entry.index, t)}
                   titleText={doc.titles[entry.index] ?? ''}
                   reportName={entry.reportName}
@@ -1070,7 +1141,7 @@ function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo,
                   onNote={(t) => onNote(entry.index, t)}
                   markers={{ front: markerOf(doc, entry.index, 'front'), rear: markerOf(doc, entry.index, 'rear') }}
                   onMarker={(side, m) => onMarker(entry.index, side, m)}
-                  extras={{ front: extraOf(doc, entry.index, 'front'), rear: extraOf(doc, entry.index, 'rear') }}
+                  extras={extrasShown(doc, model, entry.index)}
                   onExtra={(side, t) => onExtra(entry.index, side, t)}
                   depth={depthOf(doc, entry.index)}
                   onDepth={(t) => onDepth(entry.index, t)}
@@ -1091,8 +1162,8 @@ function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo,
               ))}
             </div>
           </section>
-          <RiggingPlotPreview doc={doc} model={model} locked={locked} onJob={onJob} onPlotPrinted={onPlotPrinted} onPlotShow={onPlotShow} onUnderlay={onUnderlay} onLayer={onLayer} onCablePicks={onCablePicks} onCustomPoints={onCustomPoints} onCableBridges={onCableBridges} onPrintPlot={onPrintPlot} onDownloadPlotPdf={onDownloadPlotPdf} />
-          <RiggingSummary rows={riggingRows(model.sources, model.live, extraKgFor(doc, model), pointLabelOf(model, doc.job.prefixPa), extraFromFor(model))} weights={riggingWeights(model.sources, model.live, extraKgFor(doc, model), extraFromFor(model))} fixations={riggingFixations(model.sources, model.live)} points={pointRowsOf(doc, model)} bridges={bridgeTable(cableBridges(doc.cableBridges, doc.job.prefixCb), NOT_STATED)} bridgeWeights={bridgeWeightTable(cableBridges(doc.cableBridges, doc.job.prefixCb), NOT_STATED)} />
+          <RiggingPlotPreview doc={doc} model={model} locked={locked} onJob={onJob} onPlotPrinted={onPlotPrinted} onPlotShow={onPlotShow} onUnderlay={onUnderlay} onLayer={onLayer} onCablePicks={onCablePicks} onCustomPoints={onCustomPoints} onCableBridges={onCableBridges} plotExport={plotExport} onPrintPlot={onPrintPlot} onDownloadPlotPdf={onDownloadPlotPdf} />
+          <RiggingSummary rows={riggingRows(model.sources, model.live, extraKgFor(doc, model), pointLabelOf(model, doc.job.prefixPa), extraFromFor(model), ratingOfFor(doc, model))} weights={riggingWeights(model.sources, model.live, extraKgFor(doc, model), extraFromFor(model))} fixations={riggingFixations(model.sources, model.live)} points={pointRowsOf(doc, model)} bridges={bridgeTable(cableBridges(doc.cableBridges, doc.job.prefixCb), NOT_STATED)} bridgeWeights={bridgeWeightTable(cableBridges(doc.cableBridges, doc.job.prefixCb), NOT_STATED)} carts={systemCartsLine(model)} />
           <NotesPanel doc={doc} locked={locked} onJob={onJob} />
         </>
       ) : null}

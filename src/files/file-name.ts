@@ -4,8 +4,8 @@ import { isShowDate } from './show-date';
 
 const FILE_SUFFIX = '.arraysheet.json';
 
-/** Removes characters that Windows, macOS or Linux would not accept in a file name. */
-export function safeName(text: string, max = 80): string {
+/** Removes characters that Windows, macOS or Linux would not accept in a file name. Blank when nothing is left. */
+function cleanName(text: string, max: number): string {
   // Cut first, with room for what is stripped: the patterns below slow down badly on a very long run of dots or spaces.
   const cleaned = Array.from(text.slice(0, max * 4))
     .map((ch) => (ch.charCodeAt(0) < 32 || '<>:"/\\|?*'.includes(ch) ? ' ' : ch))
@@ -14,11 +14,17 @@ export function safeName(text: string, max = 80): string {
     .replace(/^[\s.]+|[\s.]+$/g, '')
     .slice(0, max)
     .trim();
-  return cleaned === '' ? 'Array sheet' : cleaned;
+  return cleaned;
 }
 
-export function suggestedImageName(show: string, array: string): string {
-  return `${safeName(show.replace(/\.xmlp$/i, ''))} - ${safeName(array)}.png`;
+/** Removes characters that Windows, macOS or Linux would not accept in a file name, and names a file with nothing left "Array sheet". */
+export function safeName(text: string, max = 80): string {
+  return cleanName(text, max) || 'Array sheet';
+}
+
+/** A card image: the show, the array and, when the sheet has a revision, the revision with its date, as the other exports are named. */
+export function suggestedImageName(show: string, array: string, revision = '', dated?: string): string {
+  return `${safeName(show.replace(/\.xmlp$/i, ''))} - ${safeName(array)}${revisionSuffix(revision, dated)}.png`;
 }
 
 /** The longest name a saved file is suggested with, before its revision and extension. */
@@ -28,6 +34,11 @@ const NAME_MAX = 160;
 export function localDateText(now: Date = new Date()): string {
   const two = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
+/** The date a file name carries after the revision: the revision date when the sheet has one, else today's. */
+export function nameDate(revisionDate: string, now: Date = new Date()): string {
+  return isShowDate(revisionDate) ? revisionDate : localDateText(now);
 }
 
 /**
@@ -42,37 +53,39 @@ export function fileTitle(job: { show: string; venue: string; showDate: string }
     .join(' - ');
 }
 
-/** The revision as it follows the name: " (Rev C 2026-11-15)" with the day it was saved, or " - Rev C" when no day is given. */
-function revisionSuffix(revision: string, savedOn?: string): string {
-  if (!revision) return '';
-  return savedOn ? ` (Rev ${revision} ${savedOn})` : ` - Rev ${revision}`;
+/** The revision as it follows the name, as typed: " (Rev C 2026-11-15)" with its date, or " - Rev C" when no day is given. */
+function revisionSuffix(revision: string, dated?: string): string {
+  // A revision made only of characters a file name cannot hold leaves nothing to add.
+  const typed = cleanName(revision, 80);
+  if (typed === '') return '';
+  return dated ? ` (${typed} ${dated})` : ` - ${typed}`;
 }
 
 const baseOf = (title: string) => safeName(title.replace(/\.xmlp$/i, ''), NAME_MAX);
 
-export function suggestedPdfName(title: string, revision: string, savedOn?: string): string {
-  return `${baseOf(title)}${revisionSuffix(revision, savedOn)}.pdf`;
+export function suggestedPdfName(title: string, revision: string, dated?: string): string {
+  return `${baseOf(title)}${revisionSuffix(revision, dated)}.pdf`;
 }
 
-export function suggestedFileName(title: string, revision: string, savedOn?: string): string {
-  return `${baseOf(title)}${revisionSuffix(revision, savedOn)}${FILE_SUFFIX}`;
+export function suggestedFileName(title: string, revision: string, dated?: string): string {
+  return `${baseOf(title)}${revisionSuffix(revision, dated)}${FILE_SUFFIX}`;
 }
 
-export function suggestedDxfName(title: string, revision: string, savedOn?: string): string {
-  return `${baseOf(title)}${revisionSuffix(revision, savedOn)}.dxf`;
+export function suggestedDxfName(title: string, revision: string, dated?: string): string {
+  return `${baseOf(title)}${revisionSuffix(revision, dated)}.dxf`;
 }
 
 /** The rigging plot as a PNG: the name, the revision and "Rigging plot". */
-export function suggestedPlotImageName(title: string, revision: string, savedOn?: string): string {
-  return `${baseOf(title)}${revisionSuffix(revision, savedOn)} - Rigging plot.png`;
+export function suggestedPlotImageName(title: string, revision: string, dated?: string): string {
+  return `${baseOf(title)}${revisionSuffix(revision, dated)} - Rigging plot.png`;
 }
 
 /** The rigging plot and the rigging summary as a PDF: the name, the revision and "Rigging plot". */
-export function suggestedPlotPdfName(title: string, revision: string, savedOn?: string): string {
-  return `${baseOf(title)}${revisionSuffix(revision, savedOn)} - Rigging plot.pdf`;
+export function suggestedPlotPdfName(title: string, revision: string, dated?: string): string {
+  return `${baseOf(title)}${revisionSuffix(revision, dated)} - Rigging plot.pdf`;
 }
 
 /** The tuning sheet: the name, the revision and "Tuning sheet", as a PDF or a PNG. */
-export function suggestedTuningName(title: string, revision: string, extension: 'pdf' | 'png', savedOn?: string): string {
-  return `${baseOf(title)}${revisionSuffix(revision, savedOn)} - Tuning sheet.${extension}`;
+export function suggestedTuningName(title: string, revision: string, extension: 'pdf' | 'png', dated?: string): string {
+  return `${baseOf(title)}${revisionSuffix(revision, dated)} - Tuning sheet.${extension}`;
 }

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { BRIDGE_PICKUPS_MAX, cableBridges, CABLE_BRIDGES_MAX, newBridgePickup, newCableBridge, type CableBridge } from '../engine/cable-bridges';
 import { parseFixture } from '../testing/fixtures';
-import { openFileText, serialiseDoc } from './array-file-io';
+import { blankedOnSave, openFileText, serialiseDoc } from './array-file-io';
 import { editKey, newDoc, updatedDoc, withCableBridges, type Doc } from './doc';
 import { FileError, migrate } from './migrations';
 
@@ -40,7 +40,7 @@ describe('cable bridges in the document', () => {
     expect(editKey(typed())).not.toBe(editKey(e()));
   });
 
-  it('cannot be changed on an approved or superseded file', () => {
+  it('cannot be changed on an Issued file', () => {
     const doc = { ...e(), locked: true };
     expect(withCableBridges(doc, [newCableBridge()])).toBe(doc);
   });
@@ -77,7 +77,7 @@ describe('cable bridges in a saved file', () => {
   it('are saved with plain numbers and open again as they were', () => {
     const doc = typed();
     const saved = JSON.parse(serialiseDoc(doc, '0.1.0', NOW));
-    expect(saved.format).toBe('arraysheet/27');
+    expect(saved.format).toBe('arraysheet/28');
     expect(saved.cable_bridges[0]).toMatchObject({ x: '1.5', y: '-4', z1: '9', length: '3', azimuth: '90', width: '0.3', z2: '0.6', weight: '450.5', shape: 'two', mirror: true });
     expect(saved.cable_bridges[0].pickups).toEqual([{ extra: '25' }, { extra: '' }, { extra: '12.5' }]);
     const back = roundTrip(doc);
@@ -116,13 +116,36 @@ describe('cable bridges in a saved file', () => {
     expect(roundTrip(many(CABLE_BRIDGES_MAX)).cableBridges).toHaveLength(CABLE_BRIDGES_MAX);
   });
 
-  it('keeps a figure that is typed and wrong exactly as typed, so the file reopens as wrong and the bridge is not placed', () => {
-    const wrong = { ...newCableBridge(), x: '0', y: '10', length: '.5', azimuth: ' 400', width: '0.1', z1: 'q', z2: '1.234' };
-    const reopened = roundTrip(withCableBridges(e(), [wrong])).cableBridges[0]!;
-    expect(reopened).toMatchObject({ length: '.5', azimuth: '400', width: '0.1', z1: 'q', z2: '1.234' });
-    expect(cableBridges([reopened])[0]?.notPlaced).toBe('bad length');
-    expect(cableBridges([{ ...reopened, length: '3' }])[0]?.notPlaced).toBe('bad azimuth');
-    expect(cableBridges([{ ...reopened, length: '3', azimuth: '90' }])[0]?.notPlaced).toBe('bad width');
+  it('saves a figure of the bridge that cannot be used as typed, so each reopens red and the bridge stays not placed', () => {
+    const base = { ...newCableBridge(), x: '0', y: '10', length: '3' };
+    expect(cableBridges([base])[0]?.notPlaced).toBeUndefined();
+    const wrong: [keyof CableBridge, string, string][] = [
+      ['x', '1,5', 'bad position'],
+      ['y', '10 m', 'bad position'],
+      ['z1', 'q', 'bad height'],
+      ['length', '1,5', 'bad length'],
+      ['azimuth', ' 400 ', 'bad azimuth'],
+      ['width', '0.1', 'bad width'],
+      ['z2', '1.234', 'bad rise'],
+    ];
+    for (const [key, typed, reason] of wrong) {
+      const doc = withCableBridges(e(), [{ ...base, [key]: typed }]);
+      // On screen a figure that is typed and wrong is never read, as the default or as anything else: the bridge is not placed.
+      expect(cableBridges([doc.cableBridges[0]!])[0]?.notPlaced, key).toBe(reason);
+      // Saved and opened again, the box holds the same text and the bridge is still not placed. Nothing about it is blanked or defaulted.
+      const reopened = roundTrip(doc).cableBridges[0]!;
+      expect(reopened[key], key).toBe(typed.trim());
+      expect(cableBridges([reopened])[0]?.notPlaced, key).toBe(reason);
+      expect(blankedOnSave(doc), key).toEqual([]);
+    }
+  });
+
+  it('saves the weights of a bridge blank when they cannot be used, and says which', () => {
+    const doc = withCableBridges(e(), [{ ...newCableBridge(), x: '0', y: '10', weight: '12.5 kg', pickups: [{ extra: '1,5' }, { extra: '4' }] }]);
+    expect(blankedOnSave(doc)).toEqual(['Cable bridge 1: Bridge and cable run weight (kg)', 'Cable bridge 1: Additional weight (kg), pickup 1']);
+    const reopened = roundTrip(doc).cableBridges[0]!;
+    expect(reopened.weight).toBe('');
+    expect(reopened.pickups.map((p) => p.extra)).toEqual(['', '4']);
   });
 
   it('names a bad bridge field as the box does', () => {

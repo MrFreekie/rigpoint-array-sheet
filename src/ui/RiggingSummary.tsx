@@ -1,13 +1,20 @@
-import { EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, extraTableRows, extrasUsed, mirrorWeightNotes, weightTableColumns, weightTableRows, type FixationRow, type RiggingRow, type RiggingWeight } from '../engine/sheet';
+import { EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, extraTableRows, extrasUsed, mirrorWeightNotes, pickupTableRows, weightTableColumns, weightTableRows, type FixationRow, type RiggingRow, type RiggingWeight } from '../engine/sheet';
 import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE } from '../engine/extra-points';
 import { BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_NOTE, BRIDGE_WEIGHTS_TITLE, type BridgeTable } from '../engine/cable-bridges';
-import { NOT_STATED, num } from './format';
+import { RIGGING_PICKUP_COLUMNS, RIGGING_PICKUP_LEFT_COLUMNS } from '../print/pdf-layout';
+import { MISSING_FIGURE_SENTENCE, summaryRatingNotes } from '../print/small-print';
+import { NOT_STATED } from './format';
 
-export function RiggingSummary({ rows, weights = [], fixations = [], points = [], bridges, bridgeWeights }: { rows: readonly RiggingRow[]; weights?: readonly RiggingWeight[]; fixations?: readonly FixationRow[]; points?: readonly string[][]; bridges?: BridgeTable; bridgeWeights?: BridgeTable }) {
+export function RiggingSummary({ rows, weights = [], fixations = [], points = [], bridges, bridgeWeights, carts = null }: { rows: readonly RiggingRow[]; weights?: readonly RiggingWeight[]; fixations?: readonly FixationRow[]; points?: readonly string[][]; bridges?: BridgeTable; bridgeWeights?: BridgeTable; carts?: string | null }) {
   const used = extrasUsed(rows);
   return (
     <section className="panel" aria-labelledby="rigging-heading">
       <h2 id="rigging-heading">Rigging summary</h2>
+      {carts ? (
+        <p className="muted" data-testid="rigging-carts">
+          {carts}
+        </p>
+      ) : null}
       {rows.length === 0 ? (
         <p className="muted">No flown array in this report has a pickup position.</p>
       ) : (
@@ -16,27 +23,25 @@ export function RiggingSummary({ rows, weights = [], fixations = [], points = []
             <caption>Soundvision Array Pickup Points</caption>
             <thead>
               <tr>
-                <th scope="col" className="n">Point</th>
-                <th scope="col">Array</th>
-                <th scope="col">Pickup</th>
-                <th scope="col" className="n">Position no.</th>
-                <th scope="col" className="n">X (m)</th>
-                <th scope="col" className="n">Y (m)</th>
-                <th scope="col" className="n">Z (m)</th>
-                <th scope="col" className="n">Load (kg)</th>
+                {RIGGING_PICKUP_COLUMNS.map((h, i) => (
+                  <th key={h} scope="col" className={RIGGING_PICKUP_LEFT_COLUMNS.includes(i) ? undefined : 'n'}>
+                    {h}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
-              {rows.map((r, i) => (
+              {pickupTableRows(rows, NOT_STATED).map((r, i) => (
                 <tr key={i}>
-                  <td className="n">{r.point}</td>
-                  <th scope="row">{r.source}</th>
-                  <td>{r.location}</td>
-                  <td className="n">{r.pickupPosition}</td>
-                  <td className="n">{r.x}</td>
-                  <td className="n">{r.y}</td>
-                  <td className="n">{r.z}</td>
-                  <td className="n">{num(r.load)}</td>
+                  {r.map((v, k) =>
+                    k === 1 ? (
+                      <th key={k} scope="row">{v}</th>
+                    ) : (
+                      <td key={k} className={RIGGING_PICKUP_LEFT_COLUMNS.includes(k) ? undefined : 'n'}>
+                        {v}
+                      </td>
+                    ),
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -218,6 +223,14 @@ export function RiggingSummary({ rows, weights = [], fixations = [], points = []
           </table>
         </div>
       ) : null}
+      {summaryRatingNotes(rows).map((t) => (
+        <p key={t} className="muted" data-testid="rigging-rating-note">
+          {t}
+        </p>
+      ))}
+      <p className="muted" data-testid="rigging-footnote">
+        {MISSING_FIGURE_SENTENCE}
+      </p>
     </section>
   );
 }

@@ -16,9 +16,9 @@ import { clipRiggingCell, layoutRiggingPage, riggingFootnotes, typedValuesOnSumm
 import { PrintSheet } from './PrintSheet';
 import { plotDxf } from './plot-dxf';
 import { plotContent } from './plot-input';
-import { bridgesOffPage, layoutPlotPages, placedBridgesOf, plotPageCount, plotRowCount, type PlotOp } from './plot-layout';
+import { bridgesOffPage, firstPageRows, layoutPlotPages, placedBridgesOf, plotPageCount, plotRowCount, type PlotOp } from './plot-layout';
 import { qrMatrix } from './qr';
-import { BRIDGE_GUIDE_SENTENCE, PLOT_SMALL_PRINT, plotSmallPrint, SMALL_PRINT, smallPrintFor, TYPED_VALUES_SENTENCE } from './small-print';
+import { BRIDGE_GUIDE_SENTENCE, MISSING_FIGURE_SENTENCE, PLOT_SMALL_PRINT, plotSmallPrint, SMALL_PRINT, smallPrintFor, TYPED_VALUES_SENTENCE } from './small-print';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -62,7 +62,8 @@ describe('the rigging plot with cable bridges', () => {
   });
 
   it('shows the spacing of a bridge on its first row only, as an array does, with the star', () => {
-    const t = plotTexts(plotOf(bridgeDoc()).pages[0]!.ops);
+    // The table can run on to a second page, so every page is read.
+    const t = plotOf(bridgeDoc()).pages.flatMap((p) => plotTexts(p.ops));
     // Bridge A and its mirror each space their four pickups 1.00 m apart: two rows say so, the other six leave it blank.
     expect(t.filter((x) => x === '1.00*')).toHaveLength(2);
   });
@@ -80,7 +81,7 @@ describe('the rigging plot with cable bridges', () => {
     const doc = bridgeDoc();
     const { content, pages } = plotOf(doc);
     expect(plotRowCount(content)).toBe(content.points.length + 8);
-    expect(pages).toHaveLength(plotPageCount(plotRowCount(content)));
+    expect(pages).toHaveLength(plotPageCount(plotRowCount(content), firstPageRows(content, estimateWidth)));
     const t = plotTexts(pages[0]!.ops);
     expect(t).toContain('Bridge A');
     expect(t).toContain('-6.00*');
@@ -88,7 +89,7 @@ describe('the rigging plot with cable bridges', () => {
     const many = withCableBridges(doc, Array.from({ length: 4 }, () => ({ ...bridgeDoc().cableBridges[0]!, mirror: false })));
     const big = plotOf(many);
     expect(plotRowCount(big.content)).toBe(big.content.points.length + 16);
-    expect(big.pages).toHaveLength(plotPageCount(plotRowCount(big.content)));
+    expect(big.pages).toHaveLength(plotPageCount(plotRowCount(big.content), firstPageRows(big.content, estimateWidth)));
   });
 
   it('leaves the pickup loads and the array totals as the report states them, and marks the page as holding typed values', () => {
@@ -142,7 +143,7 @@ describe('the rigging plot with cable bridges, when it does not fit', () => {
     expect(t).not.toContain('Bridge A');
     // Only the drawn bridge has rows, and the page count follows.
     expect(plotRowCount(content)).toBe(content.points.length + 2);
-    expect(pages).toHaveLength(plotPageCount(plotRowCount(content)));
+    expect(pages).toHaveLength(plotPageCount(plotRowCount(content), firstPageRows(content, estimateWidth)));
     expect(t).toContain('Cable bridge outline');
     expect(plotTexts(pages[0]!.ops).join(' ')).toContain('a design aid: check every figure before use');
   });
@@ -170,7 +171,7 @@ describe('the DXF with cable bridges', () => {
     // The notes are wrapped into lines of 110 characters, each its own text, so the lines are read as one.
     const lines = [...text.matchAll(/\r\n1\r\n([^\r]*)/g)].map((m) => m[1]);
     expect(lines.join(' ')).toContain(BRIDGE_GUIDE_SENTENCE);
-    expect(lines.join(' ')).toContain('Only the cable bridge layers carry height, in millimetres from the Soundvision zero as typed, with no ground offset taken off.');
+    expect(lines.join(' ')).toContain('Only the cable bridge layers carry height, in millimetres from the Soundvision zero as typed, with no build level offset taken off.');
   });
 
   it('names the custom points with a Z typed beside the bridge layers', () => {
@@ -326,10 +327,10 @@ describe('the rigging summary with cable bridges', () => {
     vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) });
     expect(riggingFootnotes(true, true)).toContain(BRIDGE_GUIDE_SENTENCE);
     expect(riggingFootnotes(true)).not.toContain(BRIDGE_GUIDE_SENTENCE);
-    expect(riggingFootnotes(false)).toEqual(['X, Y and Z are as the report prints them, with no ground offset taken off.']);
+    expect(riggingFootnotes(false)).toEqual(['X, Y and Z are measured from the Soundvision origin, as the report prints them, with no build level offset taken off. In the pickup table Z is the pickup Z.', MISSING_FIGURE_SENTENCE]);
     expect(riggingFootnotes(false, true).slice(0, 2)).toEqual([
-      'X, Y and Z in the Soundvision tables are as the report prints them, with no ground offset taken off.',
-      'X, Y and Z in the cable bridge table are typed, or worked out from what is typed. Z is the typed height, with no ground offset taken off.',
+      'X, Y and Z in the Soundvision tables are measured from the Soundvision origin, as the report prints them, with no build level offset taken off. In the pickup table Z is the pickup Z.',
+      'X, Y and Z in the cable bridge table are typed, or worked out from what is typed. Z is the typed height, with no build level offset taken off.',
     ]);
     expect(riggingFootnotes(false, true)).toContain(BRIDGE_WEIGHTS_NOTE);
     expect(riggingFootnotes(false)).not.toContain(BRIDGE_WEIGHTS_NOTE);
@@ -369,7 +370,7 @@ describe('the small print of the rigging summary', () => {
 describe('the cable bridges box', () => {
   const preview = (d: Doc) =>
     renderToStaticMarkup(
-      <RiggingPlotPreview doc={d} model={sheetModel(d, false)} locked={false} onJob={() => {}} onPlotPrinted={() => {}} onPlotShow={() => {}} onUnderlay={() => {}} onLayer={() => {}} onCablePicks={() => {}} onCustomPoints={() => {}} onCableBridges={() => {}} onPrintPlot={null} onDownloadPlotPdf={null} />,
+      <RiggingPlotPreview doc={d} model={sheetModel(d, false)} locked={false} onJob={() => {}} onPlotPrinted={() => {}} onPlotShow={() => {}} onUnderlay={() => {}} onLayer={() => {}} onCablePicks={() => {}} onCustomPoints={() => {}} onCableBridges={() => {}} plotExport={{ footer: () => '', checks: 0, confirm: () => true }} onPrintPlot={null} onDownloadPlotPdf={null} />,
     );
   const box = (d: Doc, locked = false) =>
     renderToStaticMarkup(<CableBridgesDialog bridges={d.cableBridges} placed={cableBridges(d.cableBridges)} symbolValues={d.symbolValues} locked={locked} onChange={() => {}} onClose={() => {}} />);
@@ -396,7 +397,7 @@ describe('the cable bridges box', () => {
     expect(html).toContain('Most for this length: 4');
     expect(html).toContain('Remove pickup CB3');
     expect(html).toContain('Bridges are lettered A, B, C in the order of this list, and a mirror takes the next letter.');
-    expect(html).toContain('with no ground offset taken off');
+    expect(html).toContain('with no build level offset taken off');
     expect(html).not.toContain('Label prefix');
     expect([...html.matchAll(/data-testid="bridge-label">([^<]*)</g)].map((m) => m[1])).toEqual(['CB1', 'CB2', 'CB3', 'CB4', 'CB9', 'CB10']);
     expect(html).toContain('Bridge and cable run weight (kg)');

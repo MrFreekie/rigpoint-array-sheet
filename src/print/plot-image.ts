@@ -1,29 +1,30 @@
-// The rigging plot as one PNG: the plot pages drawn on screen, serialised and painted on a canvas, one under the other.
+// The rigging plot as one PNG: the plot pages, laid out again for the download with the export footer and the DRAFT mark of a Draft,
+// drawn as the screen draws them, made into pictures and painted on a canvas, one under the other.
 
-import { PLOT_H_MM, PLOT_W_MM } from './plot-layout';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { PlotSvg } from './PlotSvg';
+import { PLOT_H_MM, PLOT_W_MM, SCREEN_PALETTE, type PlotPage } from './plot-layout';
 
 /** Pixels to the millimetre: 8 makes the 284 mm plot about 2270 pixels wide, sharp enough to zoom. */
-const PX_PER_MM = 8;
+export const PX_PER_MM = 8;
 
-function load(svg: SVGSVGElement): Promise<HTMLImageElement> {
-  const copy = svg.cloneNode(true) as SVGSVGElement;
-  copy.setAttribute('width', String(PLOT_W_MM * PX_PER_MM));
-  copy.setAttribute('height', String(PLOT_H_MM * PX_PER_MM));
-  // The on-screen page is sized by CSS to its frame; the picture has its own size.
-  copy.removeAttribute('style');
-  const text = new XMLSerializer().serializeToString(copy);
+/** One plot page as the text of a standalone SVG picture. */
+export const plotPageSvg = (page: PlotPage): string => renderToStaticMarkup(createElement(PlotSvg, { page, palette: SCREEN_PALETTE, pxPerMm: PX_PER_MM }));
+
+function load(page: PlotPage): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error('The rigging plot image could not be made.'));
-    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`;
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(plotPageSvg(page))}`;
   });
 }
 
 /** The plot pages, in order, as one PNG on white. */
-export async function plotImageBlob(svgs: readonly SVGSVGElement[]): Promise<Blob> {
-  if (svgs.length === 0) throw new Error('There is no rigging plot to save.');
-  const images = await Promise.all(svgs.map(load));
+export async function plotImageBlob(pages: readonly PlotPage[]): Promise<Blob> {
+  if (pages.length === 0) throw new Error('There is no rigging plot to save.');
+  const images = await Promise.all(pages.map(load));
   const w = PLOT_W_MM * PX_PER_MM;
   const h = PLOT_H_MM * PX_PER_MM;
   const canvas = document.createElement('canvas');

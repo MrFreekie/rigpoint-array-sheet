@@ -5,12 +5,14 @@
 // The file is plain ASCII in the old R12 layout, which every CAD program reads. It has no library behind it.
 
 import { markerPrims, symbolValue, type Shape } from '../engine/markers';
-import { bridgesOffPage, dotRadiusMm, layoutPlotPages, MARKER_REAL_M, placedBridgesOf, placedExtras, venueNote, type PlotInput, type PlotPlan } from './plot-layout';
+import { bridgesOffPage, dotRadiusMm, layoutPlotPages, MARKER_REAL_M, placedBridgesOf, plotRatingNotes, placedExtras, venueNote, type PlotInput, type PlotPlan } from './plot-layout';
 import type { Measure } from './array-image';
 import { PT_PER_MM } from './pdf-layout';
 import { plotSmallPrint } from './small-print';
 
 export const DXF_UNITS_NOTE = 'DXF units are millimetres at full size (1:1).';
+/** The first note of the DXF of a Draft, as the DRAFT mark is the first thing on its plot pages. */
+export const DXF_DRAFT_NOTE = 'DRAFT. This plot is a draft and may change.';
 export const DXF_MIME = 'application/dxf';
 
 /** The four symbols as the note in the file names them. */
@@ -70,7 +72,7 @@ function heightNote(input: PlotInput): string[] {
   const points = placedExtras(input).some((p) => p.z != null);
   if (!bridges && !points) return [];
   const which = bridges && points ? 'the cable bridge layers and the custom points with a Z typed' : bridges ? 'the cable bridge layers' : 'the custom points with a Z typed';
-  return [`Only ${which} carry height, in millimetres from the Soundvision zero as typed, with no ground offset taken off. Everything else is at height 0.`];
+  return [`Only ${which} carry height, in millimetres from the Soundvision zero as typed, with no build level offset taken off. Everything else is at height 0.`];
 }
 
 /** A number as DXF wants it: millimetres to a thousandth, no negative zero, no exponent. */
@@ -373,17 +375,20 @@ export function plotDxf(input: PlotInput, measure: Measure, options: { venue?: b
   let y = wy(fr.y1) - real(4);
   const origin = input.origin.trim();
   const notes: string[] = [
+    ...(input.draft ? [DXF_DRAFT_NOTE] : []),
     input.subtitle.trim() ? `Rigging plot, ${input.subtitle.trim()}` : 'Rigging plot',
+    `Status: ${input.status}`,
     ...(input.details ? [input.details] : []),
     ...(input.approval ? [input.approval] : []),
-    `${DXF_UNITS_NOTE} The origin 0,0 is the Soundvision origin${origin ? `, ${origin}` : ''}. +X is towards house left and +Y towards the audience.`,
-    ...(options.venue && input.venue && input.venue.length > 0 ? [venueNote(input.venueMoveY ?? 0)] : []),
+    ...(input.statusLine ? [input.statusLine] : []),
+    `${DXF_UNITS_NOTE} The origin 0,0 is the Soundvision origin${origin ? `, ${origin}` : '. Origin location not typed'}. +X is towards house left and +Y towards the audience.`,
+    ...(options.venue && input.venue && input.venue.length > 0 ? [venueNote(input)] : []),
     `Pickup symbols, a guide only: ${SYMBOL_WORDS.map(([shape, word]) => `${word} ${symbolValue(input.symbolValues, shape)}`).join(', ')}.`,
     ...(input.notDrawn.length > 0 ? [`Not drawn, no position, size or azimuth in the report: ${input.notDrawn.join(', ')}`] : []),
     ...(input.showOutlines !== false && input.arrays.some((a) => a.corners === null) ? [`No outline, Pickup to max depth not typed: ${input.arrays.filter((a) => a.corners === null).map((a) => a.name).join(', ')}`] : []),
     ...heightNote(input),
     ...(bridgesOffPage(input).length > 0 ? [`Cable bridges left off, off the plot page at its smallest scale: ${bridgesOffPage(input).join(', ')}`] : []),
-    ...wrapChars(plotSmallPrint(input.typedValues === true, placedBridgesOf(input).length > 0, input.mirrorWeights), 110),
+    ...wrapChars(plotSmallPrint(input.typedValues === true, placedBridgesOf(input).length > 0, input.mirrorWeights, plotRatingNotes(input)), 110),
   ];
   for (const n of notes.flatMap((t) => wrapChars(t, 110))) {
     w.text('NOTES', left, y, noteH, n, n.length * noteH * 0.8);

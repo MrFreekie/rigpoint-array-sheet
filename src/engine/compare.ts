@@ -12,6 +12,8 @@ export interface Change {
   what: string;
   saved: string | null;
   now: string | null;
+  /** How far a position or an azimuth moved, as "X +0.25 m, Z -0.40 m" or "+10 deg". Absent for anything else. */
+  difference?: string;
 }
 
 const show = (v: string | number | null): string => (v === null ? 'not stated' : String(v));
@@ -79,11 +81,52 @@ function facts(s: ArraySource, withTuning: boolean): Map<string, string> {
   return m;
 }
 
-function diffFacts(array: string, a: Map<string, string>, b: Map<string, string>, out: Change[]) {
+/** The figures of the positions and azimuths of an array, by the label its fact has, for the difference a change is told with. */
+function figures(s: ArraySource): Map<string, { axes: string[]; values: number[]; unit: 'm' | 'deg' }> {
+  const m = new Map<string, { axes: string[]; values: number[]; unit: 'm' | 'deg' }>();
+  const place = (label: string, p: { x: number; y: number; z: number } | null) => {
+    if (p) m.set(label, { axes: ['X', 'Y', 'Z'], values: [p.x, p.y, p.z], unit: 'm' });
+  };
+  place('Position X, Y, Z', s.position);
+  if (s.azimuth !== null) m.set('Azimuth', { axes: [''], values: [s.azimuth], unit: 'deg' });
+  for (const p of s.pickups) place(`${pickupName(p)} pickup`, p.at);
+  const seen = new Map<string, number>();
+  for (const f of s.fixations ?? []) {
+    const n = (seen.get(f.name) ?? 0) + 1;
+    seen.set(f.name, n);
+    place(n === 1 ? `Fixation ${f.name}` : `Fixation ${f.name} #${n}`, f.at);
+  }
+  return m;
+}
+
+/** "+0.25" or "-0.40" in metres, "+10" or "-2.5" in degrees. An azimuth is turned to the short way round, so 350 to 10 is +20. */
+function delta(was: number, now: number, unit: 'm' | 'deg'): string {
+  let d = now - was;
+  if (unit === 'deg') d = ((((d + 180) % 360) + 360) % 360) - 180;
+  const text = unit === 'm' ? Math.abs(d).toFixed(2) : String(Number(Math.abs(d).toFixed(2)));
+  return `${d < 0 ? '-' : '+'}${text} ${unit}`;
+}
+
+/** How far a position or azimuth moved, or undefined when the fact is neither or the figures are the same to the hundredth. */
+function differenceOf(label: string, was: ReturnType<typeof figures>, now: ReturnType<typeof figures>): string | undefined {
+  const a = was.get(label);
+  const b = now.get(label);
+  if (!a || !b || a.values.length !== b.values.length) return undefined;
+  const parts = a.values.flatMap((v, i) => {
+    const w = b.values[i] as number;
+    return Math.abs(w - v) < 0.005 ? [] : [`${a.axes[i] ? `${a.axes[i]} ` : ''}${delta(v, w, a.unit)}`];
+  });
+  return parts.length > 0 ? parts.join(', ') : undefined;
+}
+
+function diffFacts(array: string, a: Map<string, string>, b: Map<string, string>, out: Change[], was: ReturnType<typeof figures>, now: ReturnType<typeof figures>) {
   for (const [what, saved] of a) {
-    const now = b.get(what);
-    if (now === undefined) out.push({ kind: 'removed', array, what, saved, now: null });
-    else if (now !== saved) out.push({ kind: 'changed', array, what, saved, now });
+    const next = b.get(what);
+    if (next === undefined) out.push({ kind: 'removed', array, what, saved, now: null });
+    else if (next !== saved) {
+      const difference = differenceOf(what, was, now);
+      out.push({ kind: 'changed', array, what, saved, now: next, ...(difference ? { difference } : {}) });
+    }
   }
   for (const [what, now] of b) {
     if (!a.has(what)) out.push({ kind: 'added', array, what, saved: null, now });
@@ -151,7 +194,7 @@ export function compareReports(
     }
     matched.add(match);
     const withTuning = s.tuning !== undefined && match.tuning !== undefined;
-    diffFacts(s.name, facts(s, withTuning), facts(match, withTuning), out);
+    diffFacts(s.name, facts(s, withTuning), facts(match, withTuning), out, figures(s), figures(match));
     label();
   }
   for (const s of next.sources) {
@@ -178,7 +221,7 @@ export function compareReports(
       array: r.array,
       what: 'Carts',
       saved: `set by hand: ${r.groups}`,
-      now: 'back to automatic, because the new PDF has a different number or order of enclosure types in this array',
+      now: 'back to carts set by the app, because the new PDF has a different number or order of enclosure types in this array',
     });
   }
   return out;

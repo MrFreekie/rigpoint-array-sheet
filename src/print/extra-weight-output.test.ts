@@ -109,7 +109,7 @@ describe('the rigging summary with an additional weight', () => {
     const weights = riggingWeights(sources());
     expect(weights.length).toBeGreaterThan(0);
     expect(weightTableColumns(false)).toEqual(['Array', 'Soundvision Array Weight (kg)']);
-    expect(weightTableRows(weights, false, NOT_STATED)[0]).toEqual([weights[0]!.source, String(weights[0]!.total)]);
+    expect(weightTableRows(weights, false, NOT_STATED)[0]).toEqual([weights[0]!.source, String(weights[0]!.array)]);
   });
 
   it('lists each weight typed as its own line, with the report load, the weight and the two added together', () => {
@@ -132,7 +132,7 @@ describe('the rigging summary with an additional weight', () => {
     const model = sheetModel(doc, false);
     const weights = riggingWeights(model.sources, model.live, extraKgFor(doc, model));
     const lines = weightTableRows(weights, true, NOT_STATED);
-    expect(weightTableColumns(true)).toEqual(['Array', 'Soundvision Array Weight (kg)', 'Additional weight (kg)', 'Total (kg)']);
+    expect(weightTableColumns(true)).toEqual(['Array', 'Soundvision Array Weight (kg)', 'Additional weight (kg)', 'Total weight (kg)']);
     expect(lines).toContainEqual(['KARA II L Main', '414.2', '10*', '424.2*']);
     expect(lines).toContainEqual(['KARA II L Out', '184.3', '0.35*', '184.65*']);
     // An array with nothing typed shows its total, none, and the same total again: a weight never changes the total the report states.
@@ -142,8 +142,9 @@ describe('the rigging summary with an additional weight', () => {
     const m = sheetModel(typed, false);
     const w = riggingWeights(m.sources, m.live, extraKgFor(typed, m));
     const plain = w.find((x) => x.source === 'K2 Left')!;
-    expect(plain.extra).toBeNull();
-    expect(weightTableRows(w, true, NOT_STATED).find((r) => r[0] === 'K2 Left')).toEqual(['K2 Left', String(plain.total), 'none', String(plain.total)]);
+    expect(plain.typed).toBe(false);
+    expect(plain.additional).toBe(0);
+    expect(weightTableRows(w, true, NOT_STATED).find((r) => r[0] === 'K2 Left')).toEqual(['K2 Left', String(plain.array), 'none', String(plain.array)]);
   });
 
   it('puts both tables, their headings and the note on the page, and nothing about weights typed when none is', () => {
@@ -188,12 +189,14 @@ describe('a weight that also applies to a mirrored array', () => {
     expect(mirrorWeightNotes(rows)).toEqual([MIRROR_NOTE]);
   });
 
-  it('marks nothing when the mirror images are shown, because each array then has its own weight', () => {
+  it('marks the mirror image the same when the mirror images are shown, because the weight is typed once', () => {
     const { doc } = typedDoc();
-    const model = sheetModel(doc, true);
-    const rows = riggingRows(model.sources, model.live, extraKgFor(doc, model), undefined, extraFromFor(model));
-    expect(rows.every((r) => r.extraFrom === null)).toBe(true);
-    expect(mirrorWeightNotes(rows)).toEqual([]);
+    const shown = sheetModel(doc, true);
+    const hidden = sheetModel(doc, false);
+    const rows = riggingRows(shown.sources, shown.live, extraKgFor(doc, shown), undefined, extraFromFor(shown));
+    expect(rows.filter((r) => r.extraFrom !== null).map((r) => r.source)).toContain('KARA II R Main');
+    expect(rows).toEqual(riggingRows(hidden.sources, hidden.live, extraKgFor(doc, hidden), undefined, extraFromFor(hidden)));
+    expect(mirrorWeightNotes(rows)).toEqual([MIRROR_NOTE]);
   });
 
   it('marks nothing for a mirror image whose card has no weight typed', () => {

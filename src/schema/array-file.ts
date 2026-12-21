@@ -1,4 +1,4 @@
-// Zod schema for saved files (*.arraysheet.json, format "arraysheet/27").
+// Zod schema for saved files (*.arraysheet.json, format "arraysheet/28").
 // Every opened file is untrusted: it is validated here before anything reads it.
 
 import { z } from 'zod';
@@ -9,7 +9,7 @@ import { BRIDGE_FIGURE_MAX, BRIDGE_PICKUPS_MAX, BRIDGE_PICKUPS_MIN, CABLE_BRIDGE
 import { CABLE_PICKS_MAX, CUSTOM_POINTS_MAX, isValidCoord, POINT_COORD_MAX_M, POINT_NAME_MAX, POINT_NOTES_MAX } from '../engine/extra-points';
 import { GRID_MAX_M, GRID_MIN_M } from '../engine/grid';
 import { SHAPES, SYMBOL_VALUE_MAX } from '../engine/markers';
-import { PATCH_DIGITS } from '../engine/patch';
+import { PATCH_MAX } from '../engine/patch';
 import { UNDERLAY_MAX_EDGES, UNDERLAY_MAX_LAYERS, UNDERLAY_NAME_MAX, UNDERLAY_STEPS, unpackEdges } from '../engine/underlay';
 import { STATUSES } from '../files/doc';
 import {
@@ -22,14 +22,14 @@ import {
   MAX_WARNINGS_PER_SOURCE,
 } from '../files/limits';
 import { APPROVED_BY_MAX } from '../files/approval';
-import { REVISION_PATTERN } from '../files/revision';
+import { REVISION_MAX } from '../files/revision';
 import { CLOUD_URL_MAX, isCloudUrl } from '../files/cloud-url';
 import { isShowDate } from '../files/show-date';
 import { isValidLogo } from '../files/logo';
 import { ProblemSchema, ReportSchema } from './report';
 
 export const FORMAT_NAME = 'arraysheet';
-export const FORMAT_VERSION = 27;
+export const FORMAT_VERSION = 28;
 export const FORMAT = `${FORMAT_NAME}/${FORMAT_VERSION}`;
 
 /** The longest Origin (P0) note the file accepts. */
@@ -74,7 +74,13 @@ const CartSchema = z.object({
   breaks: z.array(z.number({ error: 'A cart break must be a number' }).int({ error: 'A cart break must be a whole number' }), { error: 'Cart breaks must be a list' }),
 });
 
-const PatchValueSchema = z.enum(['', ...PATCH_DIGITS], { error: 'A feeder or a way must be one digit, 0 to 9, or blank' });
+// A feeder or a way is short text. A space at either end is not kept, so it is trimmed on opening.
+const PatchValueSchema = z
+  .string({ error: 'A feeder or a way must be text' })
+  .max(PATCH_MAX, { error: `A feeder or a way is at most ${PATCH_MAX} characters` })
+  // eslint-disable-next-line no-control-regex
+  .refine((t) => !/[\u0000-\u001f\u007f]/.test(t), { error: 'A feeder or a way cannot hold line breaks or control characters' })
+  .transform((t) => t.trim());
 const PatchRowSchema = z.object({ feeder: PatchValueSchema, way: PatchValueSchema });
 
 /** The longest packed line list for one shade of one layer: far more than the line limit needs. */
@@ -145,8 +151,8 @@ const CustomPointSchema = z.object({
   notes: PointNotesSchema,
 });
 
-// A bridge's figures are saved as typed. One that is not a number still opens, and the bridge is then not placed and says which
-// figure to check, as it did on screen when it was typed. The weights keep the strict rule of every other weight.
+// A bridge's figures are saved as typed, even when they cannot be used, so the file reopens with the same red box and the bridge is not
+// placed and says which figure to check. The weights of a bridge keep the strict rule of every other weight and are saved blank when red.
 const BridgeFigureSchema = z.string({ error: 'must be text' }).max(BRIDGE_FIGURE_MAX, { error: `is longer than ${BRIDGE_FIGURE_MAX} characters` });
 
 const BridgePickupSchema = z.object({
@@ -196,10 +202,12 @@ export const ArrayFileSchema = z
     format: z.literal(FORMAT, { error: `File format must be "${FORMAT}"` }),
     app_version: text('App version', 40),
     saved_at: z.iso.datetime({ error: 'Saved at must be a date and time' }),
-    status: z.enum(STATUSES, { error: 'Status must be draft, issued, approved or superseded' }),
-    revision: z
-      .string({ error: 'Revision must be text' })
-      .regex(REVISION_PATTERN, { error: 'Revision must be blank or one or two capital letters' }),
+    status: z.enum(STATUSES, { error: 'Status must be draft or issued' }),
+    revision: text('Revision', REVISION_MAX),
+    revision_date: text('Revision date', 10).default(''),
+    // True only on a file that was Superseded before format 28 had two statuses. It prints a line saying so, and a new revision clears it.
+    // Both this and the revision date are blank when a file of format 28 saved earlier, while the format was still being built, lacks them.
+    replaced: z.boolean({ error: 'Replaced must be true or false' }).default(false),
     approved_by: text('Approved by', APPROVED_BY_MAX),
     approved_on: text('Approval date', 10),
     source_name: text('Source name', 300),
@@ -208,8 +216,7 @@ export const ArrayFileSchema = z
       venue: text('Venue'),
       engineer: text('Engineer'),
       company: text('Company'),
-      z_axis_zero: text('Z-axis zero'),
-      default_offset: text('Ground offset', 20),
+      z_axis_zero: text('Soundvision Z zero'),
       origin: text('Origin (P0)', ORIGIN_MAX),
       side_labels: z.boolean({ error: 'Side labels must be true or false' }),
       grid_m: z.number({ error: 'Grid size must be a number' }).min(GRID_MIN_M, { error: `Grid size must be at least ${GRID_MIN_M} m` }).max(GRID_MAX_M, { error: `Grid size must be at most ${GRID_MAX_M} m` }),
@@ -222,7 +229,7 @@ export const ArrayFileSchema = z
       prefix_custom: PrefixSchema('Custom points'),
       logo: z.string({ error: 'Logo must be text' }).refine(isValidLogo, { error: 'The logo must be blank or a small PNG picture' }),
     }),
-    offsets: z.array(text('Ground offset', 20), { error: 'Offsets must be a list' }),
+    offsets: z.array(text('Build level offset', 20), { error: 'Offsets must be a list' }),
     print: z.array(z.boolean({ error: 'Print must be true or false' }), { error: 'Print choices must be a list' }),
     titles: z.array(text('Title', TITLE_MAX), { error: 'Titles must be a list' }),
     notes: z.array(lines('Notes', NOTES_MAX), { error: 'Notes must be a list' }),
@@ -252,7 +259,7 @@ export const ArrayFileSchema = z
       return;
     }
     if (file.offsets.length !== sources.length) {
-      ctx.addIssue({ code: 'custom', path: ['offsets'], message: 'There must be one ground offset for each array' });
+      ctx.addIssue({ code: 'custom', path: ['offsets'], message: 'There must be one build level offset for each array' });
     }
     if (file.print.length !== sources.length) {
       ctx.addIssue({ code: 'custom', path: ['print'], message: 'There must be one print choice for each array' });
@@ -336,6 +343,9 @@ export const ArrayFileSchema = z
         if (CONTROL.test(b[key])) ctx.addIssue({ code: 'custom', path: ['cable_bridges', i, key], message: 'cannot hold line breaks or control characters' });
       }
     });
+    if (file.revision_date !== '' && !isShowDate(file.revision_date)) {
+      ctx.addIssue({ code: 'custom', path: ['revision_date'], message: 'The revision date must be a real date or blank' });
+    }
     if (file.job.show_date !== '' && !isShowDate(file.job.show_date)) {
       ctx.addIssue({ code: 'custom', path: ['job', 'show_date'], message: 'The show date must be a real date or blank' });
     }

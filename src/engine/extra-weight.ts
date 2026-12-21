@@ -4,10 +4,12 @@
 // All sums are made in whole hundredths of a kilogram, so no figure is ever printed as 589.8000001.
 
 import { matchByName } from './compare';
+import { ADDITIONAL_WEIGHT_LIMIT, overSoft, type BoxLimit } from './typed-limits';
+import { judgeFigure, readFigure, type FigureShape, type TypedState } from './typed-number';
 import { pickupWord, type PickupWord, type Report } from './types';
 
 /** The largest additional weight for one pickup, in kilograms. */
-export const EXTRA_WEIGHT_MAX_KG = 100000;
+export const EXTRA_WEIGHT_MAX_KG = ADDITIONAL_WEIGHT_LIMIT.hard;
 
 /** What is typed for the two pickups of one array, as text. Blank means none. */
 export interface ExtraText {
@@ -17,27 +19,35 @@ export interface ExtraText {
 
 export const EMPTY_EXTRA: ExtraText = { front: '', rear: '' };
 
-/** The typed text of one pickup as a number of kilograms, or null for blank. Null too for text that is not a weight. */
-export function parseExtra(text: string): number | null {
-  const t = text.trim();
-  if (!/^(\d{1,6})?(\.\d{0,2})?$/.test(t) || t === '' || t === '.') return null;
-  const n = Number(t);
-  return Number.isFinite(n) && n <= EXTRA_WEIGHT_MAX_KG ? n : null;
+const EXTRA_SHAPE: FigureShape = { signed: false, ints: 6, decimals: 2 };
+const inExtraLimit = (n: number): boolean => n <= EXTRA_WEIGHT_MAX_KG;
+
+/** What may still become a weight while it is being written: digits, then a point, then at most 2 decimals. */
+export function isTypingExtra(text: string): boolean {
+  return /^\d{0,6}(\.\d{0,2})?$/.test(text);
 }
+
+/** The typed text of one pickup as a number of kilograms, or null for blank. Null too for text that is not a weight or is above the maximum. */
+export function parseExtra(text: string): number | null {
+  const n = readFigure(text, EXTRA_SHAPE);
+  return n !== null && inExtraLimit(n) ? n : null;
+}
+
+/** What a weight box holds under a limit: blank, a weight, a weight over the soft limit, a start of one, text that is not a weight, or a number above the maximum. */
+export const weightChecker =
+  (limit: BoxLimit) =>
+  (text: string): TypedState =>
+    judgeFigure(text, EXTRA_SHAPE, inExtraLimit, isTypingExtra, overSoft(limit));
+
+/** What an additional weight box holds. */
+export const checkExtra = weightChecker(ADDITIONAL_WEIGHT_LIMIT);
 
 /** True when the text is blank or a weight: at most 6 whole digits and 2 decimals, not above the maximum. */
 export function isValidExtra(text: string): boolean {
-  const t = text.trim();
-  if (t === '') return true;
-  return /^\d{1,6}(\.\d{1,2})?$/.test(t) && Number(t) <= EXTRA_WEIGHT_MAX_KG;
+  return text.trim() === '' || parseExtra(text) !== null;
 }
 
-/** What the person is allowed to type while writing a weight: digits, then a point, then at most 2 decimals. */
-export function isTypingExtra(text: string): boolean {
-  return /^(\d{0,6})(\.\d{0,2})?$/.test(text);
-}
-
-/** The text saved in the file: blank, or the weight written plainly (12 not 12., 0.5 not .5). */
+/** The text saved in the file: blank for no weight and for one that cannot be used, else the weight written plainly (7 not 007). */
 export function canonicalExtra(text: string): string {
   const n = parseExtra(text);
   return n === null ? '' : String(n);
@@ -84,10 +94,11 @@ export function trackExtras(saved: Report, next: Report, extras: Readonly<Record
     for (const side of ['front', 'rear'] as const) {
       const text = pair[side];
       if (text.trim() === '') continue;
+      const used = parseExtra(text) !== null;
       const was = old?.pickups.find((p) => p.which === side);
       const is = now?.pickups.find((p) => p.which === side);
       if (was && is && was.position === is.position && was.side === is.side) out[side] = text;
-      else reset.push({ array: old?.name ?? '', side: was ? pickupWord(was) : side, weight: text });
+      else if (used) reset.push({ array: old?.name ?? '', side: was ? pickupWord(was) : side, weight: text });
     }
     if (j !== undefined && (out.front !== '' || out.rear !== '')) kept[j] = out;
   }

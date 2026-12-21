@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { isTypingCoord, isValidCoord } from '../engine/extra-points';
+import { checkCoord } from '../engine/extra-points';
+import { COORD_XY_LIMIT } from '../engine/typed-limits';
 import { parseVenue, underlayEdgeCount, VENUE_MAX_BYTES, type Underlay } from '../engine/underlay';
 import { TypedInput } from './TypedInput';
 
@@ -76,11 +77,12 @@ export function VenuePanel({ underlay, locked, onUnderlay, onLayer }: Props) {
             inputMode="text"
             value={underlay.offsetY}
             disabled={locked}
-            aria-invalid={!isValidCoord(underlay.offsetY)}
             aria-describedby="venue-offset-hint"
             unit="m"
-            typing={isTypingCoord}
+            check={checkCoord}
             example="-2.5"
+            limit={COORD_XY_LIMIT.limitText}
+            soft={COORD_XY_LIMIT.softText}
             onText={(text) => onUnderlay({ ...underlay, offsetY: text })}
           />
           <span id="venue-offset-hint" className="field-hint">
