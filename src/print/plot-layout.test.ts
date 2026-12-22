@@ -12,7 +12,7 @@ import { estimateWidth } from './array-image';
 import { CREDIT_TEXT } from './footer';
 import { PT_PER_MM } from './pdf-layout';
 import { plotContent, plotForPrint } from './plot-input';
-import { STATUS_LINE, noArrayWeightSentence, plotRatingSentence } from './small-print';
+import { REPLACED_LINE, STATUS_LINE, noArrayWeightSentence, plotRatingSentence } from './small-print';
 import {
   CHECK_BAR_MM,
   CHECK_BAR_TEXT,
@@ -1068,9 +1068,7 @@ describe('the DRAFT mark and the status line of the plot', () => {
       d.job.cloudUrl = 'https://example.org/report.pdf';
     });
     expect(issued.content.statusLine).toBe(STATUS_LINE);
-    const words = STATUS_LINE.split(' ');
-    const printed = texts(issued.pages[0]!.ops).join(' ');
-    for (const w of [words[0], 'admin', 'venue', 'department.']) expect(printed).toContain(w as string);
+    expect(texts(issued.pages[0]!.ops).join(' ')).not.toContain('admin note');
     expect(issued.pages[0]!.overflow).toBe(false);
     expect(pages('a').content.statusLine).toBeUndefined();
     expect(texts(pages('a').pages[0]!.ops).join(' ')).not.toContain('admin note');
@@ -1211,14 +1209,13 @@ describe('the rating flag on the plot', () => {
     expect(t.indexOf('PA2')).toBeLessThan(t.indexOf('PA10'));
   });
 
-  it('prints the status line of an Issued sheet on its own line under the title block, not in the small print', () => {
+  it('prints that a newer revision replaced the sheet under the title block, without the admin note about building', () => {
     const { content } = pages('a');
-    const out = layoutPlotPages({ ...content, statusLine: STATUS_LINE, footer: () => '' }, estimateWidth);
-    const line = out[0]!.ops.filter((o): o is TextOp => o.op === 'text' && o.size === 7 && STATUS_LINE.startsWith(o.text.slice(0, 20)));
-    expect(line.length).toBeGreaterThan(0);
+    const out = layoutPlotPages({ ...content, statusLine: `${REPLACED_LINE} ${STATUS_LINE}`, footer: () => '' }, estimateWidth);
+    const line = out[0]!.ops.filter((o): o is TextOp => o.op === 'text' && o.size === 7 && o.text === REPLACED_LINE);
+    expect(line).toHaveLength(1);
     expect(line[0]!.y).toBeLessThan(20);
-    expect(texts(out[0]!.ops).filter((x) => x.includes('admin note'))).toHaveLength(1);
-    expect(texts(layoutPlotPages({ ...content, footer: () => '' }, estimateWidth)[0]!.ops).join(' ')).not.toContain('admin note');
+    expect(texts(out[0]!.ops).join(' ')).not.toContain('admin note');
   });
 
   it('makes the notes of the DXF from the same source as the small print of the plot', () => {

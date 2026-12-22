@@ -717,17 +717,15 @@ describe('the status line of an Issued sheet', () => {
   });
 });
 
-describe('the status line on a pocket card', () => {
+describe('an Issued pocket card', () => {
   const issued = { ...ctx, status: 'issued' as const };
   const entry = (name: string) => sheetModel(docA, false).entries.find((e) => e.column.name === name)!;
 
-  it('is on an Issued card as a plain line in its own words, and not on a Draft', () => {
-    expect(cardContent(entry('KARA II L Main'), issued).statusNote).toBe(STATUS_LINE);
-    expect(cardContent(entry('KARA II L Main'), ctx).statusNote).toBeNull();
-    expect(texts(layoutPocketCard(cardContent(entry('KARA II L Main'), issued), estimateWidth).ops).join(' ')).toContain('This is an admin note that the design is good to build');
+  it('leaves out the admin note about building, which the plot and the summary keep', () => {
+    expect(texts(layoutPocketCard(cardContent(entry('KARA II L Main'), issued), estimateWidth).ops).join(' ')).not.toContain('admin note');
   });
 
-  it('costs an Issued pocket panel three rows: it holds 15 where a Draft holds 18, so the sample of 15 still fits a pocket panel', () => {
+  it('holds as many rows on an Issued pocket panel as on a Draft one, 18', () => {
     const kind = (n: number, state: typeof ctx | typeof issued) => {
       const result = structuredClone(parseFixture('a'));
       for (const s of result.report.sources) if (s.name === 'KARA II L Main' || s.name === 'KARA II R Main') s.cabinets = Array.from({ length: n }, (_, i) => s.cabinets[i % s.cabinets.length]!);
@@ -736,7 +734,7 @@ describe('the status line on a pocket card', () => {
     };
     expect(kind(18, ctx)).toBe('grid');
     expect(kind(19, ctx)).toBe('long');
-    expect(kind(15, issued)).toBe('grid');
-    expect(kind(16, issued)).toBe('long');
+    expect(kind(18, issued)).toBe('grid');
+    expect(kind(19, issued)).toBe('long');
   });
 });

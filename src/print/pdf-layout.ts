@@ -109,10 +109,6 @@ export function layoutPocketCard(content: CardContent, measure: Measure): Laid {
     paragraph(content.replacedNote, FONT_SIZES.note, 1.2);
     y += mm(1);
   }
-  if (content.statusNote) {
-    paragraph(content.statusNote, FONT_SIZES.note, 1.2);
-    y += mm(1);
-  }
   // The crew's note: a plain paragraph, "Note:" in bold running into the first line, the person's line breaks kept.
   if (content.note) {
     const size = FONT_SIZES.note;

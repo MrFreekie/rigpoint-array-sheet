@@ -11,13 +11,12 @@ const doc = () => newDoc(parseFixture('a'), 'a.pdf');
 const noop = () => {};
 
 describe('JobForm status and revision', () => {
-  it('offers every status and explains the lock', () => {
+  it('offers every status, with no hint under the fields', () => {
     const html = renderToStaticMarkup(<JobForm doc={doc()} locked={false} onJob={noop} onStatus={noop} onRevision={noop} onApproval={noop} />);
     for (const label of ['Draft', 'Issued']) expect(html).toContain(`>${label}</option>`);
     expect(html).not.toContain('Approved</option>');
     expect(html).not.toContain('Superseded</option>');
-    expect(html).toContain('An Issued file is read-only.');
-    expect(html).toContain('Free text, up to 20 characters, such as Rev 3 or Option 2.');
+    expect(html).not.toContain('field-hint');
     expect(html).not.toContain('disabled');
   });
 
@@ -27,16 +26,16 @@ describe('JobForm status and revision', () => {
     expect(html.match(/disabled=""/g)).toHaveLength(10);
   });
 
-  it('offers a name and a date for the approval, and says the status is not a rigging approval', () => {
+  it('offers a name and a date for the approval, with no hint under them', () => {
     const d = doc();
     d.approvedBy = 'Sam Example';
     d.approvedOn = '2026-10-23';
     const html = renderToStaticMarkup(<JobForm doc={d} locked={false} onJob={noop} onStatus={noop} onRevision={noop} onApproval={noop} />);
-    expect(html).toContain('Approved by (person or department)');
+    expect(html).toContain('>Approved by<');
     expect(html).toContain('value="Sam Example"');
     expect(html).toContain('maxLength="60"');
     expect(html).toContain('value="2026-10-23"');
-    expect(html).toContain('The status is set by whoever made the sheet and is not a rigging approval.');
+    expect(html).not.toContain('not a rigging approval');
   });
 
   it('shows the revision that was typed', () => {

@@ -67,7 +67,6 @@ function CardView({ content }: { content: CardContent }) {
       <h3 className="pc-title">{content.title}</h3>
       {content.zAxisZero ? <p className="pc-mirror">{content.zAxisZero}</p> : null}
       {content.replacedNote ? <p className="pc-mirror">{content.replacedNote}</p> : null}
-      {content.statusNote ? <p className="pc-mirror">{content.statusNote}</p> : null}
       {content.note ? (
         <p className="pc-note">
           <strong>Note:</strong> {content.note}

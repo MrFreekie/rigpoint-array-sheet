@@ -7,9 +7,9 @@ import { AMP_COLUMNS, ampIpOf, cleanPatch, isPatchColumn, isPatchDigit, PATCH_CO
 import type { ArrayWeights } from '../engine/sheet';
 import { enclosureLabel, pickupName } from '../engine/types';
 import { approvalOf } from '../files/approval';
-import { isIssuedStatus, type Doc, type Status } from '../files/doc';
+import { type Doc, type Status } from '../files/doc';
 import { cardStatusText, identity, identityDate, venueText, zAxisZeroLine } from './panel-header';
-import { REPLACED_LINE, STATUS_LINE } from './small-print';
+import { REPLACED_LINE } from './small-print';
 import { degrees, kg, metres, NOT_STATED, num } from '../ui/format';
 import type { SheetEntry, SheetModel } from '../ui/sheet-model';
 import { CARD_W_MM } from './layout';
@@ -59,8 +59,6 @@ export interface CardContent {
   zAxisZero: string | null;
   /** That a newer revision replaced this one, on a line of its own, or null. */
   replacedNote: string | null;
-  /** The line an Issued sheet prints in its own words under the title block, at the size of the other notes, or null for a Draft. */
-  statusNote: string | null;
   /** What the person wrote for the crew, trimmed, with its line breaks. Null when blank. */
   note: string | null;
   facts: Fact[];
@@ -381,7 +379,6 @@ export function cardContent(entry: SheetEntry, ctx: CardContext): CardContent {
     context: [status, ctx.approval?.trim() ?? ''].filter(Boolean).join(' · '),
     zAxisZero: entry.offset.value === 0 ? null : zAxisZeroLine(ctx.zAxisZero) || null,
     replacedNote: ctx.replaced ? REPLACED_LINE : null,
-    statusNote: isIssuedStatus(ctx.status) ? STATUS_LINE : null,
     note: entry.note.trim() === '' ? null : entry.note.trim(),
     facts,
     fixations: c.fixations.map((f) => [fixationName(f.name), String(f.at.x), String(shiftY(f.at.y, originShift(ctx.xAxis))), String(f.at.z)]),

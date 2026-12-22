@@ -490,11 +490,11 @@ describe('the plot page of the PDF', () => {
     expect(done.items.some((i) => i.text === 'DRAFT')).toBe(false);
   });
 
-  it('prints the status line of an Issued sheet on the plot page and on the summary, and none for a Draft', async () => {
+  it('prints the status line of an Issued sheet on the summary only, and none for a Draft', async () => {
     const issued = sampleDoc();
     issued.status = 'issued';
     const done = await make(issued);
-    expect(done.all.match(/This is an admin note that the design is good to build/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(done.all.match(/This is an admin note that the design is good to build/g)?.length).toBe(1);
     expect((await make(sampleDoc())).all).not.toContain('admin note');
   });
 });

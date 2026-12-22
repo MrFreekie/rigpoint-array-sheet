@@ -189,7 +189,7 @@ describe('the status line of an Issued sheet', () => {
     expect(riggingFootnotes(false, false, [], [])).not.toContain(STATUS_LINE);
   });
 
-  it('prints in the PDF on the summary and on the plot, and the plot says it in the same words as the DXF', async () => {
+  it('prints in the PDF on the summary and not on the plot, and the DXF still gets the same words', async () => {
     const doc = typed();
     const footer = printFooter({ appVersion: '0.1.0', soundvisionVersion: null, fileName: null, defaultName: 'a.arraysheet.json', dirty: false, printedAt: new Date(2026, 9, 22, 9, 5), verb: 'Exported' });
     const items = await readPdfItems((await renderPdf({ doc, model: sheetModel(doc, false), footer, checks: 0 })).slice());
@@ -197,7 +197,7 @@ describe('the status line of an Issued sheet', () => {
     const summary = items.filter((i) => i.page === last).map((i) => i.text).join(' ');
     expect(summary).toContain('This is an admin note that the design is good to build and no changes should be made.');
     const plot = items.filter((i) => i.page === last - 1).map((i) => i.text).join(' ');
-    expect(plot).toContain('admin note that the design is good to build');
+    expect(plot).not.toContain('admin note');
     expect(plotContent(doc, sheetModel(doc, false))!.statusLine).toBe(STATUS_LINE);
   });
 

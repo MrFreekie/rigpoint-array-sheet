@@ -193,9 +193,6 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
   if (content.replacedNote) {
     paragraph(content.replacedNote, 12, { color: '#333', gap: 8 });
   }
-  if (content.statusNote) {
-    paragraph(content.statusNote, 12, { color: '#333', gap: 8 });
-  }
   if (content.note) {
     const size = 13;
     const leadW = measure('Note: ', size, true);

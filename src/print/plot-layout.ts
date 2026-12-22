@@ -21,7 +21,7 @@ import { CREDIT_TEXT } from './footer';
 import { CLOUD_LINK_HEADING, CLOUD_LINK_LABEL } from '../files/cloud-url';
 import { QUIET } from './qr';
 import { PT_PER_MM } from './pdf-layout';
-import { plotSmallPrint, ratingNotes, TYPED_MARK, type RatedPickup } from './small-print';
+import { STATUS_LINE, plotSmallPrint, ratingNotes, TYPED_MARK, type RatedPickup } from './small-print';
 
 export const PLOT_W_MM = 284;
 export const PLOT_H_MM = 198;
@@ -452,7 +452,8 @@ const headerOps = (input: PlotInput, title: string, ratio: number, measure: Meas
   if (input.details) ops.push(text(0, 11.1, clipToWidth(input.details, 7, false, lineW - (approval ? measure(approval, 7, false) + 2 * PT_PER_MM : 0), measure), 7));
   if (approval) ops.push(text(lineW / PT_PER_MM, 11.1, approval, 7, { align: 'right' }));
   // The status line of an Issued sheet, in its own words at the size of the details, under the title block, as wide as the plan: at most two lines.
-  if (input.statusLine) wrap(input.statusLine, 7, false, FRAME.x1 * PT_PER_MM, measure).slice(0, 2).forEach((line, i) => ops.push(text(0, 14.9 + i * 2.6, line, 7)));
+  const statusLine = plotStatusLine(input);
+  if (statusLine) wrap(statusLine, 7, false, FRAME.x1 * PT_PER_MM, measure).slice(0, 2).forEach((line, i) => ops.push(text(0, 14.9 + i * 2.6, line, 7)));
   ops.push(text(PLOT_W_MM, 0.4, input.status.toUpperCase(), 6, { bold: true, align: 'right' }));
   ops.push(text(PLOT_W_MM, 3.8, ratio > 0 ? `Plan view, scale 1:${ratio}` : 'Plan view', 6, { align: 'right' }));
   return ops;
@@ -894,6 +895,9 @@ function fitOf(input: Omit<PlotInput, 'footer'>) {
   return { ratio, fits, s, ox, oy, X, Y, bounds, inside };
 }
 
+/** The status line as the plot page prints it: without the admin note about building, which the rigging summary and the DXF notes keep. */
+const plotStatusLine = (input: Pick<PlotInput, 'statusLine'>): string => (input.statusLine ?? '').replace(STATUS_LINE, '').trim();
+
 export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] {
   const pages: PlotPage[] = [];
 
@@ -1300,7 +1304,7 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
     const page = pages.length;
     const cont: PlotOp[] = [...draftOps(input), ...headerOps(input, 'Rigging plot (continued)', 0, measure)];
     // Under the status line of an Issued sheet when there is one, which runs across the top of every page.
-    cont.push(...tableOps(rows, 0, input.statusLine ? FRAME.y0 : COLUMN_TOP, measure).ops);
+    cont.push(...tableOps(rows, 0, plotStatusLine(input) ? FRAME.y0 : COLUMN_TOP, measure).ops);
     cont.push(...footerOps(input, page, measure));
     pages.push({ ops: cont, ratio: 0, overflow: false });
   }

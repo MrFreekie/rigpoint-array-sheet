@@ -227,8 +227,6 @@ test('notes for the show are typed in their own Notes panel below the rigging su
 test('Approved by is typed beside the status, saved, printed beside the status on an Issued file only, read-only when locked, and cleared by a new revision', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
-  await expect(page.getByText('The status is set by whoever made the sheet and is not a rigging approval.')).toBeVisible();
-  await expect(page.getByText('only when the status is Issued, never on a Draft')).toBeVisible();
   const by = page.getByRole('textbox', { name: 'Approved by' });
   await expect(by).toHaveAttribute('maxlength', '60');
   await by.fill('Sam Example');

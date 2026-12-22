@@ -126,8 +126,8 @@ export const smallPrintFor = (bridgeListed: boolean): typeof SMALL_PRINT => SMAL
 export { TYPED_MARK } from '../engine/extra-weight';
 
 /**
- * The line an Issued sheet prints on its own, at the normal size, under the title block of the rigging plot, the rigging summary and
- * every card, in the owner's own words: it is an admin note that the design is good to build, and who the approval may come from.
+ * The line an Issued sheet prints on its own, at the normal size, under the title block of the rigging summary, and in the DXF notes
+ * (the plot and the printed cards leave it out, owner's ruling, 2026-12-22), in the owner's own words: it is an admin note that the design is good to build, and who the approval may come from.
  * It is not part of SMALL_PRINT, which DISCLAIMER.md repeats.
  */
 export const STATUS_LINE =
