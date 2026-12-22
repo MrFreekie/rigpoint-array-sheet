@@ -70,7 +70,7 @@ describe('a version 27 file opens with a revision that is text', () => {
   it('saves again as version 28 and opens the same', () => {
     const { doc } = openFileText(v27(fresh(), (f) => Object.assign(f, { status: 'approved', revision: 'C' })), null);
     const again = openFileText(serialiseDoc(doc, '0.1.0', NOW), null);
-    expect(JSON.parse(serialiseDoc(doc, '0.1.0', NOW))).toMatchObject({ format: 'arraysheet/33', status: 'issued', revision: 'Rev C', revision_date: '' });
+    expect(JSON.parse(serialiseDoc(doc, '0.1.0', NOW))).toMatchObject({ format: 'arraysheet/34', status: 'issued', revision: 'Rev C', revision_date: '' });
     expect(again.doc.revision).toBe('Rev C');
     expect(again.warning).toBeNull();
   });
@@ -418,7 +418,7 @@ describe('the feeder and the way are short text', () => {
 
   it('opens a file saved with digits, and one saved with text', () => {
     const digits = JSON.parse(serialiseDoc(withDigits(), '0.1.0', NOW)) as Loose;
-    expect(digits.format).toBe('arraysheet/33');
+    expect(digits.format).toBe('arraysheet/34');
     expect(openFileText(JSON.stringify(digits), null).doc.patches[0]?.[0]).toEqual({ feeder: '1', way: '4', ip: '', output: '' });
     Object.assign(digits.patch[0][0], { feeder: 'L12-04', way: 'A' });
     const { doc, warning } = openFileText(JSON.stringify(digits), null);
@@ -453,7 +453,7 @@ describe('the feeder and the way are short text', () => {
   });
 
   it('raises no note for a file of the present version, and the schema holds it to the limit', () => {
-    expect(mendOlderFile({ format: 'arraysheet/33', patch: [[{ feeder: 'ABCDEFGH', way: '' }]] }).notes).toEqual([]);
+    expect(mendOlderFile({ format: 'arraysheet/34', patch: [[{ feeder: 'ABCDEFGH', way: '' }]] }).notes).toEqual([]);
     const f = JSON.parse(serialiseDoc(withDigits(), '0.1.0', NOW)) as Loose;
     f.patch[0][0].feeder = 'ABCDEFGH';
     expect(() => openFileText(JSON.stringify(f), null)).toThrow(/at most 6 characters/);

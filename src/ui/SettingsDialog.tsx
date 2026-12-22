@@ -275,7 +275,7 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
               <span>Copy changes to the mirror as I type</span>
             </label>
             <span className="field-hint">
-              Feeder, way, output, plot symbols, pickup to max depth and build level offset. It replaces what the mirror has. The motor patch of an array pickup is copied too, as you type it. Ticking it copies nothing by itself: use Copy to mirror on a card for what is already typed.
+              Feeder, way, output, plot symbols, pickup to max depth and build level offset. It replaces what the mirror has. The feeder and way of an array pickup in the motor patch are copied too, as you type them, but not its control channel. Ticking it copies nothing by itself: use Copy to mirror on a card for what is already typed.
             </span>
           </div>
         </section>
@@ -287,7 +287,7 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
               <input type="checkbox" checked={doc.job.motorShow} disabled={locked} onChange={(e) => onJob({ motorShow: e.target.checked })} />
               <span>Motor patching in the rigging summary</span>
             </label>
-            <span className="field-hint">Adds a Feeder and a Way to each pickup in the rigging summary, on screen, in print and in the PDF. Turning this off hides them and keeps what was typed.</span>
+            <span className="field-hint">Adds a control channel (Ch), a Feeder and a Way to each pickup in the rigging summary, on screen, in print and in the PDF, and a motor patch card listing them by channel. Turning this off hides them and keeps what was typed.</span>
           </div>
         </section>
 

@@ -215,8 +215,10 @@ export function layoutPocketCard(content: CardContent, measure: Measure): Laid {
   }
   table(content.columns, content.rows, content.columns.findIndex(isLeftColumn), content.widthsMm, content.cartShade);
   // The key under the table, with the gap above and the line height of .pc-key in print.css.
-  y += mm(KEY_GAP_ABOVE_MM);
-  paragraph(content.key, FONT_SIZES.note, KEY_LEADING);
+  if (content.key) {
+    y += mm(KEY_GAP_ABOVE_MM);
+    paragraph(content.key, FONT_SIZES.note, KEY_LEADING);
+  }
   if (content.panflexNote) {
     y += mm(KEY_GAP_BETWEEN_MM);
     paragraph(content.panflexNote, FONT_SIZES.note, KEY_LEADING);
@@ -229,8 +231,8 @@ export const RIGGING_PICKUP_COLUMNS = ['Point', 'Array', 'Pickup', 'Position no.
 export const RIGGING_FIXATION_COLUMNS = ['Array', 'Fixation', 'X (m)', 'Y (m)', 'Z (m)'];
 /** Column widths on the 192 mm rigging page; the print stylesheet's tables use the same shares. */
 export const RIGGING_PICKUP_WIDTHS_MM = [13, 55, 13, 17.5, 12, 12, 12, 24, 33.5];
-/** The same columns when the motor patch takes 28 mm at the end. */
-export const RIGGING_PICKUP_MOTOR_WIDTHS_MM = [13, 27, 13, 17.5, 12, 12, 12, 24, 33.5];
+/** The same columns when the motor patch takes 39 mm at the end. */
+export const RIGGING_PICKUP_MOTOR_WIDTHS_MM = [11, 25.5, 13, 17.5, 11.5, 11.5, 11.5, 18, 33.5];
 /** The columns of the Soundvision Array Pickup Points table that are left aligned: Array and Pickup. Every other column is centred. */
 export const RIGGING_PICKUP_LEFT_COLUMNS = [1, 2];
 /** Where the Array column sits in the Rigging Points table. */

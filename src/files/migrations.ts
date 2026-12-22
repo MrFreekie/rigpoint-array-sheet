@@ -260,6 +260,8 @@ export const MIGRATIONS: Record<number, Migration> = {
       ...(isObject(report) && Array.isArray(report['sources']) ? { motor_patch: sources.map(() => ({ front: blank(), rear: blank() })) } : {}),
     };
   },
+  // 34 added the control channel of a motor patch, written only when one is typed, so an older file needs nothing.
+  33: (file) => file,
 };
 
 export function migrate(

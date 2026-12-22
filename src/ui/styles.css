@@ -1424,3 +1424,6 @@ input[type='date']:focus-within {
   height: 0.95em;
   vertical-align: -0.1em;
 }
+
+/* The description of the motor patch card is a name, so it is set left. */
+[data-testid='motor-card'] .card-table .left { text-align: left; }

@@ -8,6 +8,8 @@ import { pickupWord, type PickupWord, type Report } from './types';
 export interface Motor {
   feeder: string;
   way: string;
+  /** The motor control channel, or left out. The motor patch card is ordered by it, and it is never copied to a mirror. */
+  channel?: string;
 }
 export type MotorField = keyof Motor;
 type Side = 'front' | 'rear';
@@ -24,14 +26,18 @@ export type MotorRef =
 export const NO_MOTOR: Readonly<Motor> = { feeder: '', way: '' };
 
 /** True when a feeder or a way is typed. */
-export const motorUsed = (m: Motor | undefined): m is Motor => m !== undefined && (m.feeder.trim() !== '' || m.way.trim() !== '');
+export const motorUsed = <T extends { feeder: string; way: string; channel?: string | undefined }>(m: T | undefined): m is T => m !== undefined && (m.feeder.trim() !== '' || m.way.trim() !== '' || (m.channel ?? '').trim() !== '');
 
-export const cleanMotor = (m: Motor | undefined): Motor => ({ feeder: cleanPatch(m?.feeder ?? ''), way: cleanPatch(m?.way ?? '') });
+export const cleanMotor = (m: { feeder: string; way: string; channel?: string | undefined } | undefined): Motor => {
+  const channel = cleanPatch(m?.channel ?? '');
+  return { feeder: cleanPatch(m?.feeder ?? ''), way: cleanPatch(m?.way ?? ''), ...(channel ? { channel } : {}) };
+};
 
 /** The patch with one box typed in, or undefined when both are now empty, so an emptied row is the same as one never typed. */
 export function typedMotor(m: Motor | undefined, field: MotorField, value: string): Motor | undefined {
   const next = { ...NO_MOTOR, ...m, [field]: typedPatch(value) };
-  return next.feeder === '' && next.way === '' ? undefined : next;
+  if (!next.channel) delete next.channel;
+  return next.feeder === '' && next.way === '' && !next.channel ? undefined : next;
 }
 
 /** An array's patch with one pickup's replaced, or taken away when `next` is undefined. Undefined when neither pickup has one left. */
@@ -47,22 +53,22 @@ export function withArray(motors: Readonly<Record<number, ArrayMotors>>, index: 
   return pair ? { ...rest, [index]: pair } : rest;
 }
 
-/** The two columns the patch adds at the end of a table of the summary. */
-export const MOTOR_COLUMNS = ['Feeder', 'Way'] as const;
+/** The three columns the patch adds at the end of a table of the summary. */
+export const MOTOR_COLUMNS = ['Ch', 'Feeder', 'Way'] as const;
 /** The width of each on the 192 mm rigging page. */
-const MOTOR_WIDTH_MM = 14;
+const MOTOR_WIDTHS_MM = [11, 14, 14];
 
 /**
  * A table's heads, widths and rows with the patch columns at the end. `motors` follows the order of `rows`. `narrowMm` is the table's
- * own widths for its other columns when it carries the patch, set by hand so that headings and reasons still fit: 164 mm in all.
+ * own widths for its other columns when it carries the patch, set by hand so that headings and reasons still fit: 153 mm in all.
  */
 export function motorTable(columns: readonly string[], narrowMm: readonly number[], rows: readonly (readonly string[])[], motors: readonly (Motor | undefined)[]) {
   return {
     columns: [...columns, ...MOTOR_COLUMNS],
-    widthsMm: [...narrowMm, MOTOR_WIDTH_MM, MOTOR_WIDTH_MM],
+    widthsMm: [...narrowMm, ...MOTOR_WIDTHS_MM],
     rows: rows.map((r, i) => {
       const m = cleanMotor(motors[i]);
-      return [...r, m.feeder, m.way];
+      return [...r, m.channel ?? '', m.feeder, m.way];
     }),
   };
 }

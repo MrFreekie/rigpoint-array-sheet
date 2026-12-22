@@ -15,6 +15,7 @@ import type { Doc } from '../files/doc';
 import { extraFromFor, extraKgFor, ratingOfFor, type SheetModel } from '../ui/sheet-model';
 import type { DrawOp, Measure } from './array-image';
 import { cardContent, cardContext } from './card-content';
+import { motorCards } from './motor-card';
 import { DRAFT_COVER, DRAFT_PDF_CHANNEL } from './draft-mark';
 import { headerIdentity, IDENTITY_GAP_PT, IDENTITY_LEADING } from './identity-lines';
 import { CREDIT_TEXT, pageFooterText } from './footer';
@@ -235,8 +236,8 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
   const image = size ? await pdf.embedPng(doc.job.logo).catch(() => null) : null;
   const logo = size && image ? { image, size } : null;
   const ctx = cardContext(doc, showName(doc));
-  const cards = model.printedCards
-    .map((e) => ({ item: layoutPocketCard(cardContent(e, ctx), measure) }))
+  const cards = [...model.printedCards.map((e) => cardContent(e, ctx)), ...(model.cardsOff ? [] : motorCards(doc, model, model.printedSources))]
+    .map((content) => ({ item: layoutPocketCard(content, measure) }))
     .map((c) => ({ item: c.item, heightPx: ptToPx(c.item.height) }));
   const plan = planPages(cards);
   const plotData = plotForPrint(doc, model);

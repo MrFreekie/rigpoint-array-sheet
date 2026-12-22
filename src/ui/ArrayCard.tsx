@@ -551,9 +551,9 @@ function SymbolField({ label, marker, values, disabled, onChange }: { label: str
  * One feeder or way: a short piece of text, up to PATCH_MAX characters. A single digit is coloured as the printed chip is. It is notes
  * only, so nothing is checked or counted. A space at the end is dropped when the box is left.
  */
-export function PatchInput({ label, value, disabled, onChange }: { label: string; value: PatchValue; disabled: boolean; onChange: (v: PatchValue) => void }) {
+export function PatchInput({ label, value, disabled, onChange, plain = false }: { label: string; value: PatchValue; disabled: boolean; onChange: (v: PatchValue) => void; plain?: boolean }) {
   const digit = cleanPatch(value);
-  const colour = isPatchDigit(digit) ? PATCH_COLOURS[digit] : null;
+  const colour = !plain && isPatchDigit(digit) ? PATCH_COLOURS[digit] : null;
   return (
     <input
       type="text"

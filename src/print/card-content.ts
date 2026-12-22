@@ -286,8 +286,8 @@ export function patchChip(column: string, cell: string): PatchColour | null {
   return isPatchDigit(cell) ? PATCH_COLOURS[cell] : null;
 }
 
-/** True when a column of the enclosure table is set left. Every other value is centred. */
-export const isLeftColumn = (column: string): boolean => column === 'Type';
+/** True when a column of a card's table is set left, and takes the width the others leave. Every other value is centred. */
+export const isLeftColumn = (column: string): boolean => column === 'Type' || column === 'Description';
 
 export function fixationName(name: string): string {
   return name.length > FIXATION_NAME_MAX ? `${name.slice(0, FIXATION_NAME_MAX - 1)}…` : name;
@@ -334,6 +334,15 @@ export function frameFacts(
   return [['Frame', bumper ?? NOT_STATED], pickupFact(pickups)];
 }
 
+/** The bold lines at the top of a card and the status line under its title, the same on every card. */
+export function cardHead(ctx: CardContext): Pick<CardContent, 'identity' | 'context'> {
+  const status = cardStatusText({ ...ctx, revisionDate: ctx.revisionDate ?? '' });
+  return {
+    identity: [ctx.show.trim(), venueText(ctx.venue), identityDate(ctx.showDate ?? '', ctx.revisionDate ?? '')].filter(Boolean),
+    context: [status, ctx.approval?.trim() ?? ''].filter(Boolean).join(' · '),
+  };
+}
+
 export function cardContent(entry: SheetEntry, ctx: CardContext): CardContent {
   const c = entry.column;
 
@@ -372,11 +381,9 @@ export function cardContent(entry: SheetEntry, ctx: CardContext): CardContent {
     ...(entry.ampColumns ? [ampIpOf(entry.patch[i]?.ip ?? ''), entry.patch[i]?.output ?? ''] : []),
   ]);
 
-  const status = cardStatusText({ ...ctx, revisionDate: ctx.revisionDate ?? '' });
   return {
     title: c.name,
-    identity: [ctx.show.trim(), venueText(ctx.venue), identityDate(ctx.showDate ?? '', ctx.revisionDate ?? '')].filter(Boolean),
-    context: [status, ctx.approval?.trim() ?? ''].filter(Boolean).join(' · '),
+    ...cardHead(ctx),
     zAxisZero: entry.offset.value === 0 ? null : zAxisZeroLine(ctx.zAxisZero) || null,
     replacedNote: ctx.replaced ? REPLACED_LINE : null,
     note: entry.note.trim() === '' ? null : entry.note.trim(),

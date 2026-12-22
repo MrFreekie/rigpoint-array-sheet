@@ -298,7 +298,7 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
   content.rows.forEach((row, i) => tableRow(row, false, content.cartShade[i] === true));
   // The notes under the table, spaced as the card is (KEY_LEADING and the gaps in card-content.ts), at the image's scale (pxPerMm).
   y += Math.round(KEY_GAP_ABOVE_MM * pxPerMm);
-  paragraph(content.key, 12, { color: '#333', leading: KEY_LEADING });
+  if (content.key) paragraph(content.key, 12, { color: '#333', leading: KEY_LEADING });
   if (content.panflexNote) {
     y += Math.round(KEY_GAP_BETWEEN_MM * pxPerMm);
     paragraph(content.panflexNote, 12, { color: '#333', leading: KEY_LEADING });

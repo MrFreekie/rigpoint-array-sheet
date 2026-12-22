@@ -88,8 +88,8 @@ describe('the motor patch', () => {
     for (const widths of [RIGGING_PICKUP_MOTOR_WIDTHS_MM, POINT_TABLE_MOTOR_WIDTHS_MM, bridgeTable([], doc().symbolValues).motorWidthsMm!]) {
       expect(motorTable([], widths, [], []).widthsMm.reduce((a, b) => a + b, 0)).toBe(192);
     }
-    const t = motorTable(['Point'], [164], [['PA1'], ['PA2']], [{ feeder: ' A ', way: '2' }]);
-    expect(t.columns).toEqual(['Point', 'Feeder', 'Way']);
-    expect(t.rows).toEqual([['PA1', 'A', '2'], ['PA2', '', '']]);
+    const t = motorTable(['Point'], [153], [['PA1'], ['PA2']], [{ feeder: ' A ', way: '2' }]);
+    expect(t.columns).toEqual(['Point', 'Ch', 'Feeder', 'Way']);
+    expect(t.rows).toEqual([['PA1', '', 'A', '2'], ['PA2', '', '', '']]);
   });
 });

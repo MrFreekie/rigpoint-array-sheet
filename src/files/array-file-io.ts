@@ -23,7 +23,9 @@ import { mendOlderFile } from './older-files';
 const savedMotorsOf = (motor: Motor | undefined, twin?: Motor): { motor?: Motor; twin_motor?: Motor } => ({ ...(motorUsed(motor) ? { motor: cleanMotor(motor) } : {}), ...(motorUsed(twin) ? { twin_motor: cleanMotor(twin) } : {}) });
 
 /** The patches of a saved point as the document holds them: left out when nothing was typed. */
-const motorsIn = (motor: Motor | undefined, twin?: Motor): { motor?: Motor; twinMotor?: Motor } => ({ ...(motorUsed(motor) ? { motor } : {}), ...(motorUsed(twin) ? { twinMotor: twin } : {}) });
+/** A patch as the file holds it. */
+type FileMotor = { feeder: string; way: string; channel?: string | undefined };
+const motorsIn = (motor: FileMotor | undefined, twin?: FileMotor): { motor?: Motor; twinMotor?: Motor } => ({ ...(motorUsed(motor) ? { motor: cleanMotor(motor) } : {}), ...(motorUsed(twin) ? { twinMotor: cleanMotor(twin) } : {}) });
 
 /** One line: a control character, a tab pasted into a box for one, is saved as a space, so the file always opens. */
 // eslint-disable-next-line no-control-regex
@@ -293,7 +295,7 @@ export function openFileText(text: string, fileName: string | null, unsavedCopy 
   });
   const motors: Record<number, ArrayMotors> = {};
   f.motor_patch.forEach(({ front, rear }, i) => {
-    if (motorUsed(front) || motorUsed(rear)) motors[i] = { ...(motorUsed(front) ? { front } : {}), ...(motorUsed(rear) ? { rear } : {}) };
+    if (motorUsed(front) || motorUsed(rear)) motors[i] = { ...(motorUsed(front) ? { front: cleanMotor(front) } : {}), ...(motorUsed(rear) ? { rear: cleanMotor(rear) } : {}) };
   });
   const patches: Record<number, PatchRow[]> = {};
   f.patch.forEach((rows, i) => {

@@ -264,15 +264,15 @@ const MotorHeads = ({ motor }: { motor: MotorPatchProps | undefined }) =>
     </>
   ) : null;
 
-/** The two boxes of one pickup's motor patch, coloured for a single digit as on the cards. */
+/** The boxes of one pickup's motor patch: the control channel, then feeder and way, coloured for a single digit as on the cards. */
 function MotorCells({ motor, at, label }: { motor: MotorPatchProps | undefined; at: MotorRef | undefined; label: string }) {
   if (!motor || !at) return null;
   const value = motor.of(at);
   return (
     <>
-      {(['feeder', 'way'] as const).map((field) => (
+      {(['channel', 'feeder', 'way'] as const).map((field) => (
         <td key={field} className="patch-cell">
-          <PatchInput label={`Motor ${field}, ${label}`} value={value[field]} disabled={motor.locked} onChange={(v) => motor.onChange(at, field, v)} />
+          <PatchInput label={`Motor ${field}, ${label}`} value={value[field] ?? ''} plain={field === 'channel'} disabled={motor.locked} onChange={(v) => motor.onChange(at, field, v)} />
         </td>
       ))}
     </>

@@ -281,8 +281,8 @@ export const POINT_TABLE_COLUMNS = ['Point', 'Made from', 'Symbol', 'Weight (kg)
 export const POINT_TABLE_LEFT_COLUMNS = [1, 7];
 /** Column widths in mm on the 192 mm rigging page. */
 export const POINT_TABLE_WIDTHS_MM = [16, 36, 14, 18, 14, 14, 14, 66];
-/** The same columns when the motor patch takes 28 mm at the end. */
-export const POINT_TABLE_MOTOR_WIDTHS_MM = [12, 35, 13, 18, 12.5, 12.5, 12.5, 48.5];
+/** The same columns when the motor patch takes 39 mm at the end. */
+export const POINT_TABLE_MOTOR_WIDTHS_MM = [12, 35, 13, 18, 12.5, 12.5, 12.5, 37.5];
 
 /**
  * The rows of that table, in the order of the plot. The weight is shown as typed and is never added to any total. A point with

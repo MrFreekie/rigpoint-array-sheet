@@ -34,7 +34,8 @@ export function withMotor(doc: Doc, ref: MotorRef, field: MotorField, value: str
     case 'array': {
       const pair = doc.motors[ref.index];
       const motors = withArray(doc.motors, ref.index, withSide(pair, ref.side, typedMotor(pair?.[ref.side], field, value)));
-      return mirrorChange({ ...doc, motors }, ref.index, { kind: 'motor', side: ref.side, field });
+      // Each motor has its own control channel, so it is never copied across.
+      return field === 'channel' ? { ...doc, motors } : mirrorChange({ ...doc, motors }, ref.index, { kind: 'motor', side: ref.side, field });
     }
     case 'pick':
       return { ...doc, cablePicks: doc.cablePicks.map((p, i) => (i === ref.i ? patched(p, own(ref.twin), field, value) : p)) };

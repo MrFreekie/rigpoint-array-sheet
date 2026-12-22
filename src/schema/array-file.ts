@@ -30,7 +30,7 @@ import { isValidLogo } from '../files/logo';
 import { ProblemSchema, ReportSchema } from './report';
 
 export const FORMAT_NAME = 'arraysheet';
-export const FORMAT_VERSION = 33;
+export const FORMAT_VERSION = 34;
 export const FORMAT = `${FORMAT_NAME}/${FORMAT_VERSION}`;
 
 /** The longest Origin (P0) note the file accepts. */
@@ -135,7 +135,7 @@ const CoordSchema = z
   .string({ error: 'The X and Y of a custom point must be text' })
   .refine(isValidCoord, { error: `The X and Y of a custom point must be blank or a number of metres up to ${POINT_COORD_MAX_M} either way with at most 2 decimals` });
 
-const MotorSchema = z.object({ feeder: PatchValueSchema, way: PatchValueSchema });
+const MotorSchema = z.object({ feeder: PatchValueSchema, way: PatchValueSchema, channel: PatchValueSchema.optional() });
 
 const CablePickSchema = z.object({
   motor: MotorSchema.optional(),

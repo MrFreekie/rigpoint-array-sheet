@@ -20,6 +20,7 @@ import { qrMatrix, qrPath, qrSize } from './qr';
 import { CLOUD_LINK_HEADING, CLOUD_LINK_LABEL, cloudUrlOf } from '../files/cloud-url';
 import { PlotSvg } from './PlotSvg';
 import { originShift, shiftRows, xAxisOf } from '../engine/x-axis';
+import { motorCards } from './motor-card';
 import { extraPointsOf, plotForPrint, pointLabelOf, pointRowsOf } from './plot-input';
 import { BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_TITLE, bridgeTable, bridgeWeightTable, cableBridges } from '../engine/cable-bridges';
 import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE, POINT_TABLE_MOTOR_WIDTHS_MM, POINT_TABLE_WIDTHS_MM } from '../engine/extra-points';
@@ -175,7 +176,7 @@ function CardView({ content }: { content: CardContent }) {
           ))}
         </tbody>
       </table>
-      <p className="pc-key">{content.key}</p>
+      {content.key ? <p className="pc-key">{content.key}</p> : null}
       {content.panflexNote ? <p className="pc-key">{content.panflexNote}</p> : null}
     </div>
   );
@@ -234,7 +235,11 @@ export function PrintSheet({ doc, model, footer, cardFooter = footer, checks, on
   const { job, status, revision, revisionDate, replaced, approvedBy, approvedOn } = doc;
   const show = showName(doc);
   const ctx = useMemo(() => cardContext({ job, status, revision, revisionDate, replaced, approvedBy, approvedOn }, show), [job, status, revision, revisionDate, replaced, approvedBy, approvedOn, show]);
-  const contents = useMemo(() => model.printedCards.map((e) => ({ index: e.index, content: cardContent(e, ctx) })), [model, ctx]);
+  // The array cards, then the motor patch cards, whose index below zero keeps them apart from any array.
+  const contents = useMemo(
+    () => [...model.printedCards.map((e) => ({ index: e.index, content: cardContent(e, ctx) })), ...(model.cardsOff ? [] : motorCards(doc, model, model.printedSources)).map((content, n) => ({ index: -1 - n, content }))],
+    [doc, model, ctx],
+  );
   const extraOf = useMemo(() => extraKgFor(doc, model), [doc, model]);
   const ratingOf = useMemo(() => ratingOfFor(doc, model), [doc, model]);
   const xAxis = useMemo(() => xAxisOf(doc.job), [doc.job]);

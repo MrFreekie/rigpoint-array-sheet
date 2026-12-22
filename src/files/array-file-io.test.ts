@@ -334,7 +334,7 @@ describe('saving and opening', () => {
   it('saving twice gives the same text apart from the time', () => {
     const doc = sample();
     expect(serialiseDoc(doc, '0.1.0', NOW)).toBe(serialiseDoc(doc, '0.1.0', NOW));
-    expect(docToFile(doc, '0.1.0', NOW).format).toBe('arraysheet/33');
+    expect(docToFile(doc, '0.1.0', NOW).format).toBe('arraysheet/34');
   });
 
   it('writes one offset per array, blank where none was typed', () => {
@@ -392,7 +392,7 @@ describe('opening a bad file', () => {
   });
 
   it('refuses a file from a newer version', () => {
-    expect(() => open(edited((f) => (f.format = 'arraysheet/34')))).toThrow(/newer version/);
+    expect(() => open(edited((f) => (f.format = 'arraysheet/35')))).toThrow(/newer version/);
   });
 
   it('opens a file with a revision date that is not a real date, leaving it blank and saying so', () => {

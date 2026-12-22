@@ -22,7 +22,9 @@ import { nextRevision } from '../files/revision';
 import { saveText } from '../files/save-flow';
 import { takeSharedFile } from '../files/share-target';
 import { cardImageBlob } from '../print/array-image';
-import { cardContent, cardContext, systemCartsLine } from '../print/card-content';
+import { cardContent, cardContext, systemCartsLine, type CardContent } from '../print/card-content';
+import { motorCards } from '../print/motor-card';
+import { MotorCard } from './MotorCard';
 import { printFooter } from '../print/footer';
 import { showName } from '../print/panel-header';
 import { PrintSheet, type PrintOverflow } from '../print/PrintSheet';
@@ -144,6 +146,7 @@ export function App() {
   // Out of date as soon as the sheet changes.
   const toShare = waiting && waiting.from === doc ? waiting.file : null;
   const model = useMemo(() => (doc ? sheetModel(doc, showMirrors, cardsOff) : null), [doc, showMirrors, cardsOff]);
+  const motorImages = doc && model ? motorCards(doc, model, model.printedSources) : [];
   const printCount = model ? model.entries.filter((e) => e.print).length : 0;
   const printable = doc !== null && doc.result.ok && model !== null && !model.badOffsets && printCount > 0;
   const problems = useMemo(() => (doc ? visibleProblems(doc) : []), [doc]);
@@ -234,17 +237,23 @@ export function App() {
     return window.confirm(`This sheet is ${STATUS_LABELS[doc.status]}, but the file is not saved as it stands. Save it first, so that ${what} matches a saved file. Press OK to carry on without saving, or Cancel to go back and save.`);
   }
 
-  async function saveImages(entries: readonly SheetEntry[], send = false) {
+  /** The image of each array's card, then of any motor patch cards given. */
+  const imagesOf = (entries: readonly SheetEntry[], motor: readonly CardContent[] = []) => {
+    if (!doc) return [];
+    const ctx = cardContext(doc, showName(doc));
+    return [...entries.map((e) => ({ name: e.column.name, content: cardContent(e, ctx) })), ...motor.map((content) => ({ name: content.title, content }))];
+  };
+
+  async function saveImages(entries: readonly { name: string; content: CardContent }[], send = false) {
     if (!doc || entries.length === 0) return;
     if (!confirmIssued(entries.length === 1 ? 'the image' : 'the images')) return;
     setBusy(true);
     setError(null);
     try {
-      const ctx = cardContext(doc, showName(doc));
       const footer = exportFooter(true);
       for (const entry of entries) {
-        const blob = await cardImageBlob(cardContent(entry, ctx), { footer, draft: doc.status === 'draft', logo: doc.job.logo });
-        const name = suggestedImageName(showTitle(doc), entry.column.name, doc.revision, nameDate(doc.revisionDate));
+        const blob = await cardImageBlob(entry.content, { footer, draft: doc.status === 'draft', logo: doc.job.logo });
+        const name = suggestedImageName(showTitle(doc), entry.name, doc.revision, nameDate(doc.revisionDate));
         // Share sends one card at a time.
         if (send) return await share(new File([blob], name, { type: 'image/png' }));
         downloadBlob(name, blob);
@@ -252,7 +261,7 @@ export function App() {
       }
       setNotice(
         entries.length === 1
-          ? `Downloaded ${entries[0]?.column.name} as an image.`
+          ? `Downloaded ${entries[0]?.name} as an image.`
           : `Downloaded ${entries.length} images. Your browser may ask whether to allow several downloads.`,
       );
     } catch (e) {
@@ -789,10 +798,10 @@ export function App() {
             type="button"
             className="button"
             disabled={!printable || busy}
-            onClick={() => model && void saveImages(model.entries.filter((e) => e.print))}
+            onClick={() => model && void saveImages(imagesOf(model.entries.filter((e) => e.print), motorImages))}
             title={doc && !printable ? 'Fix the problems with the report or the build level offsets, and choose at least one array' : 'Download one image for every array chosen for printing'}
           >
-            Download Images ({printCount})
+            Download Images ({printCount + motorImages.length})
           </button>
           <button type="button" className="button" disabled={!doc || !doc.result.ok || busy} onClick={() => setTuningOpen(true)} title="Delay, gain and the other tuning the report states for each array">
             Tuning
@@ -975,8 +984,10 @@ export function App() {
             onCustomPoints={setCustomPoints}
             onCableBridges={setCableBridges}
             plotExport={{ footer: exportFooter, checks, confirm: confirmIssued }}
-            onImage={(entry) => void saveImages([entry])}
-            onShare={canShare ? (entry) => void saveImages([entry], true) : undefined}
+            onImage={(entry) => void saveImages(imagesOf([entry]))}
+            onMotorImage={(card, send) => void saveImages(imagesOf([], [card]), send)}
+            canShareCards={canShare}
+            onShare={canShare ? (entry) => void saveImages(imagesOf([entry]), true) : undefined}
           />
         )}
       </main>
@@ -1080,9 +1091,11 @@ interface ReportProps {
   plotExport: PlotExport;
   onImage: (entry: SheetEntry) => void;
   onShare?: ((entry: SheetEntry) => void) | undefined;
+  onMotorImage: (card: CardContent, send?: boolean) => void;
+  canShareCards: boolean;
 }
 
-function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo, onRestore, showMirrors, onShowMirrors, locked, onJob, onStatus, onRevision, onApproval, onOffset, onTitle, onNote, onMarker, onExtra, onDepth, onPatch, onMotor, onCopyMirror, onCartBreak, onCartReset, onPrinted, onOnPlot, onPlotPrinted, onPrintPlot, onDownloadPlotPdf, onPlotShow, onUnderlay, onLayer, onCablePicks, onCustomPoints, onCableBridges, plotExport, onImage, onShare }: ReportProps) {
+function Report({ onMotorImage, canShareCards, doc, model, problems, undoLabel, undoButton, onDelete, onUndo, onRestore, showMirrors, onShowMirrors, locked, onJob, onStatus, onRevision, onApproval, onOffset, onTitle, onNote, onMarker, onExtra, onDepth, onPatch, onMotor, onCopyMirror, onCartBreak, onCartReset, onPrinted, onOnPlot, onPlotPrinted, onPrintPlot, onDownloadPlotPdf, onPlotShow, onUnderlay, onLayer, onCablePicks, onCustomPoints, onCableBridges, plotExport, onImage, onShare }: ReportProps) {
   const { report, ok } = doc.result;
   const printCount = model ? model.entries.filter((e) => e.print).length : 0;
   return (
@@ -1189,6 +1202,9 @@ function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo,
                   onShare={entry.offset.value === null || !onShare ? undefined : () => onShare(entry)}
                   onDelete={locked ? undefined : () => onDelete(entry.index)}
                 />
+              ))}
+              {motorCards(doc, model, model.printedSources).map((card) => (
+                <MotorCard key={card.title} content={card} onImage={() => onMotorImage(card)} onShare={canShareCards ? () => onMotorImage(card, true) : undefined} />
               ))}
             </div>
           </section>

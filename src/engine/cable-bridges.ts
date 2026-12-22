@@ -528,7 +528,7 @@ export interface BridgeTable {
   columns: string[];
   /** Column widths in mm on the 192 mm rigging page. */
   widthsMm: number[];
-  /** The widths when the motor patch takes 28 mm at the end, for the table of pickups. */
+  /** The widths when the motor patch takes 39 mm at the end, for the table of pickups. */
   motorWidthsMm?: number[];
   /** The left aligned columns: Bridge. Every other column is centred. */
   leftColumns: number[];
@@ -552,7 +552,7 @@ export interface BridgeTable {
 export function bridgeTable(bridges: readonly BridgePlot[], symbolValues: Readonly<SymbolValues>, shiftM = 0): BridgeTable {
   const columns = ['Point', 'Bridge', 'X (m*)', 'Y (m*)', 'Z (m*)', 'Load (kg*)', 'Rating (symbol, Settings)'];
   const widthsMm = [13, 66, 16, 16, 16, 24, 41];
-  const motorWidthsMm = [13, 58, 14, 14, 14, 17, 34];
+  const motorWidthsMm = [13, 48, 13, 13, 15, 17, 34];
   const rows = bridges.flatMap((b) => {
     // A mirror says what it is the mirror of and leaves the size to the bridge it copies. One that is not on the plot says so in capitals.
     // The plan length is in the Bridge weights table, so only the tilt of a tilted bridge is left here.
