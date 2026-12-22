@@ -24,7 +24,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 const ctx = { show: 'Main stage', venue: 'Grand Hall', status: 'issued' as const, revision: 'Rev B', zAxisZero: 'Arena floor' };
 const FIXTURES = ['a', 'b', 'c', 'd', 'e'] as const;
-const docOf = (name: (typeof FIXTURES)[number]) => newDoc(parseFixture(name), `${name}.pdf`);
+/** A sheet with Show Amp IP and Output ticked in Settings. */
+const docOf = (name: (typeof FIXTURES)[number]): Doc => {
+  const doc = newDoc(parseFixture(name), `${name}.pdf`);
+  return { ...doc, job: { ...doc.job, ampShow: true } };
+};
 const mm = (n: number) => n * PT_PER_MM;
 const entryOf = (doc: Doc, name: string) => sheetModel(doc, true).entries.find((e) => e.column.name === name)!;
 const text = (ops: DrawOp[]) => ops.filter((o): o is Extract<DrawOp, { op: 'text' }> => o.op === 'text');
@@ -54,6 +58,13 @@ async function helvetica(): Promise<Measure> {
 }
 
 describe('the Amp IP and Output columns of the card content', () => {
+  it('are not there when Settings does not tick them, whatever is typed', () => {
+    const off = typed(docOf('a'));
+    const c = cardContent(entryOf({ ...off, job: { ...off.job, ampShow: false, ampIpPrefixShow: true } }, 'KARA II L Main'), ctx);
+    expect(c.columns).toEqual(['#', 'Type', 'Panflex', 'Angle', 'Feeder', 'Way']);
+    expect(c.ampPrefix).toBe('');
+  });
+
   it('are not there when nothing is typed, so the card is exactly as it was', () => {
     const c = cardContent(entryOf(docOf('a'), 'KARA II L Main'), ctx);
     expect(c.columns).toEqual(['#', 'Type', 'Panflex', 'Angle', 'Feeder', 'Way']);
@@ -170,17 +181,14 @@ describe('the pocket card in the PDF', () => {
     expect(xs('Amp IP')).toBeLessThan(xs('Output'));
   });
 
-  it('never shades the Amp IP and Output cells for a cart, as it never shades Feeder and Way', () => {
+  it('shades the Amp IP and Output cells of a cart with the rest of the row, right across the table', () => {
     const doc = typed(docOf('a'));
     const content = cardContent(entryOf(doc, 'KARA II L Main'), ctx);
     expect(content.cartShade.some(Boolean)).toBe(true);
     const laid = layoutPocketCard(content, estimateWidth);
-    const widths = content.columns.map((c) => mm(content.widthsMm[c] ?? 0));
-    widths[content.columns.indexOf('Type')] = mm(CARD_W_MM) - widths.reduce((n, w) => n + w, 0);
-    const feederAt = widths.slice(0, content.columns.indexOf('Feeder')).reduce((n, w) => n + w, 0);
     const shades = rects(laid.ops).filter((o) => o.fill === '#ebebeb');
     expect(shades.length).toBeGreaterThan(0);
-    for (const o of shades) expect(o.x + o.w).toBeLessThanOrEqual(feederAt + 0.001);
+    for (const o of shades) expect(o.x + o.w).toBeCloseTo(mm(CARD_W_MM), 6);
   });
 
   it('keeps 254.254 and ABCD whole, and Type is cut only past its room', async () => {

@@ -66,7 +66,7 @@ test('hand cut carts and the sizes are saved, and come back on reopening', async
   await inSettings(page, (d) => d.getByLabel('KARA II', { exact: true }).fill('5'));
   const saved = await save(page);
   const json = saved.json as { format: string; cart_sizes: { type: string; size: number }[]; carts: { manual: boolean; breaks: number[] }[] };
-  expect(json.format).toBe('arraysheet/29');
+  expect(json.format).toBe('arraysheet/30');
   expect(json.cart_sizes).toContainEqual({ type: 'KARA II', size: 5 });
   expect(json.carts[0]).toEqual({ manual: true, breaks: [6, 9, 12] });
   expect(json.carts.filter((x) => x.manual)).toHaveLength(1);
@@ -181,11 +181,14 @@ test('Update from PDF keeps a hand cut array with the same rows', async ({ page 
   await expect(summary(page, MAIN)).toHaveText(HAND_CUT);
 });
 
-test('a printed card shades every other cart, but never the Feeder and Way cells, and is as tall as planned', async ({ page, browserName }) => {
+test('a printed card shades every other cart right across the row, and is as tall as planned', async ({ page, browserName }) => {
   // Printing is only measured in Chromium, which the PDF layout is matched to.
   test.skip(browserName !== 'chromium', 'the print layout is measured in Chromium');
   await start(page);
   await openPdf(page, samplePdf('a'));
+  // With Amp IP and Output shown and one typed, so the print view has all four patch columns.
+  await inSettings(page, async (dialog) => dialog.getByLabel('Show Amp IP and Output on the cards').check());
+  await page.getByLabel('Amp IP, enclosure 1 of KARA II L Main').fill('12');
   await expect.poll(() => page.locator('.as-fit[data-planned-height]').count()).toBeGreaterThan(0);
   await page.emulateMedia({ media: 'print' });
   const measured = await page.evaluate(() => {
@@ -198,6 +201,8 @@ test('a printed card shades every other cart, but never the Feeder and Way cells
       type: rows.map((tr) => bg(tr.querySelectorAll('td')[1]!)),
       feeder: rows.map((tr) => bg(tr.querySelectorAll('td')[feeder]!)),
       way: rows.map((tr) => bg(tr.querySelectorAll('td')[feeder + 1]!)),
+      amp: rows.map((tr) => bg(tr.querySelectorAll('td')[heads.indexOf('Amp IP')]!)),
+      output: rows.map((tr) => bg(tr.querySelectorAll('td')[heads.indexOf('Output')]!)),
       chip: rows.map((tr) => bg(tr.querySelectorAll('td')[feeder]!.querySelector('.pc-chip')!)),
       heights: rows.map((tr) => tr.getBoundingClientRect().height),
       rendered: (fit.querySelector('.pc') as HTMLElement).offsetHeight,
@@ -207,8 +212,10 @@ test('a printed card shades every other cart, but never the Feeder and Way cells
   const plain = 'rgba(0, 0, 0, 0)';
   const band = 'rgb(235, 235, 235)';
   expect(measured.type).toEqual([...Array(3).fill(plain), ...Array(3).fill(band), ...Array(3).fill(plain), ...Array(3).fill(band), ...Array(3).fill(plain)]);
-  expect(measured.feeder.every((b) => b === plain)).toBe(true);
-  expect(measured.way.every((b) => b === plain)).toBe(true);
+  expect(measured.feeder).toEqual(measured.type);
+  expect(measured.way).toEqual(measured.type);
+  expect(measured.amp).toEqual(measured.type);
+  expect(measured.output).toEqual(measured.type);
   expect(measured.chip.every((b) => b === 'rgb(255, 255, 255)')).toBe(true);
   for (const h of measured.heights) expect(h).toBeCloseTo(14.0625, 2);
   expect(Math.abs(measured.rendered - measured.planned)).toBeLessThan(0.5 * (96 / 25.4));

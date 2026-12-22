@@ -10,7 +10,7 @@ import { showDateText } from '../files/show-date';
 import { NOT_STATED } from '../ui/format';
 import { clipMiddle, clipToWidth, noteLines, wrap, wrapAfterLead, type DrawOp, type Measure } from './array-image';
 import { CART_SHADE } from '../engine/carts';
-import { isNoteColumn, isPatchColumn } from '../engine/patch';
+import { isNoteColumn } from '../engine/patch';
 import { ampIpParts, FACT_HALF_GAP_MM, factColumns, FIXATION_COLUMNS, FIXATION_NUMBER_MM, isLeftColumn, KEY_GAP_ABOVE_MM, KEY_GAP_BETWEEN_MM, KEY_LEADING, PATCH_CHIP, patchChip, warningText, type CardContent, type Fact } from './card-content';
 import { CARD_W_MM, PX_PER_MM } from './layout';
 import { venueText, zAxisZeroLine } from './panel-header';
@@ -169,12 +169,9 @@ export function layoutPocketCard(content: CardContent, measure: Measure): Laid {
     const widths = columns.map((c) => mm(widthsMm[c] ?? 0));
     widths[left] = W - widths.reduce((a, b) => a + b, 0);
     const xs = widths.reduce<number[]>((acc, w, i) => [...acc, (acc[i] ?? 0) + w], [0]);
-    // A shaded cart fills its rows from the left edge to the first patch column, so the chips and the pencil boxes stay on white.
-    const firstPatch = columns.findIndex(isPatchColumn);
-    const shadeTo = firstPatch === -1 ? W : (xs[firstPatch] ?? W);
     const cell = (cells: string[], header: boolean, shaded = false) => {
       if (header) ops.push({ op: 'rect', x: 0, y, w: W, h: tableRowH, fill: '#e4e4e4', stroke: null, lineWidth: 0 });
-      else if (shaded) ops.push({ op: 'rect', x: 0, y: y + 0.2, w: shadeTo, h: tableRowH - 0.2, fill: CART_SHADE, stroke: null, lineWidth: 0 });
+      else if (shaded) ops.push({ op: 'rect', x: 0, y: y + 0.2, w: W, h: tableRowH - 0.2, fill: CART_SHADE, stroke: null, lineWidth: 0 });
       cells.forEach((text, i) => {
         const isLeft = i === left;
         const bold = header || i === 0;

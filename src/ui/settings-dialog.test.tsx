@@ -52,7 +52,7 @@ describe('Settings', () => {
 
   it('has an Amp IP prefix group with a tick, off, and a box that holds 192.168. and takes up to 16 characters', () => {
     const out = html(docOf('a'));
-    expect(out).toContain('>Amp IP prefix</h3>');
+    expect(out).toContain('>Amp IP and Output</h3>');
     expect(out).toContain('Show the Amp IP prefix on the cards');
     expect(out).toMatch(/<input type="checkbox"(?![^>]*checked)[^>]*><span>Show the Amp IP prefix on the cards/);
     expect(out).toContain('>Amp IP prefix</label>');
@@ -127,10 +127,11 @@ describe('Settings', () => {
     const buttons = out.match(/<button[^>]*disabled=""[^>]*>[^<]*</g) ?? [];
     expect(buttons.map((b) => b.replace(/<[^>]*>/g, '').replace('<', ''))).toEqual(expect.arrayContaining(['Reset to the usual sizes']));
     const inputs = out.match(/<input[^>]*disabled=""/g) ?? [];
-    // Every size field (the report's types), the four symbol fields, the four label prefixes, the grid size, the side labels tick, the Show CL tick, the logo picture, and the Amp IP prefix tick and box. The mirrors tick stays on: it is a view choice.
-    expect(inputs.length).toBe(fields + 4 + 4 + 1 + 1 + 1 + 1 + 2);
+    // Every size field (the report's types), the four symbol fields, the four label prefixes, the grid size, the side labels tick, the Show CL tick, the logo picture, the Amp IP and Output tick, and the Amp IP prefix tick and box. The mirrors tick stays on: it is a view choice.
+    expect(inputs.length).toBe(fields + 4 + 4 + 1 + 1 + 1 + 1 + 1 + 2);
     expect(out).toMatch(/<input[^>]*disabled=""[^>]*maxLength="16"[^>]*value="192\.168\."/);
     expect(out).not.toMatch(/<input type="checkbox"(?![^>]*disabled)[^>]*>(?=<span>Show the Amp IP prefix)/);
+    expect(out).not.toMatch(/<input type="checkbox"(?![^>]*disabled)[^>]*>(?=<span>Show Amp IP and Output)/);
     expect(out).not.toMatch(/<input type="checkbox"(?![^>]*disabled)[^>]*>(?=<span>Show side labels)/);
     expect(out).not.toMatch(/<input type="checkbox"(?![^>]*disabled)[^>]*>(?=<span>Show CL on the plot)/);
   });

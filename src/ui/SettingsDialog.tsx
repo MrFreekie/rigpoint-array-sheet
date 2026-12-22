@@ -268,18 +268,25 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
         </section>
 
         <section aria-labelledby="settings-amp">
-          <h3 id="settings-amp">Amp IP prefix</h3>
+          <h3 id="settings-amp">Amp IP and Output</h3>
+          <div className="field">
+            <label className="check-field">
+              <input type="checkbox" checked={doc.job.ampShow} disabled={locked} onChange={(e) => onJob({ ampShow: e.target.checked })} />
+              <span>Show Amp IP and Output on the cards</span>
+            </label>
+            <span className="field-hint">Adds the two columns to the cards on screen. They print once something is typed in either. Turning this off hides them and keeps what was typed.</span>
+          </div>
           <p className="field-hint">
             The Amp IP of an enclosure is a short number typed on its card, such as 12 or 1.12. This text can print in small type before it, so a card reads 192.168.1.12 and the box
             keeps the short form. It is kept in the file. Where a row has no room for it, it is left off that row and the typed number stays whole.
           </p>
           <div className="field">
             <label className="check-field">
-              <input type="checkbox" checked={doc.job.ampIpPrefixShow} disabled={locked} onChange={(e) => onJob({ ampIpPrefixShow: e.target.checked })} />
+              <input type="checkbox" checked={doc.job.ampIpPrefixShow} disabled={locked || !doc.job.ampShow} onChange={(e) => onJob({ ampIpPrefixShow: e.target.checked })} />
               <span>Show the Amp IP prefix on the cards</span>
             </label>
           </div>
-          <AmpPrefixField value={doc.job.ampIpPrefix} disabled={locked} onValue={(ampIpPrefix) => onJob({ ampIpPrefix })} />
+          <AmpPrefixField value={doc.job.ampIpPrefix} disabled={locked || !doc.job.ampShow} onValue={(ampIpPrefix) => onJob({ ampIpPrefix })} />
         </section>
 
         <section aria-labelledby="settings-plot">

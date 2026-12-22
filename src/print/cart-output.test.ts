@@ -9,7 +9,7 @@ import { parseFixture } from '../testing/fixtures';
 import { cartsOf, newDoc, withCartBreak, withCartSizes, withDeleted, withPrinted, type Doc } from '../ui/document';
 import { sheetModel } from '../ui/sheet-model';
 import { estimateWidth, layoutCardImage, type DrawOp } from './array-image';
-import { cardContent, CARD_TABLE_WIDTHS_MM, systemCartsLine } from './card-content';
+import { cardContent, systemCartsLine } from './card-content';
 import { layoutPocketCard, layoutRiggingPage, PT_PER_MM } from './pdf-layout';
 
 const ctx = { show: 'Main stage', venue: 'Grand Hall', status: 'issued' as const, revision: 'Rev B', zAxisZero: 'Arena floor' };
@@ -56,29 +56,24 @@ describe('the shading of a card', () => {
 describe('the shaded rows in the PDF', () => {
   const laid = (d: Doc, name: string) => layoutPocketCard(cardContent(entryOf(d, name), ctx), estimateWidth);
 
-  it('are one rectangle for each shaded row, filled #ebebeb, from the left edge to the first patch column', () => {
+  it('are one rectangle for each shaded row, filled #ebebeb, right across the table', () => {
     const l = laid(doc('a'), 'KARA II L Main');
     const rects = bands(l.ops);
     expect(rects).toHaveLength(6);
-    const content = cardContent(entryOf(doc('a'), 'KARA II L Main'), ctx);
-    const feeder = content.columns.indexOf('Feeder');
-    const widths = content.columns.map((c) => mm(CARD_TABLE_WIDTHS_MM[c] ?? 0));
-    const type = content.columns.indexOf('Type');
-    widths[type] = l.width - widths.reduce((n, w) => n + w, 0);
-    const edge = widths.slice(0, feeder).reduce((n, w) => n + w, 0);
     for (const r of rects) {
       expect(r.x).toBe(0);
-      expect(r.w).toBeCloseTo(edge, 6);
+      expect(r.w).toBeCloseTo(l.width, 6);
       expect(r.stroke).toBeNull();
     }
-    expect(feeder).toBeGreaterThan(0);
   });
 
-  it('stop short of the Feeder and Way cells, so the chips and the pencil boxes stay on white', () => {
+  it('run under the Feeder and Way cells, and the pencil boxes are drawn on top of them in white', () => {
     const l = laid(doc('a'), 'KARA II L Main');
     const boxes = l.ops.filter((o): o is Rect => o.op === 'rect' && o.fill === '#ffffff' && o.w < mm(5));
     expect(boxes).toHaveLength(30);
-    for (const band of bands(l.ops)) for (const box of boxes) expect(box.x).toBeGreaterThanOrEqual(band.x + band.w);
+    const under = boxes.flatMap((box) => bands(l.ops).filter((band) => box.y >= band.y && box.y < band.y + band.h).map((band) => ({ box, band })));
+    expect(under).toHaveLength(12);
+    for (const { box, band } of under) expect(l.ops.indexOf(box)).toBeGreaterThan(l.ops.indexOf(band));
   });
 
   it('are drawn before the text of the row, so the shading never covers a value', () => {

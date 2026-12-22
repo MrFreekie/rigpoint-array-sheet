@@ -225,6 +225,16 @@ export const MIGRATIONS: Record<number, Migration> = {
       ...(Array.isArray(patch) ? { patch: patch.map((rows: unknown) => (Array.isArray(rows) ? rows.map((r: unknown) => (isObject(r) ? { ...r, ip: '', output: '' } : r)) : rows)) } : {}),
     };
   },
+  // 30 added the Settings tick that shows the Amp IP and Output columns, off for a new sheet. A file with something typed in either
+  // had them printed, so it opens with the tick on.
+  29: (f) => {
+    const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+    const job = f['job'];
+    const patch = f['patch'];
+    const typed = (v: unknown) => typeof v === 'string' && v.trim() !== '';
+    const used = Array.isArray(patch) && patch.some((rows: unknown) => Array.isArray(rows) && rows.some((r: unknown) => isObject(r) && (typed(r['ip']) || typed(r['output']))));
+    return { ...f, ...(isObject(job) ? { job: { ...job, amp_show: used } } : {}) };
+  },
 };
 
 export function migrate(

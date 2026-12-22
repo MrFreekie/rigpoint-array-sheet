@@ -355,7 +355,7 @@
   background-color: #fff;
 }
 
-/* Every other cart is shaded, but never the feeder and way cells, which stay white for the chips and the pencil boxes. */
+/* Every other cart is shaded right across the row. A chip keeps its own colour on it, and a blank pencil box stays white. */
 .pc-table td.pc-cart {
   background: #ebebeb;
 }

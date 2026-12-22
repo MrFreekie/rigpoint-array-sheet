@@ -329,11 +329,10 @@ input {
   gap: 0 1.25rem;
 }
 
-.card-delete .button {
-  border-color: transparent;
-  background: none;
+/* The bin sits at the right edge, also when the buttons drop to a line of their own. */
+.card-tools .delete-button {
+  margin-left: auto;
   color: var(--over-text);
-  text-decoration: underline;
 }
 
 .tool-note {
@@ -958,11 +957,12 @@ select {
 
 /* The name takes the spare room, and the buttons drop together to a line of their own when a narrow card has none. */
 .card-title-row h3 {
-  flex: 1 1 7rem;
+  flex: 999 1 7rem;
 }
 
 .card-tools {
   display: flex;
+  flex: 1 0 auto;
   gap: 0.5rem;
 }
 
@@ -1019,10 +1019,6 @@ select {
 
 .print-check {
   margin: 0;
-}
-
-.card-delete {
-  margin: 0.5rem 0 0;
 }
 
 .deleted-list {

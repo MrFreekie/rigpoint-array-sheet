@@ -25,7 +25,7 @@ const byName = (list: typeof a, name: string) => list.find((s) => s.name === nam
 
 const card = (name: string, list = a, extra: Partial<Parameters<typeof ArrayCard>[0]> = {}) =>
   renderToStaticMarkup(
-    <ArrayCard column={flySheetColumn(byName(list, name))} weights={arrayWeights(byName(list, name).weights.total, [])} offsetText="" offsetBad={false} onOffset={() => {}} titleText="" reportName={name} onTitle={() => {}} note="" onNote={() => {}} printed onPrinted={() => {}} onPlot onOnPlot={() => {}} markers={{ front: { shape: 'one' }, rear: { shape: 'one' } }} onMarker={() => {}} extras={{ front: '', rear: '' }} onExtra={() => {}} depth="" onDepth={() => {}} symbolValues={{ two: '2 t', one: '1 t', half: '0.5 t', quarter: '0.25 t' }} patch={[]} onPatch={() => {}} carts={{ breaks: [], manual: false, groups: [flySheetColumn(byName(list, name)).rows.length], counts: [], forced: [] }} onCartBreak={() => {}} onCartReset={() => {}} startEditing {...extra} />,
+    <ArrayCard column={flySheetColumn(byName(list, name))} weights={arrayWeights(byName(list, name).weights.total, [])} offsetText="" offsetBad={false} onOffset={() => {}} titleText="" reportName={name} onTitle={() => {}} note="" onNote={() => {}} printed onPrinted={() => {}} onPlot onOnPlot={() => {}} markers={{ front: { shape: 'one' }, rear: { shape: 'one' } }} onMarker={() => {}} extras={{ front: '', rear: '' }} onExtra={() => {}} depth="" onDepth={() => {}} symbolValues={{ two: '2 t', one: '1 t', half: '0.5 t', quarter: '0.25 t' }} ampShow patch={[]} onPatch={() => {}} carts={{ breaks: [], manual: false, groups: [flySheetColumn(byName(list, name)).rows.length], counts: [], forced: [] }} onCartBreak={() => {}} onCartReset={() => {}} startEditing {...extra} />,
   );
 
 describe('ArrayCard', () => {
@@ -403,8 +403,12 @@ describe('the controls under the rigging plot', () => {
 describe('ArrayCard delete button', () => {
   it('is there when the file can be changed, and named for its array', () => {
     const html = card('KARA II L Main', a, { onDelete: () => {} });
-    expect(html).toContain('Delete array');
-    expect(html).toContain('aria-label="Delete KARA II L Main"');
+    const button = /<button[^>]*delete-button[^>]*>.*?<\/button>/.exec(html)?.[0] ?? '';
+    expect(button).toContain('title="Delete array"');
+    expect(button).toContain('aria-label="Delete KARA II L Main"');
+    expect(button).toContain('<svg');
+    expect(button.replace(/<[^>]*>/g, '')).toBe('');
+    expect(html.indexOf('delete-button')).toBeLessThan(html.indexOf('class="card-sub"'));
   });
 
   it('is not offered on a read-only file', () => {
@@ -538,6 +542,13 @@ describe('ArrayCard cable patch', () => {
 });
 
 describe('ArrayCard Amp IP and Output', () => {
+  it('has neither column when Settings does not tick them', () => {
+    const html = card('KARA II L Main', a, { ampShow: false, ampPrefix: '192.168.' });
+    expect(html).toContain('>Way</th>');
+    expect(html).not.toContain('Amp IP');
+    expect(html).not.toContain('>Output</th>');
+  });
+
   const rows = byName(a, 'KARA II L Main').cabinets.length;
   const patch = (set: Record<number, Partial<{ ip: string; output: '' | 'A' | 'AB' | 'ABCD' }>>) => Array.from({ length: rows }, (_, i) => ({ feeder: '', way: '', ip: '', output: '' as const, ...set[i] }));
   const q = (t: string) => t.replace(/"/g, '&quot;');
@@ -650,11 +661,12 @@ describe('ArrayCard carts', () => {
     expect(html).not.toContain('aria-label="Cart break between enclosures 4 and 5"');
   });
 
-  it('bands every other cart, and leaves the Feeder and Way cells unbanded', () => {
+  it('bands every other cart, the Feeder, Way, Amp IP and Output cells included', () => {
     const html = card('KARA II L Main', a, { carts });
-    expect(html.match(/cart-band/g)?.length).toBeGreaterThan(0);
-    const banded = html.match(/<td class="patch-cell cart-band/g);
-    expect(banded).toBeNull();
+    const rows = html.match(/<tr[^>]*data-testid="enclosure-row">.*?<\/tr>/g) ?? [];
+    const banded = rows.filter((r) => r.includes('cart-band'));
+    expect(banded.length).toBeGreaterThan(0);
+    for (const r of rows) expect(r.match(/<td class="patch-cell cart-band"/g)?.length ?? 0).toBe(banded.includes(r) ? 4 : 0);
     expect(html).toContain('<tr class="cart-start" data-testid="enclosure-row">');
   });
 

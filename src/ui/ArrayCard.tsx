@@ -70,6 +70,8 @@ interface Props {
   onPatch: (row: number, field: PatchField, value: string) => void;
   /** The Amp IP prefix the printed cards put before each Amp IP, or blank when Settings does not tick it. The screen says so under the table and in each box's tooltip. */
   ampPrefix?: string;
+  /** Whether Settings shows the Amp IP and Output columns. What is typed in them is kept when they are hidden. */
+  ampShow?: boolean;
   /** The carts of this array, and how to change them. A read-only file shows them but cannot change them. */
   carts: CartsOf;
   onCartBreak: (row: number) => void;
@@ -80,7 +82,7 @@ interface Props {
   startEditing?: boolean | undefined;
 }
 
-export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset, coversMirror, mirrorOf, pairedWith, zAxisZero, offsetInUse = false, locked, onImage, onShare, printed, onPrinted, onPlot, onOnPlot, onDelete, titleText, reportName, onTitle, note, onNote, markers, onMarker, extras, onExtra, depth, onDepth, symbolValues, patch, onPatch, ampPrefix = '', carts, onCartBreak, onCartReset, startEditing }: Props) {
+export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset, coversMirror, mirrorOf, pairedWith, zAxisZero, offsetInUse = false, locked, onImage, onShare, printed, onPrinted, onPlot, onOnPlot, onDelete, titleText, reportName, onTitle, note, onNote, markers, onMarker, extras, onExtra, depth, onDepth, symbolValues, patch, onPatch, ampPrefix = '', ampShow = false, carts, onCartBreak, onCartReset, startEditing }: Props) {
   const id = useId();
   const [editing, setEditing] = useState(startEditing === true);
   // The row whose Amp IP box has the focus: a start such as 12. is not judged until the person leaves the box.
@@ -92,7 +94,7 @@ export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset,
   // Every other cart is banded on screen as it is shaded in print, counted from the top, the first one plain.
   const shade = cartShade(carts.breaks, c.rows.length);
   // The refused Amp IPs, one line each, listed under the table. A start such as 12. waits until the person leaves its box.
-  const ampProblems = c.rows.flatMap((r, n) => {
+  const ampProblems = (ampShow ? c.rows : []).flatMap((r, n) => {
     const state = checkAmpIp(patch[n]?.ip ?? '');
     return state === 'refused' || (state === 'partial' && ampFocus !== n) ? [{ row: n, message: ampIpMessage(`Amp IP, enclosure ${enclosureLabel(r)}`, patch[n]?.ip ?? '') }] : [];
   });
@@ -116,6 +118,13 @@ export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset,
             {onShare ? (
               <button type="button" className="button" onClick={onShare} aria-label={`Share ${c.name} as an image`}>
                 Share
+              </button>
+            ) : null}
+            {onDelete ? (
+              <button type="button" className="button icon-button delete-button" onClick={onDelete} aria-label={`Delete ${c.name}`} title="Delete array">
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+                  <path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" fill="currentColor" />
+                </svg>
               </button>
             ) : null}
           </div>
@@ -237,14 +246,6 @@ export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset,
         </p>
       ) : null}
 
-      {onDelete ? (
-        <p className="card-delete">
-          <button type="button" className="button" onClick={onDelete} aria-label={`Delete ${c.name}`}>
-            Delete array
-          </button>
-        </p>
-      ) : null}
-
       {c.rows.length === 0 ? (
         <p className="muted">No enclosure table was found for this array.</p>
       ) : (
@@ -264,8 +265,12 @@ export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset,
                 {hasAngles ? <th scope="col">Angle</th> : null}
                 <th scope="col">Feeder</th>
                 <th scope="col">Way</th>
-                <th scope="col">Amp IP</th>
-                <th scope="col">Output</th>
+                {ampShow ? (
+                  <>
+                    <th scope="col">Amp IP</th>
+                    <th scope="col">Output</th>
+                  </>
+                ) : null}
               </tr>
             </thead>
             <tbody>
@@ -308,7 +313,7 @@ export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset,
                   ) : null}
                   {hasAngles ? <td className={`n${band}`}>{num(r.angle)}</td> : null}
                   {(['feeder', 'way'] as const).map((field) => (
-                    <td key={field} className="patch-cell">
+                    <td key={field} className={`patch-cell${band}`}>
                       <PatchInput
                         label={`${field === 'feeder' ? 'Feeder' : 'Way'}, enclosure ${enclosureLabel(r)} of ${c.name}`}
                         value={patch[n]?.[field] ?? ''}
@@ -317,21 +322,25 @@ export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset,
                       />
                     </td>
                   ))}
-                  <td className="patch-cell">
-                    <AmpIpInput
-                      label={`Amp IP, enclosure ${enclosureLabel(r)} of ${c.name}`}
-                      value={patch[n]?.ip ?? ''}
-                      prefix={ampPrefix}
-                      focused={ampFocus === n}
-                      disabled={locked === true}
-                      onFocus={() => setAmpFocus(n)}
-                      onBlur={() => setAmpFocus((f) => (f === n ? null : f))}
-                      onChange={(v) => onPatch(n, 'ip', v)}
-                    />
-                  </td>
-                  <td className="patch-cell">
-                    <OutputSelect label={`Output, enclosure ${enclosureLabel(r)} of ${c.name}`} value={patch[n]?.output ?? ''} disabled={locked === true} onChange={(v) => onPatch(n, 'output', v)} />
-                  </td>
+                  {ampShow ? (
+                    <>
+                    <td className={`patch-cell${band}`}>
+                      <AmpIpInput
+                        label={`Amp IP, enclosure ${enclosureLabel(r)} of ${c.name}`}
+                        value={patch[n]?.ip ?? ''}
+                        prefix={ampPrefix}
+                        focused={ampFocus === n}
+                        disabled={locked === true}
+                        onFocus={() => setAmpFocus(n)}
+                        onBlur={() => setAmpFocus((f) => (f === n ? null : f))}
+                        onChange={(v) => onPatch(n, 'ip', v)}
+                      />
+                    </td>
+                    <td className={`patch-cell${band}`}>
+                      <OutputSelect label={`Output, enclosure ${enclosureLabel(r)} of ${c.name}`} value={patch[n]?.output ?? ''} disabled={locked === true} onChange={(v) => onPatch(n, 'output', v)} />
+                    </td>
+                    </>
+                  ) : null}
                 </tr>
                 );
               })}
@@ -347,7 +356,7 @@ export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset,
             ))}
           </ul>
         )}
-        {ampPrefix === '' ? null : (
+        {!ampShow || ampPrefix === '' ? null : (
           <p className="field-hint" data-testid="amp-ip-prefix-note">
             The printed cards put {ampPrefix} in small type before each Amp IP. Change it in Settings.
           </p>

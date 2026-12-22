@@ -22,6 +22,7 @@ function v28(doc: Doc, change: (f: any) => void = () => {}): string {
   delete f.job.amp_ip_prefix_show;
   delete f.job.amp_ip_prefix;
   delete f.job.show_cl;
+  delete f.job.amp_show;
   for (const rows of f.patch) for (const r of rows) {
       delete r.ip;
       delete r.output;
@@ -50,9 +51,9 @@ describe('a version 28 file', () => {
     expect(doc.locked).toBe(true);
   });
 
-  it('is saved again as version 29', () => {
+  it('is saved again as the current version', () => {
     const { doc } = openFileText(v28(fresh()), null);
-    expect(asFile(doc).format).toBe('arraysheet/29');
+    expect(asFile(doc).format).toBe('arraysheet/30');
   });
 });
 
@@ -202,13 +203,9 @@ describe('the schema holds an Amp IP and an Output to their limits', () => {
     bad((f) => delete f.job.show_cl, /Show CL on the plot/);
   });
 
-  it('refuses a file of version 30', () => {
-    bad((f) => (f.format = 'arraysheet/30'), /newer version/);
-  });
-
   it('is written by the app with every field of the schema', () => {
     const file = docToFile(fresh(), '0.1.0', NOW);
-    expect(file.format).toBe('arraysheet/29');
+    expect(file.format).toBe('arraysheet/30');
     expect(Object.keys(file.patch[0]?.[0] ?? {}).sort()).toEqual(['feeder', 'ip', 'output', 'way']);
     expect(file.job.amp_ip_prefix_show).toBe(false);
     expect(file.job.amp_ip_prefix).toBe('192.168.');

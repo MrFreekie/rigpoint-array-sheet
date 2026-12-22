@@ -1156,6 +1156,7 @@ function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo,
                   symbolValues={doc.symbolValues}
                   patch={entry.patch}
                   onPatch={(row, field, value) => onPatch(entry.index, row, field, value)}
+                  ampShow={doc.job.ampShow}
                   ampPrefix={doc.job.ampIpPrefixShow ? doc.job.ampIpPrefix.trim() : ''}
                   carts={entry.carts}
                   onCartBreak={(row) => onCartBreak(entry.index, row)}

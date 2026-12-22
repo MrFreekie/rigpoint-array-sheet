@@ -171,7 +171,7 @@ export const isPatchColumn = (title: string): boolean => (PATCH_COLUMNS as reado
 
 /** The titles of the Amp IP and Output columns. The printed cards show them only when something is typed in either. */
 export const AMP_COLUMNS = ['Amp IP', 'Output'] as const;
-/** True for every column of typed notes: Feeder, Way, Amp IP and Output. None of them is shaded for a cart, and a cell of one is cut, never wrapped. */
+/** True for every column of typed notes: Feeder, Way, Amp IP and Output. A cell of one is cut, never wrapped. */
 export const isNoteColumn = (title: string): boolean => isPatchColumn(title) || (AMP_COLUMNS as readonly string[]).includes(title);
 
 /** What follows from Update from PDF: the patches that carry over, by position in the new report, and the ones that cannot. */

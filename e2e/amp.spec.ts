@@ -1,5 +1,5 @@
 // The Amp IP and Output notes of the cable patch: typed on the card, saved in the file, printed on the pocket cards when something is typed,
-// with the prefix of Settings in small type before the Amp IP.
+// with the prefix of Settings in small type before the Amp IP. A tick in Settings shows the two columns, off for a new sheet.
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { inSettings, openMenu, openJson, openPdf, samplePdf, save, start } from './helpers';
@@ -10,6 +10,9 @@ const output = (c: Locator, n: number) => c.getByLabel(new RegExp(`^Output, encl
 
 type Patch = { feeder: string; way: string; ip: string; output: string }[][];
 type Saved = { patch: Patch; job: { amp_ip_prefix_show: boolean; amp_ip_prefix: string }; report: { sources: { name: string }[] } };
+
+/** Tick Show Amp IP and Output in Settings. */
+const showAmp = (page: Page) => inSettings(page, async (dialog) => dialog.getByLabel('Show Amp IP and Output on the cards').check());
 
 /** The cells of the table of one printed card, as the print view holds them. */
 const printed = (page: Page, title: string) =>
@@ -27,6 +30,11 @@ test('an Amp IP and an Output are typed for each enclosure, saved, reopened, and
   await start(page);
   await openPdf(page, samplePdf('a'));
   const c = card(page, 'KARA II L Out');
+  // Off for a new sheet: neither column is on the card until Settings ticks it.
+  await expect(c.getByRole('columnheader', { name: 'Way' })).toBeVisible();
+  await expect(c.getByRole('columnheader', { name: 'Amp IP' })).toHaveCount(0);
+  await expect(c.getByRole('columnheader', { name: 'Output' })).toHaveCount(0);
+  await showAmp(page);
   await expect(c.getByRole('columnheader', { name: 'Amp IP' })).toBeVisible();
   await expect(c.getByRole('columnheader', { name: 'Output' })).toBeVisible();
   await expect(ip(c, 1)).toHaveAttribute('maxlength', '15');
@@ -54,7 +62,7 @@ test('an Amp IP and an Output are typed for each enclosure, saved, reopened, and
 
   const saved = await save(page);
   const json = saved.json as unknown as Saved & { format: string };
-  expect(json.format).toBe('arraysheet/29');
+  expect(json.format).toBe('arraysheet/30');
   const at = json.report.sources.findIndex((s) => s.name === 'KARA II L Out');
   expect(json.patch[at]?.[0]).toEqual({ feeder: '', way: '', ip: '1.12', output: 'AB' });
   expect(json.patch[at]?.[1]).toEqual({ feeder: '', way: '', ip: '007', output: 'ABCD' });
@@ -75,6 +83,7 @@ test('an Amp IP and an Output are typed for each enclosure, saved, reopened, and
 test('an Amp IP that cannot be used turns red, says so under the table, prints blank, and is saved blank', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
+  await showAmp(page);
   const c = card(page, 'KARA II L Out');
   await output(c, 1).selectOption('A');
   await ip(c, 1).fill('300');
@@ -118,6 +127,7 @@ test('an Amp IP that cannot be used turns red, says so under the table, prints b
 test('the Amp IP prefix is ticked in Settings, saved in the file, and shown in small type before the Amp IP on the printed card', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
+  await showAmp(page);
   const c = card(page, 'SB28 L Front');
   await ip(c, 1).fill('1.12');
   expect((await printed(page, 'SB28 L Front'))?.prefixes).toEqual([]);
@@ -159,6 +169,7 @@ test('the Amp IP prefix is ticked in Settings, saved in the file, and shown in s
 test('every card shows its whole table at 1280 px, and a phone never scrolls sideways', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
+  await showAmp(page);
   await page.setViewportSize({ width: 1280, height: 900 });
   const cards = page.locator('.card');
   await expect(cards.first()).toBeVisible();
@@ -188,6 +199,7 @@ test('every card shows its whole table at 1280 px, and a phone never scrolls sid
 test('an Issued file keeps its Amp IP and Output, and the boxes and the prefix are switched off', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
+  await showAmp(page);
   const c = card(page, 'KARA II L Out');
   await ip(c, 1).fill('5');
   await output(c, 1).selectOption('D');
@@ -202,6 +214,7 @@ test('an Issued file keeps its Amp IP and Output, and the boxes and the prefix a
   await expect(ip(locked, 1)).toBeDisabled();
   await expect(output(locked, 1)).toBeDisabled();
   await inSettings(page, async (dialog) => {
+    await expect(dialog.getByLabel('Show Amp IP and Output on the cards')).toBeDisabled();
     await expect(dialog.getByLabel('Show the Amp IP prefix on the cards')).toBeDisabled();
     await expect(dialog.getByRole('textbox', { name: 'Amp IP prefix' })).toBeDisabled();
   });

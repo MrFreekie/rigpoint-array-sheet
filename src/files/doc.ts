@@ -53,6 +53,8 @@ export interface Job {
   /** True when the printed cards put the Amp IP prefix, in small type, before each Amp IP. Off unless ticked in Settings. */
   /** Whether the rigging plot marks the line X = 0 with CL, and the key says so. */
   showCl: boolean;
+  /** Whether the cards have the Amp IP and Output columns. */
+  ampShow: boolean;
   ampIpPrefixShow: boolean;
   /** The prefix of the Amp IPs, typed in Settings and saved in the file: 192.168. unless changed. It prints only when shown and not blank. */
   ampIpPrefix: string;
@@ -156,7 +158,7 @@ export interface PlotShow {
 /** What a new document's rigging plot shows: the array outlines, without the Position dots. */
 const SHOW_NEW: PlotShow = { position: false, outlines: true };
 
-export const EMPTY_JOB: Job = { show: '', venue: '', engineer: '', company: '', zAxisZero: '', origin: '', sideLabels: true, gridM: GRID_DEFAULT_M, notes: '', showDate: '', cloudUrl: '', prefixPa: PREFIXES_DEFAULT.pa, prefixCp: PREFIXES_DEFAULT.cp, prefixCb: PREFIXES_DEFAULT.cb, prefixCustom: PREFIXES_DEFAULT.custom, showCl: true, ampIpPrefixShow: false, ampIpPrefix: AMP_PREFIX_DEFAULT, logo: '' };
+export const EMPTY_JOB: Job = { show: '', venue: '', engineer: '', company: '', zAxisZero: '', origin: '', sideLabels: true, gridM: GRID_DEFAULT_M, notes: '', showDate: '', cloudUrl: '', prefixPa: PREFIXES_DEFAULT.pa, prefixCp: PREFIXES_DEFAULT.cp, prefixCb: PREFIXES_DEFAULT.cb, prefixCustom: PREFIXES_DEFAULT.custom, showCl: true, ampShow: false, ampIpPrefixShow: false, ampIpPrefix: AMP_PREFIX_DEFAULT, logo: '' };
 
 export function newDoc(result: ParseResult, sourceName: string): Doc {
   return {

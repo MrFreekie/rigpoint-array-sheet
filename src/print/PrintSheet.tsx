@@ -140,7 +140,7 @@ function CardView({ content }: { content: CardContent }) {
                 return (
                   <td
                     key={j}
-                    className={[j === 0 ? 'pc-no' : isLeftColumn(column) ? 'pc-left' : isNoteColumn(column) ? 'pc-patch' : '', content.cartShade[i] && !isNoteColumn(column) ? 'pc-cart' : ''].filter(Boolean).join(' ') || undefined}
+                    className={[j === 0 ? 'pc-no' : isLeftColumn(column) ? 'pc-left' : isNoteColumn(column) ? 'pc-patch' : '', content.cartShade[i] ? 'pc-cart' : ''].filter(Boolean).join(' ') || undefined}
                   >
                     {chip ? (
                       <span className={`pc-chip${chip.outline ? ' pc-chip-outlined' : ''}${cell === '' ? ' pc-chip-empty' : ''}`} style={{ backgroundColor: chip.fill, color: chip.text }}>

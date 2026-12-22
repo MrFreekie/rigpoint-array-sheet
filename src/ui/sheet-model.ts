@@ -128,9 +128,9 @@ export function sheetModel(doc: Doc, showMirrors: boolean, cardsOff = false): Sh
     });
   });
 
-  // The Amp IP and Output columns are a switch for the whole sheet, so every card has them or none does. They print only when some card
-  // shown has something typed, and the prefix only when Settings ticks it and it is not blank.
-  const ampColumns = entries.some((e) => ampUsed(e.patch));
+  // The Amp IP and Output columns are a switch for the whole sheet, so every card has them or none does. They print only when Settings
+  // ticks them and some card shown has something typed, and the prefix only when Settings ticks it too and it is not blank.
+  const ampColumns = doc.job.ampShow && entries.some((e) => ampUsed(e.patch));
   const ampPrefix = ampColumns && doc.job.ampIpPrefixShow ? doc.job.ampIpPrefix.trim() : '';
   for (const e of entries) {
     e.ampColumns = ampColumns;
