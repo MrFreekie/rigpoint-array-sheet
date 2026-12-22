@@ -1,3 +1,4 @@
+import { axisWhere, type XAxis } from '../engine/x-axis';
 import { EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, extraTableRows, extrasUsed, mirrorWeightNotes, pickupTableRows, weightTableColumns, weightTableRows, type FixationRow, type RiggingRow, type RiggingWeight } from '../engine/sheet';
 import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE } from '../engine/extra-points';
 import { BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_TITLE, splitBridgeNote, type BridgeTable } from '../engine/cable-bridges';
@@ -6,11 +7,18 @@ import { RatingCell } from '../print/RatingCell';
 import { summaryRatingNotes } from '../print/small-print';
 import { NOT_STATED } from './format';
 
-export function RiggingSummary({ rows, weights = [], fixations = [], points = [], bridges, bridgeWeights }: { rows: readonly RiggingRow[]; weights?: readonly RiggingWeight[]; fixations?: readonly FixationRow[]; points?: readonly string[][]; bridges?: BridgeTable; bridgeWeights?: BridgeTable }) {
+export function RiggingSummary({ rows, weights = [], fixations = [], points = [], bridges, bridgeWeights, xAxis }: {
+  /** The added X axis: as the origin, the Y figures given here are already counted from it, and a line says so. */
+  xAxis?: XAxis | null; rows: readonly RiggingRow[]; weights?: readonly RiggingWeight[]; fixations?: readonly FixationRow[]; points?: readonly string[][]; bridges?: BridgeTable; bridgeWeights?: BridgeTable }) {
   const used = extrasUsed(rows);
   return (
     <section className="panel" aria-labelledby="rigging-heading">
       <h2 id="rigging-heading">Rigging summary</h2>
+      {xAxis?.origin ? (
+        <p className="muted" data-testid="rigging-origin-note">
+          X and Y are measured from {axisWhere(xAxis)}. Z is from the Soundvision origin.
+        </p>
+      ) : null}
       {rows.length === 0 ? (
         <p className="muted">No flown array in this report has a pickup position.</p>
       ) : (

@@ -235,6 +235,12 @@ export const MIGRATIONS: Record<number, Migration> = {
     const used = Array.isArray(patch) && patch.some((rows: unknown) => Array.isArray(rows) && rows.some((r: unknown) => isObject(r) && (typed(r['ip']) || typed(r['output']))));
     return { ...f, ...(isObject(job) ? { job: { ...job, amp_show: used } } : {}) };
   },
+  // 31 added the optional X axis of the plot: shown or not, its Y, its name and whether it is the origin. Off for every earlier file.
+  30: (file) => {
+    const job = file['job'];
+    const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+    return { ...file, ...(isObject(job) ? { job: { ...job, x_axis_show: false, x_axis_y: '', x_axis_label: '', x_axis_origin: false } } : {}) };
+  },
 };
 
 export function migrate(

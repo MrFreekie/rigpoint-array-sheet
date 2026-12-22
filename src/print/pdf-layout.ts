@@ -11,7 +11,8 @@ import { NOT_STATED } from '../ui/format';
 import { clipMiddle, clipToWidth, noteLines, wrap, wrapAfterLead, type DrawOp, type Measure } from './array-image';
 import { CART_SHADE } from '../engine/carts';
 import { isNoteColumn } from '../engine/patch';
-import { ampIpParts, FACT_HALF_GAP_MM, factColumns, FIXATION_COLUMNS, FIXATION_NUMBER_MM, isLeftColumn, KEY_GAP_ABOVE_MM, KEY_GAP_BETWEEN_MM, KEY_LEADING, PATCH_CHIP, patchChip, warningText, type CardContent, type Fact } from './card-content';
+import { axisWhere, type XAxis } from '../engine/x-axis';
+import { ampIpParts, FACT_HALF_GAP_MM, factColumns, FIXATION_NUMBER_MM, isLeftColumn, KEY_GAP_ABOVE_MM, KEY_GAP_BETWEEN_MM, KEY_LEADING, PATCH_CHIP, patchChip, warningText, type CardContent, type Fact } from './card-content';
 import { CARD_W_MM, PX_PER_MM } from './layout';
 import { venueText, zAxisZeroLine } from './panel-header';
 import { BRIDGE_GUIDE_SENTENCE, smallPrintFor, summaryRatingNotes, TYPED_MARK, TYPED_VALUES_SENTENCE } from './small-print';
@@ -212,7 +213,7 @@ export function layoutPocketCard(content: CardContent, measure: Measure): Laid {
   };
   // Fixations sit under the facts, with the same 1 mm gap below as the facts have (.pc-fix in print.css).
   if (content.fixations.length > 0) {
-    table(FIXATION_COLUMNS, content.fixations, 0, { 'X (m)': FIXATION_NUMBER_MM, 'Y (m)': FIXATION_NUMBER_MM, 'Z (m)': FIXATION_NUMBER_MM });
+    table(content.fixationColumns, content.fixations, 0, { 'X (m)': FIXATION_NUMBER_MM, 'Y (m)': FIXATION_NUMBER_MM, 'Z (m)': FIXATION_NUMBER_MM });
     y += mm(1);
   }
   table(content.columns, content.rows, content.columns.findIndex(isLeftColumn), content.widthsMm, content.cartShade);
@@ -280,9 +281,11 @@ export const typedValuesOnSummary = (rows: readonly Pick<RiggingRow, 'extra'>[],
   extrasUsed(rows) || points.some((r) => r.some((c) => c.endsWith(TYPED_MARK))) || bridges.some((r) => r.some((c) => c.endsWith(TYPED_MARK)));
 
 /** The footnotes under the tables of the rigging summary. The print preview and the PDF both use them. */
-export function riggingFootnotes(typedValues: boolean, bridges = false, mirrorWeights: readonly string[] = [], ratings: readonly string[] = []): string[] {
+export function riggingFootnotes(typedValues: boolean, bridges = false, mirrorWeights: readonly string[] = [], ratings: readonly string[] = [], axis?: XAxis | null): string[] {
   return [
-    'X, Y and Z are measured from the Soundvision origin, as the report prints them, with no build level offset taken off. In the pickup table Z is the pickup Z.',
+    axis?.origin
+      ? `X and Y are measured from ${axisWhere(axis)}. Z is from the Soundvision origin, with no build level offset taken off. In the pickup table Z is the pickup Z.`
+      : 'X, Y and Z are measured from the Soundvision origin, as the report prints them, with no build level offset taken off. In the pickup table Z is the pickup Z.',
     ...(typedValues ? [TYPED_VALUES_SENTENCE] : []),
     ...mirrorWeights,
     ...ratings,
@@ -305,6 +308,8 @@ interface RiggingInput {
   /** The weights of each array with a pickup: the report's total and, when typed, the additional weight. */
   weights?: readonly RiggingWeight[];
   fixations: readonly FixationRow[];
+  /** The added X axis, for the sentence on what X and Y are measured from. The rows come in already translated. */
+  xAxis?: XAxis | null;
   /** The rows of the cable picks and custom points table (pointTableRows), or none. */
   points?: readonly string[][];
   /** The table of cable bridges and their pickups (bridgeTable), or none. */
@@ -485,7 +490,7 @@ export function layoutRiggingPage(input: RiggingInput, measure: Measure, widthMm
   }
   // The footnotes under the tables.
   y += mm(2);
-  for (const note of riggingFootnotes(input.typedValues === true, (input.bridges?.rows.length ?? 0) > 0, mirrorWeightNotes(input.rows), summaryRatingNotes(input.rows))) {
+  for (const note of riggingFootnotes(input.typedValues === true, (input.bridges?.rows.length ?? 0) > 0, mirrorWeightNotes(input.rows), summaryRatingNotes(input.rows), input.xAxis)) {
     for (const line of wrap(note, 6.5, false, W, measure)) {
       ops.push(textOp(0, y, line, 6.5));
       y += 6.5 * 1.3;

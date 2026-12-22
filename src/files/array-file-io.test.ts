@@ -11,7 +11,7 @@ const NOW = new Date('2026-10-22T10:30:00.000Z');
 
 function sample(name: 'a' | 'b' | 'd' | 'e' = 'a'): Doc {
   const doc = newDoc(parseFixture(name), `report-${name}.pdf`);
-  doc.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme', zAxisZero: 'Arena floor', origin: 'Iron Line', sideLabels: false, showCl: true, gridM: 10, notes: '', showDate: '', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', ampShow: false, ampIpPrefixShow: false, ampIpPrefix: '192.168.', logo: '' };
+  doc.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme', zAxisZero: 'Arena floor', origin: 'Iron Line', sideLabels: false, showCl: true, xAxisShow: false, xAxisY: '', xAxisLabel: '', xAxisOrigin: false, gridM: 10, notes: '', showDate: '', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', ampShow: false, ampIpPrefixShow: false, ampIpPrefix: '192.168.', logo: '' };
   doc.offsets = { 0: '1.5', 4: '-0.2' };
   doc.revision = 'Rev B';
   doc.revisionDate = '2026-10-20';
@@ -334,7 +334,7 @@ describe('saving and opening', () => {
   it('saving twice gives the same text apart from the time', () => {
     const doc = sample();
     expect(serialiseDoc(doc, '0.1.0', NOW)).toBe(serialiseDoc(doc, '0.1.0', NOW));
-    expect(docToFile(doc, '0.1.0', NOW).format).toBe('arraysheet/30');
+    expect(docToFile(doc, '0.1.0', NOW).format).toBe('arraysheet/31');
   });
 
   it('writes one offset per array, blank where none was typed', () => {
@@ -392,7 +392,7 @@ describe('opening a bad file', () => {
   });
 
   it('refuses a file from a newer version', () => {
-    expect(() => open(edited((f) => (f.format = 'arraysheet/31')))).toThrow(/newer version/);
+    expect(() => open(edited((f) => (f.format = 'arraysheet/32')))).toThrow(/newer version/);
   });
 
   it('opens a file with a revision date that is not a real date, leaving it blank and saying so', () => {

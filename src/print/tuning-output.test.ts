@@ -23,7 +23,7 @@ const FOOTER = printFooter({ appVersion: '0.1.0', soundvisionVersion: '2026.3.1'
 
 function sampleDoc(name: 'a' | 'e' = 'a'): Doc {
   const doc = newDoc(parseFixture(name), `${name}.pdf`);
-  doc.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme Audio', zAxisZero: 'Arena floor', origin: 'DSE', sideLabels: true, showCl: true, gridM: 10, notes: '', showDate: '', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', ampShow: false, ampIpPrefixShow: false, ampIpPrefix: '192.168.', logo: '' };
+  doc.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme Audio', zAxisZero: 'Arena floor', origin: 'DSE', sideLabels: true, showCl: true, xAxisShow: false, xAxisY: '', xAxisLabel: '', xAxisOrigin: false, gridM: 10, notes: '', showDate: '', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', ampShow: false, ampIpPrefixShow: false, ampIpPrefix: '192.168.', logo: '' };
   return doc;
 }
 

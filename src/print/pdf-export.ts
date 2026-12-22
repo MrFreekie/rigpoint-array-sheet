@@ -32,6 +32,7 @@ import {
 } from './layout';
 import { cardHeader, fitApproval, panelHeader, showName, statusWithApproval, type CardHeader } from './panel-header';
 import { PT_PER_MM, layoutPocketCard, layoutRiggingPage, ptToPx, riggingHeadLines, riggingNotes, typedValuesOnSummary, type Laid } from './pdf-layout';
+import { originShift, shiftRows, xAxisOf } from '../engine/x-axis';
 import { plotForPrint, pointLabelOf, pointRowsOf } from './plot-input';
 import { bridgeTable, bridgeWeightTable, cableBridges } from '../engine/cable-bridges';
 import { drawPlotOps, plotRect } from './plot-pdf';
@@ -279,7 +280,8 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
   }
 
   // The rigging summary page, last.
-  const summaryRows = riggingRows(model.sources, model.printedSources, extraKgFor(doc, model), pointLabelOf(model, doc.job.prefixPa), extraFromFor(model), ratingOfFor(doc, model));
+  const xAxis = xAxisOf(doc.job);
+    const summaryRows = shiftRows(riggingRows(model.sources, model.printedSources, extraKgFor(doc, model), pointLabelOf(model, doc.job.prefixPa), extraFromFor(model), ratingOfFor(doc, model)), originShift(xAxis));
   const summaryPoints = pointRowsOf(doc, model);
   const summaryBridgePlots = cableBridges(doc.cableBridges, doc.job.prefixCb);
   const summaryBridges = bridgeTable(summaryBridgePlots, doc.symbolValues);
@@ -289,7 +291,8 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
     {
       rows: summaryRows,
       weights: riggingWeights(model.sources, model.printedSources, extraKgFor(doc, model), extraFromFor(model)),
-      fixations: riggingFixations(model.sources, model.printedSources),
+      fixations: shiftRows(riggingFixations(model.sources, model.printedSources), originShift(xAxis)),
+      xAxis,
       points: summaryPoints,
       bridges: summaryBridges,
       bridgeWeights: summaryBridgeWeights,

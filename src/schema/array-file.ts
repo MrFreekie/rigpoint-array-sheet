@@ -6,6 +6,7 @@ import { CART_SIZE_MAX, CART_SIZES_MAX, CART_TYPE_MAX } from '../engine/carts';
 import { DEPTH_MAX_M, isValidDepth } from '../engine/depth';
 import { EXTRA_WEIGHT_MAX_KG, isValidExtra } from '../engine/extra-weight';
 import { BRIDGE_FIGURE_MAX, BRIDGE_PICKUPS_MAX, BRIDGE_PICKUPS_MIN, CABLE_BRIDGES_MAX } from '../engine/cable-bridges';
+import { AXIS_LABEL_MAX } from '../engine/x-axis';
 import { CABLE_PICKS_MAX, CUSTOM_POINTS_MAX, isValidCoord, POINT_COORD_MAX_M, POINT_NAME_MAX, POINT_NOTES_MAX } from '../engine/extra-points';
 import { GRID_MAX_M, GRID_MIN_M } from '../engine/grid';
 import { SHAPES, SYMBOL_VALUE_MAX } from '../engine/markers';
@@ -29,7 +30,7 @@ import { isValidLogo } from '../files/logo';
 import { ProblemSchema, ReportSchema } from './report';
 
 export const FORMAT_NAME = 'arraysheet';
-export const FORMAT_VERSION = 30;
+export const FORMAT_VERSION = 31;
 export const FORMAT = `${FORMAT_NAME}/${FORMAT_VERSION}`;
 
 /** The longest Origin (P0) note the file accepts. */
@@ -243,6 +244,10 @@ export const ArrayFileSchema = z
         .max(AMP_PREFIX_MAX, { error: `The Amp IP prefix is at most ${AMP_PREFIX_MAX} characters` })
         .refine(isValidAmpPrefix, { error: 'The Amp IP prefix can hold only letters, digits, points, hyphens and colons' }),
       show_cl: z.boolean({ error: 'Show CL on the plot must be true or false' }),
+      x_axis_show: z.boolean({ error: 'Show an X axis must be true or false' }),
+      x_axis_y: z.string({ error: 'The X axis Y must be text' }).max(8, { error: 'The X axis Y is too long' }).refine(isValidCoord, { error: 'The X axis Y must be a figure in metres, or blank' }),
+      x_axis_label: text('X axis label', AXIS_LABEL_MAX),
+      x_axis_origin: z.boolean({ error: 'Use the X axis as the origin must be true or false' }),
       logo: z.string({ error: 'Logo must be text' }).refine(isValidLogo, { error: 'The logo must be blank or a small PNG picture' }),
     }),
     offsets: z.array(text('Build level offset', 20), { error: 'Offsets must be a list' }),

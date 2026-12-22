@@ -23,7 +23,7 @@ describe('the Amp IP and Output tick', () => {
   it('is off for a new sheet, is saved, comes back, and counts as a change', () => {
     expect(fresh().job.ampShow).toBe(false);
     expect(asFile(fresh()).job.amp_show).toBe(false);
-    expect(asFile(fresh()).format).toBe('arraysheet/30');
+    expect(asFile(fresh()).format).toBe('arraysheet/31');
     const back = openFileText(serialiseDoc(shown(fresh()), '0.1.0', NOW), null).doc;
     expect(back.job.ampShow).toBe(true);
     expect(editKey(shown(back))).toBe(editKey(back));
@@ -46,7 +46,7 @@ describe('the Amp IP and Output tick', () => {
     }
   });
 
-  it('is refused when it is missing or not true or false, and a version 31 file is refused', () => {
+  it('is refused when it is missing or not true or false, and a version 32 file is refused', () => {
     const bad = (change: (f: any) => void, message: RegExp) => {
       const f = asFile(fresh());
       change(f);
@@ -54,6 +54,6 @@ describe('the Amp IP and Output tick', () => {
     };
     bad((f) => (f.job.amp_show = 'yes'), /Show Amp IP and Output must be true or false/);
     bad((f) => delete f.job.amp_show, /Show Amp IP and Output/);
-    bad((f) => (f.format = 'arraysheet/31'), /newer version/);
+    bad((f) => (f.format = 'arraysheet/32'), /newer version/);
   });
 });

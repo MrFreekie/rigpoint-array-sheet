@@ -13,6 +13,7 @@ import { REPLACED_LINE, STATUS_LINE } from './small-print';
 import { degrees, kg, metres, NOT_STATED, num } from '../ui/format';
 import type { SheetEntry, SheetModel } from '../ui/sheet-model';
 import { CARD_W_MM } from './layout';
+import { originShift, shiftY, xAxisOf, type XAxis } from '../engine/x-axis';
 
 /** What a card needs of a pickup to name it and show its position. */
 type CardPickup = { which: 'front' | 'rear'; side?: 'left' | 'right' | undefined; position: number | string; at: Pt2 };
@@ -25,6 +26,8 @@ export interface CardContext {
   /** The date of the revision as YYYY-MM-DD, or blank. cardContext always fills it. */
   revisionDate?: string;
   zAxisZero: string;
+  /** The added X axis, or null. As the origin it moves the Y of the fixations. */
+  xAxis?: XAxis | null;
   /** True when a newer revision replaced this one. */
   replaced?: boolean;
   /** The show date as YYYY-MM-DD, or blank. */
@@ -39,6 +42,7 @@ export interface CardContext {
  */
 export const cardContext = (doc: Pick<Doc, 'job' | 'status' | 'revision' | 'revisionDate' | 'replaced' | 'approvedBy' | 'approvedOn'>, show?: string): CardContext => ({
   ...identity(doc),
+  xAxis: xAxisOf(doc.job),
   ...(show ? { show } : {}),
   zAxisZero: doc.job.zAxisZero,
   showDate: doc.job.showDate,
@@ -62,6 +66,8 @@ export interface CardContent {
   facts: Fact[];
   /** One row per fixation: name, X, Y, Z as the report prints them. Empty when the report states none. */
   fixations: string[][];
+  /** The headings of the fixation table, naming the origin its X and Y are measured from. */
+  fixationColumns: string[];
   warnings: { severity: string; title: string; message: string }[];
   columns: string[];
   rows: string[][];
@@ -215,6 +221,8 @@ export function mirrorNoteText(coversMirror: string | undefined, mirrorOf: strin
 
 /** Heading of the fixation block and its columns. X, Y and Z are the report's own, from the Soundvision origin, with no build level offset taken off. */
 export const FIXATION_COLUMNS = ['Fixations from Soundvision origin', 'X (m)', 'Y (m)', 'Z (m)'];
+/** The same headings, the first naming the added axis when it is the origin. Z stays from the Soundvision origin, so only X and Y are named. */
+export const fixationColumns = (axis?: XAxis | null): string[] => (axis?.origin ? [`Fixations, X/Y from ${axis.label}`, ...FIXATION_COLUMNS.slice(1)] : FIXATION_COLUMNS);
 
 /** Longest fixation name drawn in full. The report's are two letters; a longer one is cut so it stays in its column and the row keeps its height. */
 const FIXATION_NAME_MAX = 12;
@@ -376,7 +384,8 @@ export function cardContent(entry: SheetEntry, ctx: CardContext): CardContent {
     statusNote: isIssuedStatus(ctx.status) ? STATUS_LINE : null,
     note: entry.note.trim() === '' ? null : entry.note.trim(),
     facts,
-    fixations: c.fixations.map((f) => [fixationName(f.name), String(f.at.x), String(f.at.y), String(f.at.z)]),
+    fixations: c.fixations.map((f) => [fixationName(f.name), String(f.at.x), String(shiftY(f.at.y, originShift(ctx.xAxis))), String(f.at.z)]),
+    fixationColumns: fixationColumns(ctx.xAxis),
     warnings: c.warnings.map((w) => ({ ...w })),
     columns,
     rows,

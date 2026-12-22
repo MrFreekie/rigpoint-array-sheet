@@ -35,7 +35,9 @@ import {
 import { checkExtra, parseExtra, TYPED_MARK } from '../engine/extra-weight';
 import type { SymbolValues } from '../engine/markers';
 import { ADDITIONAL_WEIGHT_LIMIT, BRIDGE_WEIGHT_LIMIT, COORD_XY_LIMIT, COORD_Z_LIMIT } from '../engine/typed-limits';
+import { originShift, type XAxis } from '../engine/x-axis';
 import { Dialog } from './Dialog';
+import { ShiftedInput } from './ShiftedInput';
 import { TypedInput } from './TypedInput';
 import { SymbolSelect } from './PointsDialogs';
 
@@ -57,6 +59,8 @@ interface Props {
   symbolValues: Readonly<SymbolValues>;
   /** The other labels on the plot (the array pickups, cable picks and custom points), to warn when a prefix gives a label that one of them has. */
   otherLabels?: readonly string[];
+  /** The added X axis: as the origin, the Y box shows and takes figures from it. */
+  xAxis?: XAxis | null;
   locked: boolean;
   onChange: (bridges: CableBridge[]) => void;
   onClose: () => void;
@@ -73,7 +77,8 @@ function whereText(own: BridgePlot | undefined, twin: BridgePlot | undefined): s
   return [first, heights, why, twin ? `${twin.label} is its mirror` : ''].filter(Boolean).join('. ');
 }
 
-export function CableBridgesDialog({ bridges, placed, symbolValues, otherLabels = [], locked, onChange, onClose }: Props) {
+export function CableBridgesDialog({ bridges, placed, symbolValues, otherLabels = [], xAxis, locked, onChange, onClose }: Props) {
+  const shift = originShift(xAxis);
   const id = useId();
   const repeated = repeatedLabels(placed, otherLabels);
   // What the last shortening of a length took off a bridge, said until the bridge is changed again.
@@ -111,7 +116,10 @@ export function CableBridgesDialog({ bridges, placed, symbolValues, otherLabels 
     set(i, { pickups: (bridges[i] as CableBridge).pickups.map((p, n) => (n === k ? { ...p, ...patch } : p)) });
   return (
     <Dialog title="Cable bridges" onClose={close} className="points-dialog">
-      <p className="muted">{BRIDGE_INTRO}</p>
+      <p className="muted">
+        {BRIDGE_INTRO}
+        {xAxis?.origin ? ` Point 1 Y is measured from ${xAxis.label}.` : ''}
+      </p>
       {bridges.length === 0 ? <p className="muted">No cable bridges yet.</p> : null}
       <div className="points-list">
         {bridges.map((b, i) => {
@@ -127,7 +135,8 @@ export function CableBridgesDialog({ bridges, placed, symbolValues, otherLabels 
             return (
             <label className="field" htmlFor={`${id}-${key}${i}`}>
               <span>{name}</span>
-              <TypedInput
+              <ShiftedInput
+                shift={key === 'y' ? shift : 0}
                 id={`${id}-${key}${i}`}
                 inputMode="decimal"
                 value={b[key]}

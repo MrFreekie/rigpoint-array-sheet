@@ -15,6 +15,9 @@ import type { SheetModel } from './sheet-model';
 import { SymbolIcon } from './SymbolIcon';
 import { LogoField } from './LogoField';
 import { TypedInput } from './TypedInput';
+import { checkCoord, cleanPointText } from '../engine/extra-points';
+import { AXIS_LABEL_DEFAULT, AXIS_LABEL_MAX } from '../engine/x-axis';
+import { COORD_XY_LIMIT } from '../engine/typed-limits';
 
 interface Props {
   doc: Doc;
@@ -238,6 +241,46 @@ function GridField({ value, disabled, onValue }: { value: number; disabled: bool
   );
 }
 
+function XAxisFields({ job, disabled, onJob }: { job: Doc['job']; disabled: boolean; onJob: Props['onJob'] }) {
+  const id = useId();
+  const off = disabled || !job.xAxisShow;
+  return (
+    <div className="field" role="group" aria-labelledby={`${id}-head`}>
+      <h4 id={`${id}-head`} className="settings-subhead">
+        X axis
+      </h4>
+      <label className="check-field">
+        <input type="checkbox" checked={job.xAxisShow} disabled={disabled} onChange={(e) => onJob({ xAxisShow: e.target.checked })} />
+        <span>Show an X axis</span>
+      </label>
+      <span className="field-hint">A line across the plot, parallel to the Soundvision X axis, such as a downstage edge.</span>
+      <label htmlFor={`${id}-y`}>Y from the Soundvision origin (m)</label>
+      <TypedInput
+        id={`${id}-y`}
+        inputMode="decimal"
+        value={job.xAxisY}
+        disabled={off}
+        autoComplete="off"
+        unit="m"
+        check={checkCoord}
+        example="4.5"
+        limit={COORD_XY_LIMIT.limitText}
+        soft={COORD_XY_LIMIT.softText}
+        consequence="No X axis is drawn until it is fixed."
+        onText={(xAxisY) => onJob({ xAxisY })}
+      />
+      <span className="field-hint">Plus is towards the audience, minus away from it.</span>
+      <label htmlFor={`${id}-label`}>X axis label</label>
+      <input id={`${id}-label`} type="text" value={job.xAxisLabel} placeholder={AXIS_LABEL_DEFAULT} maxLength={AXIS_LABEL_MAX} disabled={off} autoComplete="off" onChange={(e) => onJob({ xAxisLabel: cleanPointText(e.target.value, AXIS_LABEL_MAX) })} />
+      <label className="check-field">
+        <input type="checkbox" checked={job.xAxisOrigin} disabled={off} onChange={(e) => onJob({ xAxisOrigin: e.target.checked })} />
+        <span>Use it as the origin for X and Y</span>
+      </label>
+      <span className="field-hint">The plot, rigging summary, card fixations, DXF and the Y boxes then count Y from this line. X is still measured from CL.</span>
+    </div>
+  );
+}
+
 export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbolValue, onSymbolValuesReset, showMirrors, onShowMirrors, onClose }: Props) {
   const types = reportTypes(model);
   const setSize = (type: string, size: number | undefined) => {
@@ -305,6 +348,7 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
             </label>
             <span className="field-hint">Marks the Soundvision Y axis (X = 0) with CL at both ends and names it in the key.</span>
           </div>
+          <XAxisFields job={doc.job} disabled={locked} onJob={onJob} />
           <GridField value={doc.job.gridM} disabled={locked} onValue={(gridM) => onJob({ gridM })} />
           <div className="field" role="group" aria-labelledby="settings-prefixes">
             <h4 id="settings-prefixes" className="settings-subhead">

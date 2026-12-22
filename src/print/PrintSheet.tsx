@@ -9,7 +9,7 @@ import type { Doc } from '../files/doc';
 import { NOT_STATED } from '../ui/format';
 import { extraFromFor, extraKgFor, ratingOfFor, type SheetModel } from '../ui/sheet-model';
 import { isNoteColumn } from '../engine/patch';
-import { ampIpParts, cardContent, cardContext, factColumns, FIXATION_COLUMNS, FIXATION_NUMBER_MM, isLeftColumn, patchChip, warningText, type CardContent, type Fact } from './card-content';
+import { ampIpParts, cardContent, cardContext, factColumns, FIXATION_NUMBER_MM, isLeftColumn, patchChip, warningText, type CardContent, type Fact } from './card-content';
 import { CREDIT_TEXT, pageFooterText } from './footer';
 import { cardHeader, fitApproval, panelHeader, showName, statusWithApproval, type CardHeader } from './panel-header';
 import { headerIdentity } from './identity-lines';
@@ -17,6 +17,7 @@ import { RatingCell } from './RatingCell';
 import { qrMatrix, qrPath, qrSize } from './qr';
 import { CLOUD_LINK_HEADING, CLOUD_LINK_LABEL, cloudUrlOf } from '../files/cloud-url';
 import { PlotSvg } from './PlotSvg';
+import { originShift, shiftRows, xAxisOf } from '../engine/x-axis';
 import { plotForPrint, pointLabelOf, pointRowsOf } from './plot-input';
 import { BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_TITLE, bridgeTable, bridgeWeightTable, cableBridges } from '../engine/cable-bridges';
 import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE, POINT_TABLE_WIDTHS_MM } from '../engine/extra-points';
@@ -93,13 +94,13 @@ function CardView({ content }: { content: CardContent }) {
       {content.fixations.length > 0 ? (
         <table className="pc-fix">
           <colgroup>
-            {FIXATION_COLUMNS.map((c, i) => (
+            {content.fixationColumns.map((c, i) => (
               <col key={c} style={i === 0 ? undefined : { width: `${FIXATION_NUMBER_MM}mm` }} />
             ))}
           </colgroup>
           <thead>
             <tr>
-              {FIXATION_COLUMNS.map((c) => (
+              {content.fixationColumns.map((c) => (
                 <th key={c}>{c}</th>
               ))}
             </tr>
@@ -223,10 +224,11 @@ export function PrintSheet({ doc, model, footer, cardFooter = footer, checks, on
   const contents = useMemo(() => model.printedCards.map((e) => ({ index: e.index, content: cardContent(e, ctx) })), [model, ctx]);
   const extraOf = useMemo(() => extraKgFor(doc, model), [doc, model]);
   const ratingOf = useMemo(() => ratingOfFor(doc, model), [doc, model]);
-  const rigging = useMemo(() => riggingRows(model.sources, model.printedSources, extraOf, pointLabelOf(model, doc.job.prefixPa), extraFromFor(model), ratingOf), [model, extraOf, doc.job.prefixPa, ratingOf]);
+  const xAxis = useMemo(() => xAxisOf(doc.job), [doc.job]);
+  const rigging = useMemo(() => shiftRows(riggingRows(model.sources, model.printedSources, extraOf, pointLabelOf(model, doc.job.prefixPa), extraFromFor(model), ratingOf), originShift(xAxis)), [model, extraOf, doc.job.prefixPa, ratingOf, xAxis]);
   const weights = useMemo(() => riggingWeights(model.sources, model.printedSources, extraOf, extraFromFor(model)), [model, extraOf]);
   const extrasOn = extrasUsed(rigging);
-  const fixations = useMemo(() => riggingFixations(model.sources, model.printedSources), [model.sources, model.printedSources]);
+  const fixations = useMemo(() => shiftRows(riggingFixations(model.sources, model.printedSources), originShift(xAxis)), [model.sources, model.printedSources, xAxis]);
   const pointRows = useMemo(() => pointRowsOf(doc, model), [doc, model]);
   const bridgePlots = useMemo(() => cableBridges(doc.cableBridges, doc.job.prefixCb), [doc.cableBridges, doc.job.prefixCb]);
   const bridgeRows = useMemo(() => bridgeTable(bridgePlots, doc.symbolValues), [bridgePlots, doc.symbolValues]);
@@ -563,7 +565,7 @@ export function PrintSheet({ doc, model, footer, cardFooter = footer, checks, on
         </table>
       ) : null}
       <div className="as-rigging-foot" data-testid="print-footnotes">
-        {riggingFootnotes(typedValuesOnSummary(rigging, pointRows, bridgeRows.rows), bridgeRows.rows.length > 0, mirrorWeightNotes(rigging), summaryRatingNotes(rigging)).map((t) => (
+        {riggingFootnotes(typedValuesOnSummary(rigging, pointRows, bridgeRows.rows), bridgeRows.rows.length > 0, mirrorWeightNotes(rigging), summaryRatingNotes(rigging), xAxis).map((t) => (
           <p key={t}>{t}</p>
         ))}
       </div>

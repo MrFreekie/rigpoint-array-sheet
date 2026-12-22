@@ -6,7 +6,7 @@ import { logoFit } from '../files/logo';
 import { CART_SHADE } from '../engine/carts';
 import { DRAFT_RGBA } from './draft-mark';
 import { isNoteColumn } from '../engine/patch';
-import { ampIpParts, factColumns, FIXATION_COLUMNS, isLeftColumn, KEY_GAP_ABOVE_MM, KEY_GAP_BETWEEN_MM, KEY_LEADING, PATCH_CHIP, patchChip, warningText, type CardContent, type Fact } from './card-content';
+import { ampIpParts, factColumns, isLeftColumn, KEY_GAP_ABOVE_MM, KEY_GAP_BETWEEN_MM, KEY_LEADING, PATCH_CHIP, patchChip, warningText, type CardContent, type Fact } from './card-content';
 import { CREDIT_TEXT } from './footer';
 import { identityLines } from './identity-lines';
 import { CARD_W_MM } from './layout';
@@ -253,7 +253,7 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
       ops.push({ op: 'line', x1: PAD, y1: y + rowH, x2: IMAGE_W - PAD, y2: y + rowH, width: header ? 2 : 1, color: header ? '#000' : '#777' });
       y += rowH;
     };
-    fixationRow(FIXATION_COLUMNS, true);
+    fixationRow(content.fixationColumns, true);
     for (const row of content.fixations) fixationRow(row, false);
     y += 14;
   }

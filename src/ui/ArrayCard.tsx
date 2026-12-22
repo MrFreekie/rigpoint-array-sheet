@@ -9,7 +9,8 @@ import { AMP_IP_TYPING_MAX, AMP_OUTPUTS, ampIpMessage, checkAmpIp, cleanAmpIp, c
 import { enclosureLabel, pickupWord } from '../engine/types';
 import type { CartsOf } from '../files/doc';
 import { zAxisZeroLine } from '../print/panel-header';
-import { cardKey, panflexNoteFor, FIXATION_COLUMNS, cartFacts, fixationName, frameFacts, mirrorNoteText, motorLoadLabels, warningText, weightFacts } from '../print/card-content';
+import { originShift, shiftY, type XAxis } from '../engine/x-axis';
+import { cardKey, panflexNoteFor, fixationColumns, cartFacts, fixationName, frameFacts, mirrorNoteText, motorLoadLabels, warningText, weightFacts } from '../print/card-content';
 import { NOTES_MAX, TITLE_MAX } from '../schema/array-file';
 import { Dialog } from './Dialog';
 import { TypedInput } from './TypedInput';
@@ -72,6 +73,8 @@ interface Props {
   ampPrefix?: string;
   /** Whether Settings shows the Amp IP and Output columns. What is typed in them is kept when they are hidden. */
   ampShow?: boolean;
+  /** The added X axis of the plot, or null. As the origin it moves the Y of the fixations. */
+  xAxis?: XAxis | null;
   /** The carts of this array, and how to change them. A read-only file shows them but cannot change them. */
   carts: CartsOf;
   onCartBreak: (row: number) => void;
@@ -82,7 +85,7 @@ interface Props {
   startEditing?: boolean | undefined;
 }
 
-export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset, coversMirror, mirrorOf, pairedWith, zAxisZero, offsetInUse = false, locked, onImage, onShare, printed, onPrinted, onPlot, onOnPlot, onDelete, titleText, reportName, onTitle, note, onNote, markers, onMarker, extras, onExtra, depth, onDepth, symbolValues, patch, onPatch, ampPrefix = '', ampShow = false, carts, onCartBreak, onCartReset, startEditing }: Props) {
+export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset, coversMirror, mirrorOf, pairedWith, zAxisZero, offsetInUse = false, locked, onImage, onShare, printed, onPrinted, onPlot, onOnPlot, onDelete, titleText, reportName, onTitle, note, onNote, markers, onMarker, extras, onExtra, depth, onDepth, symbolValues, patch, onPatch, ampPrefix = '', ampShow = false, xAxis, carts, onCartBreak, onCartReset, startEditing }: Props) {
   const id = useId();
   const [editing, setEditing] = useState(startEditing === true);
   // The row whose Amp IP box has the focus: a start such as 12. is not judged until the person leaves the box.
@@ -217,7 +220,7 @@ export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset,
             <caption className="visually-hidden">Fixation positions of {c.name}, as listed in the report</caption>
             <thead>
               <tr>
-                {FIXATION_COLUMNS.map((h) => (
+                {fixationColumns(xAxis).map((h) => (
                   <th key={h} scope="col">
                     {h}
                   </th>
@@ -231,7 +234,7 @@ export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset,
                     {fixationName(f.name)}
                   </th>
                   <td className="n">{f.at.x}</td>
-                  <td className="n">{f.at.y}</td>
+                  <td className="n">{shiftY(f.at.y, originShift(xAxis))}</td>
                   <td className="n">{f.at.z}</td>
                 </tr>
               ))}

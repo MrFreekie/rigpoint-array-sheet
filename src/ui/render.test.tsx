@@ -104,6 +104,15 @@ describe('ArrayCard', () => {
     expect(html).toContain('C2 #1');
   });
 
+  it('counts the Y of the fixations from the added X axis when it is the origin, and names it', () => {
+    const html = card('KARA II 2', parseFixture('e').report.sources, { xAxis: { y: -2, label: 'DSE', origin: true } });
+    expect(html).toContain('Fixations, X/Y from DSE');
+    expect(html).not.toContain('Fixations from Soundvision origin');
+    for (const text of ['>6.6<', '>5.9<', '>-2.84<']) expect(html).toContain(text);
+    const shown = card('KARA II 2', parseFixture('e').report.sources, { xAxis: { y: -2, label: 'DSE', origin: false } });
+    expect(shown).toContain('Fixations from Soundvision origin');
+  });
+
   it('shows the fixations of a stacked array as the report prints them, under the facts', () => {
     const html = card('KARA II 2', parseFixture('e').report.sources);
     expect(html).toContain('Fixation positions of KARA II 2');

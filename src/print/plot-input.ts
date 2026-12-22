@@ -14,6 +14,7 @@ import { placedLayers } from '../engine/underlay';
 import { parseCoord, pointTableRows } from '../engine/extra-points';
 import { NOT_STATED } from '../ui/format';
 import type { PlotInput } from './plot-layout';
+import { originShift, shiftY, xAxisOf } from '../engine/x-axis';
 import { approvalOf } from '../files/approval';
 import { statusLineOf } from './small-print';
 import { cloudUrlOf } from '../files/cloud-url';
@@ -57,7 +58,10 @@ export function pointRowsOf(doc: Doc, model: SheetModel): string[][] {
   if (extras.length === 0) return [];
   const { drawn } = plotArrays(model.sources, model.plottedSources);
   const others = [...numberPickups(drawn, undefined, undefined, doc.job.prefixPa).map((p) => p.label), ...cableBridges(doc.cableBridges, doc.job.prefixCb).flatMap((b) => b.pickups.map((p) => p.label))];
-  return pointTableRows(extras, doc.symbolValues, NOT_STATED, others);
+  // Y as printed, from the added axis when it is the origin.
+  const shift = originShift(xAxisOf(doc.job));
+  const shown = shift === 0 ? extras : extras.map((e) => (e.at ? { ...e, at: { ...e.at, y: shiftY(e.at.y, shift) } } : e));
+  return pointTableRows(shown, doc.symbolValues, NOT_STATED, others);
 }
 
 /** Null when no array on the plot can be drawn, in which case there is nothing to show. */
@@ -101,6 +105,7 @@ export function plotContent(doc: Doc, model: SheetModel): PlotContent | null {
     origin: doc.job.origin,
     sideLabels: doc.job.sideLabels,
     showCl: doc.job.showCl,
+    xAxis: xAxisOf(doc.job),
     gridM: doc.job.gridM,
     showPosition: plotShown(doc).position,
     showOutlines: plotShown(doc).outlines,

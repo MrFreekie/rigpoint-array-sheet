@@ -3,6 +3,7 @@
 // auto cable picks that move. An array that went and an array that came with the same enclosures can be treated as one, which the
 // person chooses for each pair: the typed items then follow it by a rename, before anything is matched by name.
 
+import { originShift, shiftY, xAxisOf } from '../engine/x-axis';
 import { compareReports, matchByName, type Change } from '../engine/compare';
 import { cablePickChanges } from '../engine/extra-points';
 import { trackExtras } from '../engine/extra-weight';
@@ -156,12 +157,13 @@ function pickMoves(doc: Doc, fresh: ParseResult, sourceName: string): Change[] {
   const next = settleDocWeights(carriedDoc(doc, fresh, sourceName)).doc;
   const now = extraPointsOf(next, sheetModel(next, false));
   const out: Change[] = [];
+  const shift = originShift(xAxisOf(doc.job));
   for (const p of was) {
     const q = now.find((e) => e.kind === 'cable' && e.label === p.label);
     if (p.kind !== 'cable' || !p.at || !q?.at) continue;
     const difference = gap(p.at, q.at);
     if (difference === '') continue;
-    out.push({ kind: 'changed', array: null, what: `Auto cable pick ${p.label} position`, saved: `${p.at.x}, ${p.at.y}`, now: `${q.at.x}, ${q.at.y}`, difference });
+    out.push({ kind: 'changed', array: null, what: `Auto cable pick ${p.label} position`, saved: `${p.at.x}, ${shiftY(p.at.y, shift)}`, now: `${q.at.x}, ${shiftY(q.at.y, shift)}`, difference });
   }
   return out;
 }

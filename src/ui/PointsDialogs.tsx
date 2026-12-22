@@ -24,7 +24,9 @@ import {
 } from '../engine/extra-points';
 import { SHAPE_NAME, SHAPES, symbolValue, type Shape, type SymbolValues } from '../engine/markers';
 import type { PlotPoint } from '../engine/plot';
+import { originShift, shiftY, type XAxis } from '../engine/x-axis';
 import { Dialog } from './Dialog';
+import { ShiftedInput } from './ShiftedInput';
 import { TypedInput } from './TypedInput';
 
 /** The label of a button that opens one of the boxes: its name, then how many points it holds. */
@@ -44,7 +46,7 @@ export function SymbolSelect({ label, value, values, disabled, onChange }: { lab
   );
 }
 
-const where = (p: ExtraPoint | undefined): string => (!p ? '' : p.at ? `X ${p.at.x.toFixed(2)} m, Y ${p.at.y.toFixed(2)} m` : notPlacedText(p));
+const where = (p: ExtraPoint | undefined, shift: number): string => (!p ? '' : p.at ? `X ${p.at.x.toFixed(2)} m, Y ${shiftY(p.at.y, shift).toFixed(2)} m` : notPlacedText(p));
 
 interface CableProps {
   picks: readonly CablePick[];
@@ -54,13 +56,16 @@ interface CableProps {
   placed: readonly ExtraPoint[];
   /** The cable picks prefix of Settings, for a pick that is not on the plot. */
   prefix?: string;
+  /** The added X axis: as the origin, Y is shown from it. */
+  xAxis?: XAxis | null;
   symbolValues: Readonly<SymbolValues>;
   locked: boolean;
   onChange: (picks: CablePick[]) => void;
   onClose: () => void;
 }
 
-export function CablePicksDialog({ picks, points, placed, prefix = 'CP', symbolValues, locked, onChange, onClose }: CableProps) {
+export function CablePicksDialog({ picks, points, placed, prefix = 'CP', xAxis, symbolValues, locked, onChange, onClose }: CableProps) {
+  const shift = originShift(xAxis);
   const id = useId();
   const choices = lineChoices(points);
   const set = (i: number, patch: Partial<CablePick>) => onChange(picks.map((p, k) => (k === i ? { ...p, ...patch } : p)));
@@ -72,6 +77,7 @@ export function CablePicksDialog({ picks, points, placed, prefix = 'CP', symbolV
       <p className="muted">
         An auto cable pick sits where two lines cross. Choose a pair of pickups for the line through both, or one pickup for the line
         along its array's azimuth. It follows the arrays when the report is updated.
+        {xAxis?.origin ? ` Y is measured from ${xAxis.label}.` : ''}
       </p>
       {picks.length === 0 ? <p className="muted">No auto cable picks yet.</p> : null}
       <div className="points-list">
@@ -102,8 +108,8 @@ export function CablePicksDialog({ picks, points, placed, prefix = 'CP', symbolV
             <fieldset key={i} className="points-item" data-testid="cable-pick">
               <legend>{label}</legend>
               <p className="muted" data-testid="cable-pick-where">
-                {where(own)}
-                {twin ? `. ${twin.label}: ${where(twin)}` : ''}
+                {where(own, shift)}
+                {twin ? `. ${twin.label}: ${where(twin, shift)}` : ''}
               </p>
               <div className="points-grid">
                 {lineSelect('a', 'First line')}
@@ -163,20 +169,24 @@ interface CustomProps {
   placed: readonly ExtraPoint[];
   /** The labels of the array pickups and the cable bridge pickups on the plot, to warn when a name is the same as one of them. */
   otherLabels?: readonly string[];
+  /** The added X axis: as the origin, the Y boxes show and take figures from it. */
+  xAxis?: XAxis | null;
   symbolValues: Readonly<SymbolValues>;
   locked: boolean;
   onChange: (points: CustomPoint[]) => void;
   onClose: () => void;
 }
 
-export function CustomPointsDialog({ points, placed, otherLabels = [], symbolValues, locked, onChange, onClose }: CustomProps) {
+export function CustomPointsDialog({ points, placed, otherLabels = [], xAxis, symbolValues, locked, onChange, onClose }: CustomProps) {
+  const shift = originShift(xAxis);
   const set = (i: number, patch: Partial<CustomPoint>) => onChange(points.map((p, k) => (k === i ? { ...p, ...patch } : p)));
   const customs = placed.filter((p) => p.kind === 'custom');
   // A name that is the same, ignoring case, as another label on the plot cannot be told apart from it on the page. Said, not blocked.
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
   const clashes = [...new Set(customs.filter((c) => otherLabels.some((l) => same(l, c.label)) || placed.some((q) => q !== c && same(q.label, c.label))).map((c) => c.label))];
   const coord = (i: number, axis: 'x' | 'y' | 'z', value: string) => (
-    <TypedInput
+    <ShiftedInput
+      shift={axis === 'y' ? shift : 0}
       inputMode="decimal"
       aria-label={axis === 'z' ? `Z height (m), point ${i + 1}` : `${axis.toUpperCase()} (m), point ${i + 1}`}
       value={value}
@@ -192,7 +202,7 @@ export function CustomPointsDialog({ points, placed, otherLabels = [], symbolVal
   return (
     <Dialog title="Custom points" onClose={onClose} className="points-dialog">
       <p className="muted">
-        A rigging point of your own, drawn on the plot at the X and Y you type, in metres from the Soundvision origin. A point with no
+        A rigging point of your own, drawn on the plot at the X and Y you type, in metres from {xAxis?.origin ? xAxis.label : 'the Soundvision origin'}. A point with no
         name is labelled with the custom points prefix in Settings and a number, C1, C2 and so on. The Z height is optional: it is
         shown in the tables and the DXF and changes no weight.
       </p>

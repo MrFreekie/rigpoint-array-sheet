@@ -16,6 +16,7 @@ import { CablePicksDialog, CustomPointsDialog, pointsButtonLabel } from './Point
 import type { CablePick, CustomPoint } from '../engine/extra-points';
 import { cableBridges, type CableBridge } from '../engine/cable-bridges';
 import { CableBridgesDialog } from './CableBridgesDialog';
+import { xAxisOf } from '../engine/x-axis';
 
 export const PLOT_DEVELOPMENT_NOTE = 'The rigging plot is under development and may include errors. Check it against the Soundvision report.';
 
@@ -191,13 +192,13 @@ export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, o
         {error ? <p role="alert">{error}</p> : null}
       </div>
       {open === 'cable' ? (
-        <CablePicksDialog picks={doc.cablePicks} points={content?.points ?? []} placed={placed} prefix={doc.job.prefixCp} symbolValues={doc.symbolValues} locked={locked} onChange={onCablePicks} onClose={() => setOpen(null)} />
+        <CablePicksDialog picks={doc.cablePicks} points={content?.points ?? []} placed={placed} prefix={doc.job.prefixCp} xAxis={xAxisOf(doc.job)} symbolValues={doc.symbolValues} locked={locked} onChange={onCablePicks} onClose={() => setOpen(null)} />
       ) : null}
       {open === 'custom' ? (
-        <CustomPointsDialog points={doc.customPoints} placed={placed} otherLabels={[...(content?.points ?? []).map((p) => p.label), ...bridgePlots.flatMap((b) => b.pickups.map((p) => p.label))]} symbolValues={doc.symbolValues} locked={locked} onChange={onCustomPoints} onClose={() => setOpen(null)} />
+        <CustomPointsDialog xAxis={xAxisOf(doc.job)} points={doc.customPoints} placed={placed} otherLabels={[...(content?.points ?? []).map((p) => p.label), ...bridgePlots.flatMap((b) => b.pickups.map((p) => p.label))]} symbolValues={doc.symbolValues} locked={locked} onChange={onCustomPoints} onClose={() => setOpen(null)} />
       ) : null}
       {open === 'bridge' ? (
-        <CableBridgesDialog bridges={doc.cableBridges} placed={bridgePlots} symbolValues={doc.symbolValues} otherLabels={otherLabels} locked={locked} onChange={onCableBridges} onClose={() => setOpen(null)} />
+        <CableBridgesDialog xAxis={xAxisOf(doc.job)} bridges={doc.cableBridges} placed={bridgePlots} symbolValues={doc.symbolValues} otherLabels={otherLabels} locked={locked} onChange={onCableBridges} onClose={() => setOpen(null)} />
       ) : null}
       {venueOpen ? <VenueDialog underlay={doc.underlay} locked={locked} onUnderlay={onUnderlay} onLayer={onLayer} onClose={() => setVenueOpen(false)} /> : null}
     </section>

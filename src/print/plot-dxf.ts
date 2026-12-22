@@ -1,6 +1,6 @@
 // The rigging plot as a DXF file: the same arrays, pickups and labels as the plot page, at full size in millimetres
-// (1:1), with the Soundvision origin at 0,0, +X towards house left and +Y towards the audience, so the coordinates are
-// the report's own metres times 1000. Geometry comes straight from the report's figures; the labels keep the places the
+// (1:1), with the Soundvision origin at 0,0, or the added X axis when the person uses it as the origin, +X towards house
+// left and +Y towards the audience, so the coordinates are the report's own metres times 1000, moved along Y by that axis. Geometry comes straight from the report's figures; the labels keep the places the
 // plot page gave them, scaled up to full size, so they clash no more than they do on the page.
 // The file is plain ASCII in the old R12 layout, which every CAD program reads. It has no library behind it.
 
@@ -9,6 +9,7 @@ import { bridgesOffPage, dotRadiusMm, layoutPlotPages, MARKER_REAL_M, placedBrid
 import type { Measure } from './array-image';
 import { PT_PER_MM } from './pdf-layout';
 import { plotSmallPrint } from './small-print';
+import { axisWhere, originShift } from '../engine/x-axis';
 
 export const DXF_UNITS_NOTE = 'DXF units are millimetres at full size (1:1).';
 /** The first note of the DXF of a Draft, as the DRAFT mark is the first thing on its plot pages. */
@@ -46,6 +47,9 @@ const LAYERS: Layer[] = [
   { name: 'SIDES', colour: 8, linetype: 'CONTINUOUS' },
   { name: 'NOTES', colour: 7, linetype: 'CONTINUOUS' },
 ];
+
+/** The added X axis, only in the file of a show that has one. */
+const AXIS_LAYER: Layer = { name: 'TYPED_X_AXIS', colour: 1, linetype: 'DASHDOT' };
 
 /** The greys of the venue lines, darkest for the lowest part: AutoCAD colours 251 to 254. */
 const VENUE_ACI = [251, 252, 253, 254] as const;
@@ -251,6 +255,9 @@ export function plotDxf(input: PlotInput, measure: Measure, options: { venue?: b
   if (!plan) return null;
   const w = new Writer();
   const mm = (m: number) => m * 1000;
+  // Every Y in the file is measured from the origin in use.
+  const shift = originShift(input.xAxis);
+  const my = (m: number) => (m - shift) * 1000;
 
   // The venue first, if asked: every line, not only those inside the plot frame, at full size (the lines are in centimetres, so times 10 for millimetres). Each SketchUp layer is a layer of its own.
   const venueLayers: Layer[] = [];
@@ -265,14 +272,14 @@ export function plotDxf(input: PlotInput, measure: Measure, options: { venue?: b
       for (const shade of layer.shades) {
         const colour = VENUE_ACI[shade.step] ?? 8;
         for (let i = 0; i + 3 < shade.edges.length; i += 4) {
-          w.line(name, (shade.edges[i] as number) * 10, (shade.edges[i + 1] as number) * 10, (shade.edges[i + 2] as number) * 10, (shade.edges[i + 3] as number) * 10, colour);
+          w.line(name, (shade.edges[i] as number) * 10, (shade.edges[i + 1] as number) * 10 - shift * 1000, (shade.edges[i + 2] as number) * 10, (shade.edges[i + 3] as number) * 10 - shift * 1000, colour);
         }
       }
     }
   }
   // Paper millimetres on the plot page to real millimetres, and back to the page's own y direction.
   const wx = (px: number) => ((px - plan.ox) / plan.mmPerM) * 1000;
-  const wy = (py: number) => ((plan.oy - py) / plan.mmPerM) * 1000;
+  const wy = (py: number) => ((plan.oy - py) / plan.mmPerM - shift) * 1000;
   const real = (paperMm: number) => paperMm * plan.ratio;
   const capHeight = (pt: number) => 0.72 * (pt / PT_PER_MM) * plan.ratio;
   const textAt = (layer: string, t: { x: number; y: number; size: number; text: string }) =>
@@ -286,20 +293,20 @@ export function plotDxf(input: PlotInput, measure: Measure, options: { venue?: b
       const layer = a.kind === 'stacked' ? 'STACKS' : a.pickups.length === 0 ? 'ARRAYS_NO_PICKUP' : 'ARRAYS';
       box.forEach((c, i) => {
         const n = box[(i + 1) % box.length] as { x: number; y: number };
-        w.line(layer, mm(c.x), mm(c.y), mm(n.x), mm(n.y));
+        w.line(layer, mm(c.x), my(c.y), mm(n.x), my(n.y));
       });
       const [p0, p1, p2, p3] = box;
       if (a.kind === 'stacked') {
-        w.line('STACK_DIAGONALS', mm(p0.x), mm(p0.y), mm(p2.x), mm(p2.y));
-        w.line('STACK_DIAGONALS', mm(p1.x), mm(p1.y), mm(p3.x), mm(p3.y));
+        w.line('STACK_DIAGONALS', mm(p0.x), my(p0.y), mm(p2.x), my(p2.y));
+        w.line('STACK_DIAGONALS', mm(p1.x), my(p1.y), mm(p3.x), my(p3.y));
       }
     }
-    if (input.showPosition !== false) w.circle('POSITIONS', mm(a.position.x), mm(a.position.y), dotR);
+    if (input.showPosition !== false) w.circle('POSITIONS', mm(a.position.x), my(a.position.y), dotR);
   }
   const half = (MARKER_REAL_M * 1000) / 2;
   for (const p of input.points) {
     const x = mm(p.at.x);
-    const y = mm(p.at.y);
+    const y = my(p.at.y);
     // The symbol the person chose, at full size: 250 mm across.
     const layer = 'PICKUPS';
     for (const m of markerPrims(p.marker.shape, half * 2)) {
@@ -309,13 +316,13 @@ export function plotDxf(input: PlotInput, measure: Measure, options: { venue?: b
   }
   // Cable picks and custom points, with the dashed lines a cable pick is found from.
   for (const p of placedExtras(input)) {
-    for (const [a, b] of p.guides) w.line('CABLE_PICK_LINES', mm(a.x), mm(a.y), mm(b.x), mm(b.y));
+    for (const [a, b] of p.guides) w.line('CABLE_PICK_LINES', mm(a.x), my(a.y), mm(b.x), my(b.y));
     const layer = p.kind === 'cable' ? 'CABLE_PICKS' : 'CUSTOM_POINTS';
     // A custom point stands at the height typed for it, in millimetres; a cable pick and a point with no height stand at 0.
     const z = mm(p.z ?? 0);
     for (const m of markerPrims(p.shape, half * 2)) {
-      if (m.kind === 'circle') w.circle(layer, mm(p.at.x) + m.cx, mm(p.at.y) + m.cy, m.r, z);
-      else w.line(layer, mm(p.at.x) + m.x1, mm(p.at.y) + m.y1, mm(p.at.x) + m.x2, mm(p.at.y) + m.y2, undefined, z);
+      if (m.kind === 'circle') w.circle(layer, mm(p.at.x) + m.cx, my(p.at.y) + m.cy, m.r, z);
+      else w.line(layer, mm(p.at.x) + m.x1, my(p.at.y) + m.y1, mm(p.at.x) + m.x2, my(p.at.y) + m.y2, undefined, z);
     }
   }
   // Cable bridges at their real heights: the outline joins the two ends, which sit at the heights of the first and second end, and
@@ -326,14 +333,14 @@ export function plotDxf(input: PlotInput, measure: Measure, options: { venue?: b
       const n = b.corners[(i + 1) % 4] as { x: number; y: number };
       // The corners run first end left, first end right, second end right, second end left.
       const zs = [z1, z1, z2, z2].map(mm);
-      w.line('CABLE_BRIDGES', mm(c.x), mm(c.y), mm(n.x), mm(n.y), undefined, zs[i], zs[(i + 1) % 4]);
+      w.line('CABLE_BRIDGES', mm(c.x), my(c.y), mm(n.x), my(n.y), undefined, zs[i], zs[(i + 1) % 4]);
     });
     for (const p of b.pickups) {
       const at = p.at as { x: number; y: number };
       const z = mm(p.z ?? 0);
       for (const m of markerPrims(b.shape, half * 2)) {
-        if (m.kind === 'circle') w.circle('CABLE_BRIDGE_PICKUPS', mm(at.x) + m.cx, mm(at.y) + m.cy, m.r, z);
-        else w.line('CABLE_BRIDGE_PICKUPS', mm(at.x) + m.x1, mm(at.y) + m.y1, mm(at.x) + m.x2, mm(at.y) + m.y2, undefined, z);
+        if (m.kind === 'circle') w.circle('CABLE_BRIDGE_PICKUPS', mm(at.x) + m.cx, my(at.y) + m.cy, m.r, z);
+        else w.line('CABLE_BRIDGE_PICKUPS', mm(at.x) + m.x1, my(at.y) + m.y1, mm(at.x) + m.x2, my(at.y) + m.y2, undefined, z);
       }
     }
   }
@@ -342,13 +349,19 @@ export function plotDxf(input: PlotInput, measure: Measure, options: { venue?: b
   for (const list of byArray.values()) {
     const f = list.find((p) => p.which === 'front');
     const r = list.find((p) => p.which === 'rear');
-    if (f && r) w.line('PICKUP_LINKS', mm(f.at.x), mm(f.at.y), mm(r.at.x), mm(r.at.y));
+    if (f && r) w.line('PICKUP_LINKS', mm(f.at.x), my(f.at.y), mm(r.at.x), my(r.at.y));
   }
 
   // The origin lines run the width and height of the plan frame; the two axes start at the origin.
   const fr = plan.frame;
-  w.line('ORIGIN', wx(fr.x0), 0, wx(fr.x1), 0);
+  if (input.xAxis?.origin) {
+    // The Soundvision origin is only a cross, two metres each way.
+    const sv = my(0);
+    w.line('ORIGIN', -2000, sv, 2000, sv);
+    w.line('ORIGIN', 0, sv - 2000, 0, sv + 2000);
+  } else w.line('ORIGIN', wx(fr.x0), 0, wx(fr.x1), 0);
   w.line('ORIGIN', 0, wy(fr.y1), 0, wy(fr.y0));
+  if (input.xAxis) w.line('TYPED_X_AXIS', wx(fr.x0), my(input.xAxis.y), wx(fr.x1), my(input.xAxis.y));
   const arrow = (layer: string, dx: number, dy: number) => {
     const len = real(14);
     const head = real(2.2);
@@ -375,6 +388,9 @@ export function plotDxf(input: PlotInput, measure: Measure, options: { venue?: b
   const left = wx(fr.x0);
   let y = wy(fr.y1) - real(4);
   const origin = input.origin.trim();
+  const originSentence = input.xAxis?.origin
+    ? `The origin 0,0 is on ${input.xAxis.label}, at Soundvision X 0, Y ${input.xAxis.y.toFixed(2)} m.`
+    : `The origin 0,0 is the Soundvision origin${origin ? `, ${origin}` : '. Origin location not typed'}.${input.xAxis ? ` The line across is ${axisWhere(input.xAxis)}.` : ''}`;
   const notes: string[] = [
     ...(input.draft ? [DXF_DRAFT_NOTE] : []),
     input.subtitle.trim() ? `Rigging plot, ${input.subtitle.trim()}` : 'Rigging plot',
@@ -382,7 +398,7 @@ export function plotDxf(input: PlotInput, measure: Measure, options: { venue?: b
     ...(input.details ? [input.details] : []),
     ...(input.approval ? [input.approval] : []),
     ...(input.statusLine ? [input.statusLine] : []),
-    `${DXF_UNITS_NOTE} The origin 0,0 is the Soundvision origin${origin ? `, ${origin}` : '. Origin location not typed'}. +X is towards house left and +Y towards the audience.`,
+    `${DXF_UNITS_NOTE} ${originSentence} +X is towards house left and +Y towards the audience.`,
     ...(options.venue && input.venue && input.venue.length > 0 ? [venueNote(input)] : []),
     `Pickup symbols, a guide only: ${SYMBOL_WORDS.map(([shape, word]) => `${word} ${symbolValue(input.symbolValues, shape)}`).join(', ')}.`,
     ...(input.notDrawn.length > 0 ? [`Not drawn, no position, size or azimuth in the report: ${input.notDrawn.join(', ')}`] : []),
@@ -396,7 +412,7 @@ export function plotDxf(input: PlotInput, measure: Measure, options: { venue?: b
     y -= pitch;
   }
 
-  const out = [...header({ minX: w.minX, minY: w.minY, maxX: w.maxX, maxY: w.maxY, minZ: w.minZ, maxZ: w.maxZ }, `Coordinates are the Soundvision report's metres times 1000.`, [...LAYERS, ...venueLayers])];
+  const out = [...header({ minX: w.minX, minY: w.minY, maxX: w.maxX, maxY: w.maxY, minZ: w.minZ, maxZ: w.maxZ }, shift === 0 ? `Coordinates are the Soundvision report's metres times 1000.` : `Coordinates are millimetres from ${input.xAxis?.label ?? ''}.`, [...LAYERS, ...(input.xAxis ? [AXIS_LAYER] : []), ...venueLayers])];
   // Not spread into push: a big venue has more entries than a call can take.
   const body = out.concat(['0', 'SECTION', '2', 'ENTITIES'], w.lines(), ['0', 'ENDSEC', '0', 'EOF']);
   // Lines are written in pairs: a group code, then its value.

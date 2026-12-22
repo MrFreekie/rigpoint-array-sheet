@@ -37,6 +37,7 @@ import { NotesPanel } from './NotesPanel';
 import { reportFromFile } from './load-report';
 import { ProblemsPanel, ReadOkChip } from './ProblemsPanel';
 import { pointLabelOf, pointRowsOf } from '../print/plot-input';
+import { originShift, shiftRows, xAxisOf } from '../engine/x-axis';
 import { bridgeTable, bridgeWeightTable, cableBridges, type CableBridge } from '../engine/cable-bridges';
 import type { CablePick, CustomPoint } from '../engine/extra-points';
 import { offeredRenames, updateChanges, updatedFrom, type RenamePair } from './update-changes';
@@ -1157,6 +1158,7 @@ function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo,
                   patch={entry.patch}
                   onPatch={(row, field, value) => onPatch(entry.index, row, field, value)}
                   ampShow={doc.job.ampShow}
+                  xAxis={xAxisOf(doc.job)}
                   ampPrefix={doc.job.ampIpPrefixShow ? doc.job.ampIpPrefix.trim() : ''}
                   carts={entry.carts}
                   onCartBreak={(row) => onCartBreak(entry.index, row)}
@@ -1173,7 +1175,7 @@ function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo,
             </div>
           </section>
           <RiggingPlotPreview doc={doc} model={model} locked={locked} onJob={onJob} onPlotPrinted={onPlotPrinted} onPlotShow={onPlotShow} onUnderlay={onUnderlay} onLayer={onLayer} onCablePicks={onCablePicks} onCustomPoints={onCustomPoints} onCableBridges={onCableBridges} plotExport={plotExport} onPrintPlot={onPrintPlot} onDownloadPlotPdf={onDownloadPlotPdf} />
-          <RiggingSummary rows={riggingRows(model.sources, model.live, extraKgFor(doc, model), pointLabelOf(model, doc.job.prefixPa), extraFromFor(model), ratingOfFor(doc, model))} weights={riggingWeights(model.sources, model.live, extraKgFor(doc, model), extraFromFor(model))} fixations={riggingFixations(model.sources, model.live)} points={pointRowsOf(doc, model)} bridges={bridgeTable(cableBridges(doc.cableBridges, doc.job.prefixCb), doc.symbolValues)} bridgeWeights={bridgeWeightTable(cableBridges(doc.cableBridges, doc.job.prefixCb))} />
+          <RiggingSummary rows={shiftRows(riggingRows(model.sources, model.live, extraKgFor(doc, model), pointLabelOf(model, doc.job.prefixPa), extraFromFor(model), ratingOfFor(doc, model)), originShift(xAxisOf(doc.job)))} weights={riggingWeights(model.sources, model.live, extraKgFor(doc, model), extraFromFor(model))} fixations={shiftRows(riggingFixations(model.sources, model.live), originShift(xAxisOf(doc.job)))} points={pointRowsOf(doc, model)} bridges={bridgeTable(cableBridges(doc.cableBridges, doc.job.prefixCb), doc.symbolValues)} bridgeWeights={bridgeWeightTable(cableBridges(doc.cableBridges, doc.job.prefixCb))} xAxis={xAxisOf(doc.job)} />
           <NotesPanel doc={doc} locked={locked} onJob={onJob} />
         </>
       ) : null}

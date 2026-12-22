@@ -53,6 +53,11 @@ export interface Job {
   /** True when the printed cards put the Amp IP prefix, in small type, before each Amp IP. Off unless ticked in Settings. */
   /** Whether the rigging plot marks the line X = 0 with CL, and the key says so. */
   showCl: boolean;
+  /** The optional X axis of the plot (src/engine/x-axis.ts): shown or not, its Y as typed, its name, and whether it is the origin for X and Y. */
+  xAxisShow: boolean;
+  xAxisY: string;
+  xAxisLabel: string;
+  xAxisOrigin: boolean;
   /** Whether the cards have the Amp IP and Output columns. */
   ampShow: boolean;
   ampIpPrefixShow: boolean;
@@ -158,7 +163,7 @@ export interface PlotShow {
 /** What a new document's rigging plot shows: the array outlines, without the Position dots. */
 const SHOW_NEW: PlotShow = { position: false, outlines: true };
 
-export const EMPTY_JOB: Job = { show: '', venue: '', engineer: '', company: '', zAxisZero: '', origin: '', sideLabels: true, gridM: GRID_DEFAULT_M, notes: '', showDate: '', cloudUrl: '', prefixPa: PREFIXES_DEFAULT.pa, prefixCp: PREFIXES_DEFAULT.cp, prefixCb: PREFIXES_DEFAULT.cb, prefixCustom: PREFIXES_DEFAULT.custom, showCl: true, ampShow: false, ampIpPrefixShow: false, ampIpPrefix: AMP_PREFIX_DEFAULT, logo: '' };
+export const EMPTY_JOB: Job = { show: '', venue: '', engineer: '', company: '', zAxisZero: '', origin: '', sideLabels: true, gridM: GRID_DEFAULT_M, notes: '', showDate: '', cloudUrl: '', prefixPa: PREFIXES_DEFAULT.pa, prefixCp: PREFIXES_DEFAULT.cp, prefixCb: PREFIXES_DEFAULT.cb, prefixCustom: PREFIXES_DEFAULT.custom, showCl: true, xAxisShow: false, xAxisY: '', xAxisLabel: '', xAxisOrigin: false, ampShow: false, ampIpPrefixShow: false, ampIpPrefix: AMP_PREFIX_DEFAULT, logo: '' };
 
 export function newDoc(result: ParseResult, sourceName: string): Doc {
   return {

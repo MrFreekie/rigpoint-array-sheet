@@ -59,6 +59,10 @@ export function docToFile(doc: Doc, appVersion: string, now: Date): ArrayFile {
       amp_ip_prefix_show: doc.job.ampIpPrefixShow,
       amp_ip_prefix: oneLine(doc.job.ampIpPrefix),
       show_cl: doc.job.showCl,
+      x_axis_show: doc.job.xAxisShow,
+      x_axis_y: canonicalCoord(doc.job.xAxisY),
+      x_axis_label: doc.job.xAxisLabel,
+      x_axis_origin: doc.job.xAxisOrigin,
       logo: doc.job.logo,
     },
     offsets: Array.from({ length: count }, (_, i) => oneLine(doc.offsets[i] ?? '')),
@@ -133,6 +137,7 @@ export function blankedOnSave(doc: Doc): string[] {
     });
   }
   if (doc.underlay && lost(doc.underlay.offsetY, canonicalCoord)) out.push('Venue: move along Y');
+  if (lost(doc.job.xAxisY, canonicalCoord)) out.push('Settings: X axis Y');
   doc.cablePicks.forEach((p, i) => {
     if (lost(p.weight, canonicalExtra)) out.push(`Auto cable pick ${i + 1}: weight`);
   });
@@ -310,6 +315,10 @@ export function openFileText(text: string, fileName: string | null, unsavedCopy 
       ampIpPrefixShow: f.job.amp_ip_prefix_show,
       ampIpPrefix: f.job.amp_ip_prefix,
       showCl: f.job.show_cl,
+      xAxisShow: f.job.x_axis_show,
+      xAxisY: f.job.x_axis_y,
+      xAxisLabel: f.job.x_axis_label,
+      xAxisOrigin: f.job.x_axis_origin,
       logo: f.job.logo,
     },
     offsets,

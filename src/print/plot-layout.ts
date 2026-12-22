@@ -12,6 +12,7 @@ import { markerPrims, SHAPES, symbolValue, type Shape, type SymbolValues } from 
 import { type PlotArray, type PlotPoint, type Pt2 } from '../engine/plot';
 import { comparePoints, loadWithMark, OVER_RATING_MARK } from '../engine/sheet';
 import { pickupName } from '../engine/types';
+import { axisWhere, originShift, shiftY, type XAxis } from '../engine/x-axis';
 import { UNDERLAY_STEPS, type UnderlayLayer } from '../engine/underlay';
 import { NOT_STATED } from '../ui/format';
 import { clipMiddle, clipToWidth, wrap, type Measure } from './array-image';
@@ -87,6 +88,8 @@ export const CL_TEXT = 'CL';
 export const CL_KEY = 'CL: the Soundvision Y axis (X = 0)';
 /** The room kept to the left of the line X = 0 for the mark: the line must be at least this far in from the frame. */
 const CL_ROOM_MM = 4;
+/** Half the width of the cross that marks the Soundvision origin when the added axis is the origin. */
+const SV_CROSS_MM = 2;
 /** The dashes of the lines a cable pick is found from. */
 const GUIDE_DASH = [1.2, 0.9];
 /** The dashes and the weight of the line between the pickups that share an array's load, in the key and on the plot. */
@@ -126,6 +129,8 @@ export interface PlotInput {
   sideLabels: boolean;
   /** Mark the line X = 0, the Soundvision Y axis, with CL at both ends, and name it in the key. On when left out. */
   showCl?: boolean;
+  /** The optional X axis, or null for none. As the origin, it moves every Y that is printed, never where anything is drawn. */
+  xAxis?: XAxis | null;
   /** The spacing of the grid lines in metres. 10 when left out. It never changes the scale or the page. */
   gridM?: number;
   /** Draw the Position dot of every array. On when left out. Hiding it moves nothing else. */
@@ -459,9 +464,9 @@ function footerOps(input: PlotInput, page: number, measure: Measure): PlotOp[] {
 }
 
 /** The table rows as strings. */
-export function tableRow(p: PlotPoint, values: Readonly<SymbolValues>): string[] {
+export function tableRow(p: PlotPoint, values: Readonly<SymbolValues>, shift = 0): string[] {
   const symbol = symbolValue(values, p.marker.shape);
-  return [p.label, p.source, p.single ? 'Single' : pickupName(p), loadWithMark(p.load === null ? NOT_STATED : `${p.load}${p.typed ? TYPED_MARK : ''}`, p.over === true, OVER_RATING_MARK), p.rating?.isDefault === true ? `${symbol} ${DEFAULT_RATING_SHORT}` : symbol, p.at.x.toFixed(2), p.at.y.toFixed(2), p.spacing === null ? '' : p.spacing.toFixed(2)];
+  return [p.label, p.source, p.single ? 'Single' : pickupName(p), loadWithMark(p.load === null ? NOT_STATED : `${p.load}${p.typed ? TYPED_MARK : ''}`, p.over === true, OVER_RATING_MARK), p.rating?.isDefault === true ? `${symbol} ${DEFAULT_RATING_SHORT}` : symbol, p.at.x.toFixed(2), shiftY(p.at.y, shift).toFixed(2), p.spacing === null ? '' : p.spacing.toFixed(2)];
 }
 
 /** What the plot's narrow Symbol column prints after a rating nobody typed. The summary writes "default". */
@@ -476,9 +481,9 @@ export const placedExtras = (input: Pick<PlotInput, 'extras'>): Placed[] => (inp
 export const CABLE_PICK_ROW_TEXT = 'Cable pick';
 
 /** A cable pick or custom point as a row of the plot's table: the Array column says which it is and Load is its typed weight. */
-function extraTableRow(p: Placed, values: Readonly<SymbolValues>): string[] {
+function extraTableRow(p: Placed, values: Readonly<SymbolValues>, shift: number): string[] {
   const kind = p.kind === 'cable' ? CABLE_PICK_ROW_TEXT : p.z == null ? 'Custom point' : `Custom point Z ${p.z.toFixed(2)}${TYPED_MARK} m`;
-  return [p.label, kind, '', p.weight === null ? '' : `${kgText(p.weight)}${TYPED_MARK}`, symbolValue(values, p.shape), `${p.at.x.toFixed(2)}${TYPED_MARK}`, `${p.at.y.toFixed(2)}${TYPED_MARK}`, ''];
+  return [p.label, kind, '', p.weight === null ? '' : `${kgText(p.weight)}${TYPED_MARK}`, symbolValue(values, p.shape), `${p.at.x.toFixed(2)}${TYPED_MARK}`, `${shiftY(p.at.y, shift).toFixed(2)}${TYPED_MARK}`, ''];
 }
 
 type PlacedBridge = BridgePlot & { ends: [Pt2, Pt2]; corners: [Pt2, Pt2, Pt2, Pt2] };
@@ -504,10 +509,10 @@ export function bridgesOffPage(input: Omit<PlotInput, 'footer'>): string[] {
 }
 
 /** The rows of the plot's table for one cable bridge: a row for each pickup, the Array column saying which bridge. Spacing is the plan distance between neighbouring pickups, on the first row of the bridge only, as an array's is. */
-function bridgeTableRows(b: PlacedBridge, values: Readonly<SymbolValues>): string[][] {
+function bridgeTableRows(b: PlacedBridge, values: Readonly<SymbolValues>, shift: number): string[][] {
   return b.pickups.map((p, k) => {
     const at = p.at as Pt2;
-    return [p.label, b.label, '', p.load === null ? '' : `${bridgeLoadText(p.load)}${TYPED_MARK}`, symbolValue(values, b.shape), `${at.x.toFixed(2)}${TYPED_MARK}`, `${at.y.toFixed(2)}${TYPED_MARK}`, k > 0 || b.spacing === null ? '' : `${b.spacing.toFixed(2)}${TYPED_MARK}`];
+    return [p.label, b.label, '', p.load === null ? '' : `${bridgeLoadText(p.load)}${TYPED_MARK}`, symbolValue(values, b.shape), `${at.x.toFixed(2)}${TYPED_MARK}`, `${shiftY(at.y, shift).toFixed(2)}${TYPED_MARK}`, k > 0 || b.spacing === null ? '' : `${b.spacing.toFixed(2)}${TYPED_MARK}`];
   });
 }
 
@@ -560,17 +565,18 @@ const SMALL_LINE_MM = (5 / PT_PER_MM) * 1.2;
  * The sentence above the first table: the X and Y of the pickups are measured from the Soundvision origin, named by the Origin (P0) note
  * typed for the plot, as the label at the origin names it. With no note typed it ends there.
  */
-export function originNoteText(origin: string): string {
+export function originNoteText(origin: string, axis?: XAxis | null): string {
+  if (axis?.origin) return `X/Y are measured from ${axisWhere(axis)}.`;
   const typed = origin.trim();
   return typed ? `The X/Y values are measured from Soundvision origin: ${typed}` : 'The X/Y values are measured from Soundvision origin.';
 }
 
-function originNoteLines(input: Pick<PlotInput, 'origin'>, measure: Measure): string[] {
-  return wrap(originNoteText(input.origin), 5, false, COLUMN.w * PT_PER_MM, measure);
+function originNoteLines(input: Pick<PlotInput, 'origin' | 'xAxis'>, measure: Measure): string[] {
+  return wrap(originNoteText(input.origin, input.xAxis), 5, false, COLUMN.w * PT_PER_MM, measure);
 }
 
 /** Where the first table starts: under the sentence above it. The tables of the pages that continue it start where they always did. */
-function firstTableTop(input: Pick<PlotInput, 'origin'>, measure: Measure): number {
+function firstTableTop(input: Pick<PlotInput, 'origin' | 'xAxis'>, measure: Measure): number {
   return COLUMN_TOP + originNoteLines(input, measure).length * ORIGIN_NOTE_PITCH_MM + ORIGIN_NOTE_GAP_MM;
 }
 
@@ -611,15 +617,16 @@ function smallPrint(input: Omit<PlotInput, 'footer'>, measure: Measure): { lines
 const cloudTop = (smallTop: number) => smallTop - CLOUD_BOX_MM - 1.5;
 
 function tableLinesOf(input: PlotInput): TableLine[] {
+  const shift = originShift(input.xAxis);
   return [
     // The pickups in point number order, as on the summary, so PA10 comes after PA9 whatever the order on the plan.
-    ...[...input.points].sort((p, q) => comparePoints(p.label, q.label)).map((p) => ({ cells: tableRow(p, input.symbolValues), name: p.source })),
+    ...[...input.points].sort((p, q) => comparePoints(p.label, q.label)).map((p) => ({ cells: tableRow(p, input.symbolValues, shift), name: p.source })),
     // Every placed point is in the table, like every pickup, even one outside a plot that cannot fit, so the page count agrees.
     ...placedExtras(input).map((p) => {
-      const cells = extraTableRow(p, input.symbolValues);
+      const cells = extraTableRow(p, input.symbolValues, shift);
       return { cells, name: cells[1] as string };
     }),
-    ...placedBridgesOf(input).flatMap((b) => bridgeTableRows(b, input.symbolValues).map((cells) => ({ cells, name: b.label }))),
+    ...placedBridgesOf(input).flatMap((b) => bridgeTableRows(b, input.symbolValues, shift).map((cells) => ({ cells, name: b.label }))),
   ];
 }
 
@@ -637,7 +644,10 @@ const KEY_HEAD_MM = 4.2;
 const KEY_HELD = '\uE000';
 const KEY_SYMBOLS_MM = KEY_ROW_MM * (1 + SHAPES.length);
 
-export type KeyId = 'outline' | 'noPickup' | 'position' | 'stack' | 'share' | 'guides' | 'bridge' | 'cl';
+export type KeyId = 'outline' | 'noPickup' | 'position' | 'stack' | 'share' | 'guides' | 'bridge' | 'cl' | 'xaxis';
+
+/** What the key says of the added axis: its name, and that it is where Y is 0 when it is the origin. */
+export const axisKey = (axis: XAxis): string => (axis.origin ? `${axis.label}: Y = 0` : axis.label);
 
 /** The entries of the key, in order, with what each says. One list for the page and for the room the table leaves for the key. */
 export function keyEntries(input: Omit<PlotInput, 'footer'>): { id: KeyId; label: string }[] {
@@ -650,6 +660,7 @@ export function keyEntries(input: Omit<PlotInput, 'footer'>): { id: KeyId; label
     ...(placedExtras(input).some((p) => p.guides.length > 0) ? ([{ id: 'guides', label: 'Lines an auto cable pick is found from' }] as const) : []),
     ...(placedBridgesOf(input).length > 0 ? ([{ id: 'bridge', label: 'Cable bridge outline' }] as const) : []),
     ...(input.showCl !== false ? ([{ id: 'cl', label: CL_KEY }] as const) : []),
+    ...(input.xAxis ? [{ id: 'xaxis' as const, label: axisKey(input.xAxis) }] : []),
   ];
 }
 
@@ -757,6 +768,7 @@ function extent(input: Omit<PlotInput, 'footer'>): { x0: number; y0: number; x1:
     xs.push(a.position.x);
     ys.push(a.position.y);
   }
+  if (input.xAxis) ys.push(input.xAxis.y);
   for (const p of input.points) {
     xs.push(p.at.x);
     ys.push(p.at.y);
@@ -892,6 +904,8 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
   let grid = input.gridM ?? GRID_DEFAULT_M;
   const base = grid;
   while (grid * s < GRID_MIN_MM) grid += base;
+  const shift = originShift(input.xAxis);
+  const originMoved = input.xAxis?.origin === true;
   const gridSteps = (lo: number, hi: number): number[] => {
     const out: number[] = [];
     // A place absurdly far from the origin, as only a damaged or edited file can give, gets no grid rather than a loop
@@ -901,7 +915,7 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
     return out;
   };
   for (const gx of gridSteps((FRAME.x0 - ox) / s, (FRAME.x1 - ox) / s)) ops.push(line(X(gx), FRAME.y0, X(gx), FRAME.y1, 0.12, 'grid'));
-  for (const gy of gridSteps((oy - FRAME.y1) / s, (oy - FRAME.y0) / s)) ops.push(line(FRAME.x0, Y(gy), FRAME.x1, Y(gy), 0.12, 'grid'));
+  for (const gy of gridSteps((oy - FRAME.y1) / s - shift, (oy - FRAME.y0) / s - shift)) ops.push(line(FRAME.x0, Y(shift + gy), FRAME.x1, Y(shift + gy), 0.12, 'grid'));
   const edge = 0.2;
   ops.push(
     line(FRAME.x0 + edge, FRAME.y0, FRAME.x1, FRAME.y0, 0.4),
@@ -925,16 +939,26 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
   };
 
   // The origin: dash-dot lines across the plan, its note, and the two axes.
+  // When the added axis is the origin, the arrows stand on it and the Soundvision origin is only a small cross, not a line across.
   const ox0 = X(0);
-  const oy0 = Y(0);
-  ops.push(line(FRAME.x0, oy0, FRAME.x1, oy0, 0.25, 'ink', ORIGIN_DASH), line(ox0, FRAME.y0, ox0, FRAME.y1, 0.25, 'ink', ORIGIN_DASH));
-  segments.push({ x1: FRAME.x0, y1: oy0, x2: FRAME.x1, y2: oy0, kind: 'origin' }, { x1: ox0, y1: FRAME.y0, x2: ox0, y2: FRAME.y1, kind: 'origin' });
+  const oy0 = Y(shift);
+  if (!originMoved) {
+    ops.push(line(FRAME.x0, oy0, FRAME.x1, oy0, 0.25, 'ink', ORIGIN_DASH));
+    segments.push({ x1: FRAME.x0, y1: oy0, x2: FRAME.x1, y2: oy0, kind: 'origin' });
+  }
+  ops.push(line(ox0, FRAME.y0, ox0, FRAME.y1, 0.25, 'ink', ORIGIN_DASH));
+  segments.push({ x1: ox0, y1: FRAME.y0, x2: ox0, y2: FRAME.y1, kind: 'origin' });
+  const svY = Y(0);
+  if (originMoved && svY >= bounds.y0 && svY <= bounds.y1) {
+    ops.push(line(ox0 - SV_CROSS_MM, svY, ox0 + SV_CROSS_MM, svY, 0.2, 'grey'), line(ox0, svY - SV_CROSS_MM, ox0, svY + SV_CROSS_MM, 0.2, 'grey'));
+    occupied.push(rectAround(ox0, svY, SV_CROSS_MM));
+  }
   arrow(ops, ox0, oy0, ox0 + 14, oy0, 'axisX');
   arrow(ops, ox0, oy0, ox0, oy0 - 14, 'axisY');
   ops.push(text(ox0 + 15, oy0 - 3.4, '+X', 6, { bold: true, color: 'axisX' }), text(ox0 + 1.2, oy0 - 18.6, '+Y', 6, { bold: true, color: 'axisY' }));
   plan.texts.push({ kind: 'axis', text: '+X', bold: true, x: ox0 + 15, y: oy0 - 3.4, size: 6 }, { kind: 'axis', text: '+Y', bold: true, x: ox0 + 1.2, y: oy0 - 18.6, size: 6 });
   // The label never names the venue move: that stays in the venue note.
-  const originFull = input.origin.trim() ? `Soundvision origin: ${input.origin.trim()}` : 'Origin location not typed';
+  const originFull = input.origin.trim() ? `Soundvision origin: ${input.origin.trim()}` : originMoved ? 'Soundvision origin' : 'Origin location not typed';
   occupied.push({ x0: ox0, y0: oy0 - 14, x1: ox0 + 18, y1: oy0 + 0.5 }, { x0: ox0 - 0.5, y0: oy0 - 20, x1: ox0 + 4, y1: oy0 });
 
   // Which way is which.
@@ -969,6 +993,18 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
       plan.texts.push({ kind: 'axis', text: CL_TEXT, bold: true, x: ox0 - 0.8 - clW, y, size: sideSize });
       occupied.push({ x0: ox0 - 0.8 - clW, y0: y, x1: ox0, y1: y + sideH });
     }
+  }
+
+  // The added X axis: a line across the plan, named above its right hand end.
+  const axisY = input.xAxis ? Y(input.xAxis.y) : 0;
+  if (input.xAxis && axisY >= bounds.y0 && axisY <= bounds.y1) {
+    ops.push(line(FRAME.x0, axisY, FRAME.x1, axisY, 0.25, 'ink', ORIGIN_DASH));
+    segments.push({ x1: FRAME.x0, y1: axisY, x2: FRAME.x1, y2: axisY, kind: 'origin' });
+    const nameW = measure(input.xAxis.label, sideSize, true) / PT_PER_MM;
+    const nameY = axisY - sideH - 0.6;
+    ops.push(text(FRAME.x1 - 1.5, nameY, input.xAxis.label, sideSize, { bold: true, align: 'right' }));
+    plan.texts.push({ kind: 'origin', text: input.xAxis.label, bold: true, x: FRAME.x1 - 1.5 - nameW, y: nameY, size: sideSize });
+    occupied.push({ x0: FRAME.x1 - 1.5 - nameW, y0: nameY, x1: FRAME.x1 - 1.5, y1: nameY + sideH });
   }
 
   // Array boxes and their Position dots.
@@ -1020,7 +1056,7 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
   occupied.push(...markerRects);
 
   // The origin note takes the first clear spot beside the origin, below the horizontal line and to the right of the vertical one if it can.
-  const originLabel = placeLabels([{ anchor: rectAround(ox0, oy0, 0.3), lines: [{ text: originFull, bold: false }] }], occupied, softRects, segments, bounds, measure)[0] as PlacedLabel;
+  const originLabel = placeLabels([{ anchor: rectAround(ox0, svY, originMoved ? SV_CROSS_MM : 0.3), lines: [{ text: originFull, bold: false }] }], occupied, softRects, segments, bounds, measure)[0] as PlacedLabel;
   ops.push(text(originLabel.box.x0 + 0.4, originLabel.box.y0 + 0.2, (originLabel.lines[0] as { text: string }).text, LABEL_PT, { color: 'grey' }));
   plan.texts.push({ kind: 'origin', text: (originLabel.lines[0] as { text: string }).text, bold: false, x: originLabel.box.x0 + 0.4, y: originLabel.box.y0 + 0.2, size: LABEL_PT });
   if (originLabel.leader) {
@@ -1201,6 +1237,7 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
     guides: () => swatchLine(0.12, 'grey', GUIDE_DASH),
     bridge: () => bridgeBox(ops, swatch()),
     cl: () => swatchLine(0.25, 'ink', ORIGIN_DASH),
+    xaxis: () => swatchLine(0.25, 'ink', ORIGIN_DASH),
   };
   const keyTop = y;
   ops.push(text(COLUMN.x0, y, 'Key', 5.5, { bold: true }));
