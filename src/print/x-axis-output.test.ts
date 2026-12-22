@@ -74,7 +74,7 @@ describe('the saved file', () => {
   it('saves the four settings, brings them back and counts them as a change', () => {
     const doc = docWith(AXIS);
     const saved: any = JSON.parse(serialiseDoc(doc, '0.1.0', NOW));
-    expect(saved.format).toBe('arraysheet/32');
+    expect(saved.format).toBe('arraysheet/33');
     expect(saved.job).toMatchObject({ x_axis_show: true, x_axis_y: '4.5', x_axis_label: 'DSE', x_axis_origin: true });
     expect(openFileText(JSON.stringify(saved), null).doc.job).toMatchObject(AXIS);
     expect(editKey(doc)).not.toBe(editKey(docWith({})));
@@ -96,7 +96,7 @@ describe('the saved file', () => {
     bad((f) => (f.job.x_axis_y = '1,5'), /X axis Y must be a figure/);
     bad((f) => (f.job.x_axis_label = 'x'.repeat(21)), /X axis label/);
     bad((f) => (f.job.x_axis_origin = 'yes'), /origin must be true or false/);
-    bad((f) => (f.format = 'arraysheet/33'), /newer version/);
+    bad((f) => (f.format = 'arraysheet/34'), /newer version/);
   });
 });
 

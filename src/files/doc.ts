@@ -1,6 +1,7 @@
 // What the person is working on: a report read from a PDF, plus what they typed on top of it.
 // The report itself is never edited. Everything it states is shown as printed.
 
+import { cleanMotor, trackMotors, type ArrayMotors } from '../engine/motor-patch';
 import { isNegativeLoad, missingColumn } from '../engine/messages';
 import { needsAngleColumn } from '../engine/parse';
 import { autoBreaks, cartCounts, cartRows, defaultCartSizes, forcedBreaks, groupsOf, normaliseBreaks, sizeFor, toggleBreak, trackCarts, type CartCount, type CartSize } from '../engine/carts';
@@ -60,6 +61,8 @@ export interface Job {
   xAxisOrigin: boolean;
   /** True when each change on a card is also written to its exact mirror (src/files/mirror-copy.ts). */
   mirrorAuto: boolean;
+  /** Whether the rigging summary has the motor Feeder and Way columns. Off unless ticked in Settings. */
+  motorShow: boolean;
   /** Whether the cards have the Amp IP and Output columns. */
   ampShow: boolean;
   ampIpPrefixShow: boolean;
@@ -142,6 +145,8 @@ export interface Doc {
    * nothing set. Notes only. Saved in the file.
    */
   patches: Record<number, PatchRow[]>;
+  /** The motor patch of array pickups, by position in the report. Picks, custom points and bridge pickups carry their own. */
+  motors: Record<number, ArrayMotors>;
   /** The venue drawn grey under the rigging plot, as plan lines, or null when none was imported. Saved in the file. */
   underlay: Underlay | null;
   /** How many enclosures of each type make a cart. Automatic arrays are cut from this. Saved in the file. */
@@ -165,7 +170,7 @@ export interface PlotShow {
 /** What a new document's rigging plot shows: the array outlines, without the Position dots. */
 const SHOW_NEW: PlotShow = { position: false, outlines: true };
 
-export const EMPTY_JOB: Job = { show: '', venue: '', engineer: '', company: '', zAxisZero: '', origin: '', sideLabels: true, gridM: GRID_DEFAULT_M, notes: '', showDate: '', cloudUrl: '', prefixPa: PREFIXES_DEFAULT.pa, prefixCp: PREFIXES_DEFAULT.cp, prefixCb: PREFIXES_DEFAULT.cb, prefixCustom: PREFIXES_DEFAULT.custom, showCl: true, xAxisShow: false, xAxisY: '', xAxisLabel: '', xAxisOrigin: false, mirrorAuto: false, ampShow: false, ampIpPrefixShow: false, ampIpPrefix: AMP_PREFIX_DEFAULT, logo: '' };
+export const EMPTY_JOB: Job = { show: '', venue: '', engineer: '', company: '', zAxisZero: '', origin: '', sideLabels: true, gridM: GRID_DEFAULT_M, notes: '', showDate: '', cloudUrl: '', prefixPa: PREFIXES_DEFAULT.pa, prefixCp: PREFIXES_DEFAULT.cp, prefixCb: PREFIXES_DEFAULT.cb, prefixCustom: PREFIXES_DEFAULT.custom, showCl: true, xAxisShow: false, xAxisY: '', xAxisLabel: '', xAxisOrigin: false, mirrorAuto: false, motorShow: false, ampShow: false, ampIpPrefixShow: false, ampIpPrefix: AMP_PREFIX_DEFAULT, logo: '' };
 
 export function newDoc(result: ParseResult, sourceName: string): Doc {
   return {
@@ -199,6 +204,7 @@ export function newDoc(result: ParseResult, sourceName: string): Doc {
     depths: {},
     symbolValues: defaultSymbolValues(),
     patches: {},
+    motors: {},
     underlay: null,
     cartSizes: defaultCartSizes(),
     carts: {},
@@ -260,7 +266,7 @@ export function editKey(doc: Doc): string {
     Object.entries(r)
       .filter(([, text]) => text.trim() !== '')
       .sort(([a], [b]) => Number(a) - Number(b));
-  return JSON.stringify([doc.job, offsets, doc.status, doc.revision, doc.revisionDate, doc.replaced, doc.approvedBy, doc.approvedOn, doc.sourceName, doc.result, skipped, typed(doc.titles), typed(doc.notes), deletedList(doc), savedMarkers(doc), SHAPES.map((shape) => symbolValue(doc.symbolValues, shape)), savedExtras(doc), typed(doc.depths), savedPatches(doc), doc.underlay, doc.cartSizes, savedCarts(doc), offPlot, doc.plotPrintOff, doc.plotShow.position, doc.plotShow.outlines, doc.cablePicks, doc.customPoints, doc.cableBridges]);
+  return JSON.stringify([doc.job, offsets, doc.status, doc.revision, doc.revisionDate, doc.replaced, doc.approvedBy, doc.approvedOn, doc.sourceName, doc.result, skipped, typed(doc.titles), typed(doc.notes), deletedList(doc), savedMarkers(doc), SHAPES.map((shape) => symbolValue(doc.symbolValues, shape)), savedExtras(doc), typed(doc.depths), savedPatches(doc), savedMotors(doc), doc.underlay, doc.cartSizes, savedCarts(doc), offPlot, doc.plotPrintOff, doc.plotShow.position, doc.plotShow.outlines, doc.cablePicks, doc.customPoints, doc.cableBridges]);
 }
 
 /** The plot symbols that are not the default, by position, in order. Only what is saved counts, not a read-only file's override. */
@@ -277,6 +283,11 @@ function savedExtras(doc: Doc): [number, ExtraText][] {
     .filter(([, e]) => e.front.trim() !== '' || e.rear.trim() !== '')
     .map(([i, e]): [number, ExtraText] => [Number(i), e])
     .sort((a, b) => a[0] - b[0]);
+}
+
+/** The motor patches of array pickups, cleaned, in order of array. */
+function savedMotors(doc: Doc): [number, unknown][] {
+  return Object.entries(doc.motors).map(([i, m]): [number, unknown] => [Number(i), [cleanMotor(m.front), cleanMotor(m.rear)]]);
 }
 
 /** The cable patches that have something set, by position, in order. Only what is saved counts, not a read-only file's override. */
@@ -537,6 +548,7 @@ export function carriedDoc(doc: Doc, fresh: ParseResult, sourceName: string): Do
     extras: trackExtras(doc.result.report, fresh.report, doc.extras).kept,
     depths: carry(doc.depths, (t) => t.trim() !== ''),
     patches: trackPatches(doc.result.report, fresh.report, doc.patches).kept,
+    motors: trackMotors(doc.result.report, fresh.report, doc.motors).kept,
     carts: trackCarts(doc.result.report, fresh.report, doc.carts).kept,
     cablePicks: trackCablePicks(doc.result.report, fresh.report, doc.cablePicks, doc.job.prefixCp).kept,
   };

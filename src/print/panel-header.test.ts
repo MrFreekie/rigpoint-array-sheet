@@ -21,7 +21,7 @@ describe('panelHeader', () => {
 
   it('puts the show first and keeps the project, engineer and company beneath it, and the Soundvision Z zero on a line of its own', () => {
     const d = doc();
-    d.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme Audio', zAxisZero: 'Arena floor', origin: 'DSE', sideLabels: true, showCl: true, xAxisShow: false, xAxisY: '', xAxisLabel: '', xAxisOrigin: false, gridM: 10, notes: '', showDate: '', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', mirrorAuto: false, ampShow: false, ampIpPrefixShow: false, ampIpPrefix: '192.168.', logo: '' };
+    d.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme Audio', zAxisZero: 'Arena floor', origin: 'DSE', sideLabels: true, showCl: true, xAxisShow: false, xAxisY: '', xAxisLabel: '', xAxisOrigin: false, gridM: 10, notes: '', showDate: '', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', mirrorAuto: false, motorShow: false, ampShow: false, ampIpPrefixShow: false, ampIpPrefix: '192.168.', logo: '' };
     d.status = 'issued';
     d.revision = 'Rev B';
     expect(panelHeader(d)).toEqual({
@@ -43,7 +43,7 @@ describe('panelHeader', () => {
 
   it('puts the show date first in the details line, UK style, and leaves the line alone when there is none', () => {
     const d = doc();
-    d.job = { ...d.job, show: 'Main stage', engineer: 'Sam', showDate: '2026-10-23', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', mirrorAuto: false, ampShow: false, ampIpPrefixShow: false, ampIpPrefix: '192.168.', logo: '' };
+    d.job = { ...d.job, show: 'Main stage', engineer: 'Sam', showDate: '2026-10-23', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', mirrorAuto: false, motorShow: false, ampShow: false, ampIpPrefixShow: false, ampIpPrefix: '192.168.', logo: '' };
     expect(panelHeader(d).details).toBe('23/10/2026 · Example Arena - Example Show · Sam');
     d.job.showDate = '';
     expect(panelHeader(d).details).toBe('Example Arena - Example Show · Sam');

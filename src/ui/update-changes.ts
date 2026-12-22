@@ -8,6 +8,7 @@ import { compareReports, matchByName, type Change } from '../engine/compare';
 import { cablePickChanges } from '../engine/extra-points';
 import { trackExtras } from '../engine/extra-weight';
 import { symbolValue, trackMarkers } from '../engine/markers';
+import { trackMotors } from '../engine/motor-patch';
 import { trackPatches, patchUsed } from '../engine/patch';
 import { trackCarts } from '../engine/carts';
 import { withBridgeChanges } from '../engine/cable-bridges';
@@ -186,7 +187,8 @@ export function updateChanges(doc: Doc, fresh: ParseResult, sourceName: string, 
     trackExtras(d.result.report, fresh.report, d.extras).reset,
   ).concat(cablePickChanges(d.result.report, fresh.report, d.cablePicks, d.job.prefixCp));
   if (reportChanges.length === 0) return [];
-  const extra = [...lostItems(d, fresh.report), ...mirrorChanges(d, fresh), ...weightChanges(d, fresh, sourceName), ...pickMoves(d, fresh, sourceName)];
+  const lostMotors: Change[] = trackMotors(d.result.report, fresh.report, d.motors).reset.map((r) => ({ kind: 'changed', array: r.array || null, what: `Motor patch, ${r.side} pickup`, saved: 'typed', now: 'cleared, because the new PDF has no such pickup for this array' }));
+  const extra = [...lostMotors, ...lostItems(d, fresh.report), ...mirrorChanges(d, fresh), ...weightChanges(d, fresh, sourceName), ...pickMoves(d, fresh, sourceName)];
   // The cable bridges are kept as typed. They are listed with a difference in the report, and are not one themselves.
   // What the person typed that is lost, the pairs and the picks come first: the dialog lists the first 60 and these must not be among the rest.
   return withBridgeChanges([...extra, ...reportChanges], d.cableBridges);

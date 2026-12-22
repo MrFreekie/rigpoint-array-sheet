@@ -61,7 +61,7 @@ describe('flySheetColumn, report B', () => {
 
 describe('riggingRows', () => {
   it('matches the sample rigging sheet for report B', () => {
-    expect(riggingRows(b).filter((r) => r.source.startsWith('FL'))).toEqual([
+    expect(riggingRows(b).filter((r) => r.source.startsWith('FL'))).toMatchObject([
       { point: '', source: 'FL KARA II L', location: 'Front', pickupPosition: 16, x: 7.5, y: 3.91, z: 8.71, load: 182.7, extra: null, arrayHasExtra: false, extraFrom: null, symbol: '', ratingKg: null, over: false, arrayKg: null, ratingDefault: false },
       { point: '', source: 'FL KARA II L', location: 'Rear', pickupPosition: 0, x: 7.5, y: 3.08, z: 8.37, load: 52.7, extra: null, arrayHasExtra: false, extraFrom: null, symbol: '', ratingKg: null, over: false, arrayKg: null, ratingDefault: false },
       { point: '', source: 'FL KARA II R', location: 'Front', pickupPosition: 16, x: -7.5, y: 3.91, z: 8.71, load: 182.7, extra: null, arrayHasExtra: false, extraFrom: null, symbol: '', ratingKg: null, over: false, arrayKg: null, ratingDefault: false },

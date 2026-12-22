@@ -93,6 +93,9 @@ export function flySheetColumn(source: ArraySource, groundOffset = 0): FlySheetC
 }
 
 export interface RiggingRow {
+  /** The array's position in the report and which of its pickups this is, where its motor patch is kept. */
+  arrayIndex: number;
+  side: 'front' | 'rear';
   /** The rigging point number as the rigging plot numbers it (PA1, PA2 ...), or blank when the array is not on the plot. */
   point: string;
   source: string;
@@ -159,6 +162,8 @@ export function riggingRows(
       const single = s.pickups.length === 1;
       const rating = ratingOf(index, p.which);
       rows.push({
+        arrayIndex: index,
+        side: p.which,
         point: pointOf(index, p.which),
         source: s.name,
         location: single ? 'Single' : pickupName(p),

@@ -247,6 +247,19 @@ export const MIGRATIONS: Record<number, Migration> = {
     const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
     return { ...file, ...(isObject(job) ? { job: { ...job, mirror_auto: false } } : {}) };
   },
+  // 33 added the motor patch of the rigging summary: the Settings tick, off, and a blank feeder and way for every pickup.
+  32: (file) => {
+    const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+    const blank = () => ({ feeder: '', way: '' });
+    const job = file['job'];
+    const report = file['report'];
+    const sources = isObject(report) && Array.isArray(report['sources']) ? report['sources'] : [];
+    return {
+      ...file,
+      ...(isObject(job) ? { job: { ...job, motor_show: false } } : {}),
+      ...(isObject(report) && Array.isArray(report['sources']) ? { motor_patch: sources.map(() => ({ front: blank(), rear: blank() })) } : {}),
+    };
+  },
 };
 
 export function migrate(

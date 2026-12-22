@@ -53,7 +53,7 @@ describe('a version 28 file', () => {
 
   it('is saved again as the current version', () => {
     const { doc } = openFileText(v28(fresh()), null);
-    expect(asFile(doc).format).toBe('arraysheet/32');
+    expect(asFile(doc).format).toBe('arraysheet/33');
   });
 });
 
@@ -205,7 +205,7 @@ describe('the schema holds an Amp IP and an Output to their limits', () => {
 
   it('is written by the app with every field of the schema', () => {
     const file = docToFile(fresh(), '0.1.0', NOW);
-    expect(file.format).toBe('arraysheet/32');
+    expect(file.format).toBe('arraysheet/33');
     expect(Object.keys(file.patch[0]?.[0] ?? {}).sort()).toEqual(['feeder', 'ip', 'output', 'way']);
     expect(file.job.amp_ip_prefix_show).toBe(false);
     expect(file.job.amp_ip_prefix).toBe('192.168.');

@@ -30,7 +30,7 @@ import { isValidLogo } from '../files/logo';
 import { ProblemSchema, ReportSchema } from './report';
 
 export const FORMAT_NAME = 'arraysheet';
-export const FORMAT_VERSION = 32;
+export const FORMAT_VERSION = 33;
 export const FORMAT = `${FORMAT_NAME}/${FORMAT_VERSION}`;
 
 /** The longest Origin (P0) note the file accepts. */
@@ -135,7 +135,11 @@ const CoordSchema = z
   .string({ error: 'The X and Y of a custom point must be text' })
   .refine(isValidCoord, { error: `The X and Y of a custom point must be blank or a number of metres up to ${POINT_COORD_MAX_M} either way with at most 2 decimals` });
 
+const MotorSchema = z.object({ feeder: PatchValueSchema, way: PatchValueSchema });
+
 const CablePickSchema = z.object({
+  motor: MotorSchema.optional(),
+  twin_motor: MotorSchema.optional(),
   a: LineRefSchema,
   b: LineRefSchema,
   shape: z.enum(SHAPES, { error: 'An auto cable pick symbol must be one of the four shapes' }),
@@ -152,6 +156,7 @@ const ZSchema = z
 const PrefixSchema = (what: string) => z.string({ error: `${what} prefix must be text` }).regex(/^[A-Za-z0-9]{1,4}$/, { error: `${what} prefix must be 1 to 4 letters or digits` });
 
 const CustomPointSchema = z.object({
+  motor: MotorSchema.optional(),
   name: z.string({ error: 'The name of a custom point must be text' }).max(POINT_NAME_MAX, { error: `The name of a custom point is longer than ${POINT_NAME_MAX} characters` }),
   x: CoordSchema,
   y: CoordSchema,
@@ -166,6 +171,8 @@ const CustomPointSchema = z.object({
 const BridgeFigureSchema = z.string({ error: 'must be text' }).max(BRIDGE_FIGURE_MAX, { error: `is longer than ${BRIDGE_FIGURE_MAX} characters` });
 
 const BridgePickupSchema = z.object({
+  motor: MotorSchema.optional(),
+  twin_motor: MotorSchema.optional(),
   extra: z.string({ error: 'must be text' }).refine(isValidExtra, { error: `must be blank or a number of kilograms from 0 to ${EXTRA_WEIGHT_MAX_KG} with at most 2 decimals` }),
 });
 
@@ -238,6 +245,7 @@ export const ArrayFileSchema = z
       prefix_cb: PrefixSchema('Cable bridges'),
       prefix_custom: PrefixSchema('Custom points'),
       mirror_auto: z.boolean({ error: 'Copy changes to the mirror must be true or false' }),
+      motor_show: z.boolean({ error: 'Motor patching must be true or false' }),
       amp_show: z.boolean({ error: 'Show Amp IP and Output must be true or false' }),
       amp_ip_prefix_show: z.boolean({ error: 'Show the Amp IP prefix must be true or false' }),
       amp_ip_prefix: z
@@ -265,6 +273,7 @@ export const ArrayFileSchema = z
     extra_weight: z.array(z.object({ front: ExtraWeightSchema, rear: ExtraWeightSchema }), { error: 'Additional weights must be a list' }),
     max_depth_m: z.array(DepthSchema, { error: 'Pickup to max depths must be a list' }),
     patch: z.array(z.array(PatchRowSchema, { error: 'The cable patch of an array must be a list' }), { error: 'Cable patches must be a list' }),
+    motor_patch: z.array(z.object({ front: MotorSchema, rear: MotorSchema }), { error: 'Motor patches must be a list' }),
     cart_sizes: z.array(CartSizeSchema, { error: 'Cart sizes must be a list' }).max(CART_SIZES_MAX, { error: `There are more than ${CART_SIZES_MAX} cart sizes` }),
     carts: z.array(CartSchema, { error: 'Carts must be a list' }),
     underlay: UnderlaySchema,
@@ -306,6 +315,9 @@ export const ArrayFileSchema = z
     }
     if (file.extra_weight.length !== sources.length) {
       ctx.addIssue({ code: 'custom', path: ['extra_weight'], message: 'There must be one pair of additional weights for each array' });
+    }
+    if (file.motor_patch.length !== sources.length) {
+      ctx.addIssue({ code: 'custom', path: ['motor_patch'], message: 'There must be one motor patch for each array' });
     }
     if (file.patch.length !== sources.length) {
       ctx.addIssue({ code: 'custom', path: ['patch'], message: 'There must be one cable patch for each array' });

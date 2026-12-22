@@ -37,10 +37,12 @@ import { JobForm, REVISION_INPUT_ID } from './JobForm';
 import { NotesPanel } from './NotesPanel';
 import { reportFromFile } from './load-report';
 import { ProblemsPanel, ReadOkChip } from './ProblemsPanel';
-import { pointLabelOf, pointRowsOf } from '../print/plot-input';
+import { extraPointsOf, pointLabelOf, pointRowsOf } from '../print/plot-input';
 import { originShift, shiftRows, xAxisOf } from '../engine/x-axis';
 import { bridgeTable, bridgeWeightTable, cableBridges, type CableBridge } from '../engine/cable-bridges';
 import type { CablePick, CustomPoint } from '../engine/extra-points';
+import { motorOf, withMotor } from '../files/motor';
+import type { MotorField, MotorRef } from '../engine/motor-patch';
 import { offeredRenames, updateChanges, updatedFrom, type RenamePair } from './update-changes';
 import { RecentFilesDialog } from './RecentFilesDialog';
 import { RiggingPlotPreview, type PlotExport } from './RiggingPlotPreview';
@@ -593,6 +595,7 @@ export function App() {
   const setSymbolValue = (shape: Shape, text: string) => setDoc((d) => (d ? withSymbolValue(d, shape, text) : d));
   const resetSymbolValues = () => setDoc((d) => (d ? withSymbolValuesReset(d) : d));
   const setPatch = (index: number, row: number, field: PatchField, value: string) => setDoc((d) => (d ? mirrorChange(withPatch(d, index, row, field, value), index, { kind: 'patch', row, field }) : d));
+  const setMotor = (ref: MotorRef, field: MotorField, value: string) => setDoc((d) => (d ? withMotor(d, ref, field, value) : d));
   const copyMirror = (index: number) => {
     if (!doc) return;
     const done = copyToMirror(doc, index);
@@ -956,6 +959,7 @@ export function App() {
             onExtra={setExtra}
             onDepth={setDepth}
             onPatch={setPatch}
+            onMotor={setMotor}
             onCopyMirror={copyMirror}
             onCartBreak={setCartBreak}
             onCartReset={resetCarts}
@@ -1058,6 +1062,7 @@ interface ReportProps {
   onExtra: (i: number, side: PickupSide, text: string) => void;
   onDepth: (i: number, text: string) => void;
   onPatch: (i: number, row: number, field: PatchField, value: string) => void;
+  onMotor: (ref: MotorRef, field: MotorField, value: string) => void;
   onCopyMirror: (i: number) => void;
   onCartBreak: (i: number, row: number) => void;
   onCartReset: (i: number) => void;
@@ -1077,7 +1082,7 @@ interface ReportProps {
   onShare?: ((entry: SheetEntry) => void) | undefined;
 }
 
-function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo, onRestore, showMirrors, onShowMirrors, locked, onJob, onStatus, onRevision, onApproval, onOffset, onTitle, onNote, onMarker, onExtra, onDepth, onPatch, onCopyMirror, onCartBreak, onCartReset, onPrinted, onOnPlot, onPlotPrinted, onPrintPlot, onDownloadPlotPdf, onPlotShow, onUnderlay, onLayer, onCablePicks, onCustomPoints, onCableBridges, plotExport, onImage, onShare }: ReportProps) {
+function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo, onRestore, showMirrors, onShowMirrors, locked, onJob, onStatus, onRevision, onApproval, onOffset, onTitle, onNote, onMarker, onExtra, onDepth, onPatch, onMotor, onCopyMirror, onCartBreak, onCartReset, onPrinted, onOnPlot, onPlotPrinted, onPrintPlot, onDownloadPlotPdf, onPlotShow, onUnderlay, onLayer, onCablePicks, onCustomPoints, onCableBridges, plotExport, onImage, onShare }: ReportProps) {
   const { report, ok } = doc.result;
   const printCount = model ? model.entries.filter((e) => e.print).length : 0;
   return (
@@ -1188,7 +1193,7 @@ function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo,
             </div>
           </section>
           <RiggingPlotPreview doc={doc} model={model} locked={locked} onJob={onJob} onPlotPrinted={onPlotPrinted} onPlotShow={onPlotShow} onUnderlay={onUnderlay} onLayer={onLayer} onCablePicks={onCablePicks} onCustomPoints={onCustomPoints} onCableBridges={onCableBridges} plotExport={plotExport} onPrintPlot={onPrintPlot} onDownloadPlotPdf={onDownloadPlotPdf} />
-          <RiggingSummary rows={shiftRows(riggingRows(model.sources, model.live, extraKgFor(doc, model), pointLabelOf(model, doc.job.prefixPa), extraFromFor(model), ratingOfFor(doc, model)), originShift(xAxisOf(doc.job)))} weights={riggingWeights(model.sources, model.live, extraKgFor(doc, model), extraFromFor(model))} fixations={shiftRows(riggingFixations(model.sources, model.live), originShift(xAxisOf(doc.job)))} points={pointRowsOf(doc, model)} bridges={bridgeTable(cableBridges(doc.cableBridges, doc.job.prefixCb), doc.symbolValues, originShift(xAxisOf(doc.job)))} bridgeWeights={bridgeWeightTable(cableBridges(doc.cableBridges, doc.job.prefixCb))} xAxis={xAxisOf(doc.job)} />
+          <RiggingSummary rows={shiftRows(riggingRows(model.sources, model.live, extraKgFor(doc, model), pointLabelOf(model, doc.job.prefixPa), extraFromFor(model), ratingOfFor(doc, model)), originShift(xAxisOf(doc.job)))} weights={riggingWeights(model.sources, model.live, extraKgFor(doc, model), extraFromFor(model))} fixations={shiftRows(riggingFixations(model.sources, model.live), originShift(xAxisOf(doc.job)))} points={pointRowsOf(doc, model)} pointRefs={extraPointsOf(doc, model).map((e) => e.ref)} motor={doc.job.motorShow ? { of: (ref) => motorOf(doc, ref), onChange: onMotor, locked } : undefined} bridges={bridgeTable(cableBridges(doc.cableBridges, doc.job.prefixCb), doc.symbolValues, originShift(xAxisOf(doc.job)))} bridgeWeights={bridgeWeightTable(cableBridges(doc.cableBridges, doc.job.prefixCb))} xAxis={xAxisOf(doc.job)} />
           <NotesPanel doc={doc} locked={locked} onJob={onJob} />
         </>
       ) : null}

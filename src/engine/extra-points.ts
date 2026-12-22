@@ -8,6 +8,7 @@
 // The crossing is a position on the plan, from X and Y only. Nothing here works out a load: a typed weight is shown beside
 // its point and never added to anything.
 
+import type { Motor, MotorRef } from './motor-patch';
 import { matchByName, type Change } from './compare';
 import { isValidExtra, kgText, parseExtra, TYPED_MARK } from './extra-weight';
 import { symbolValue, type Shape } from './markers';
@@ -40,6 +41,9 @@ export interface LineRef {
 }
 
 export interface CablePick {
+  /** The motor patch of the pick, and of its mirror twin. */
+  motor?: Motor;
+  twinMotor?: Motor;
   /** The two lines, or null for one not chosen yet or that could not follow an update. */
   a: LineRef | null;
   b: LineRef | null;
@@ -52,6 +56,7 @@ export interface CablePick {
 }
 
 export interface CustomPoint {
+  motor?: Motor;
   /** The label on the plot. Blank ones are numbered C1, C2 ... */
   name: string;
   /** Metres as typed. */
@@ -179,6 +184,8 @@ const centi = (v: number): number => {
 
 /** An extra point as the plot and the summary show it. */
 export interface ExtraPoint {
+  /** Where this point's motor patch is kept. */
+  ref: MotorRef;
   /** CP1, CP2 ... for a cable pick; the typed name, or C1, C2 ..., for a custom point (the prefixes are typed in Settings). */
   label: string;
   kind: 'cable' | 'custom';
@@ -205,7 +212,7 @@ export interface ExtraPoint {
 export function extraPoints(picks: readonly CablePick[], customs: readonly CustomPoint[], points: readonly PlotPoint[], sources: readonly ArraySource[], prefixes: Readonly<Prefixes> = PREFIXES_DEFAULT): ExtraPoint[] {
   const out: ExtraPoint[] = [];
   let n = 0;
-  for (const pick of picks) {
+  for (const [source, pick] of picks.entries()) {
     const label = `${prefixes.cp}${++n}`;
     const weight = parseExtra(pick.weight);
     const la = pick.a ? lineOf(pick.a, points, sources) : null;
@@ -221,11 +228,12 @@ export function extraPoints(picks: readonly CablePick[], customs: readonly Custo
       else reason = 'parallel';
     }
     const guides: [Pt2, Pt2][] = at && la && lb ? [...la.from, ...lb.from].map((f): [Pt2, Pt2] => [f, at]) : [];
-    out.push({ label, kind: 'cable', at, shape: pick.shape, weight, notes: pick.notes, madeFrom, guides, ...(reason ? { notPlaced: reason } : {}) });
+    out.push({ ref: { kind: 'pick', i: source, twin: false }, label, kind: 'cable', at, shape: pick.shape, weight, notes: pick.notes, madeFrom, guides, ...(reason ? { notPlaced: reason } : {}) });
     if (pick.mirror) {
       const twin = `${prefixes.cp}${++n}`;
       const flip = (p: Pt2): Pt2 => ({ x: centi(-p.x), y: p.y });
       out.push({
+        ref: { kind: 'pick', i: source, twin: true },
         label: twin,
         kind: 'cable',
         at: at ? flip(at) : null,
@@ -240,12 +248,12 @@ export function extraPoints(picks: readonly CablePick[], customs: readonly Custo
   }
   // Custom points with no name are numbered C1, C2 ... in order, counting the blank ones only.
   let c = 0;
-  for (const p of customs) {
+  for (const [source, p] of customs.entries()) {
     const label = p.name.trim() || `${prefixes.custom}${++c}`;
     const x = parseCoord(p.x);
     const y = parseCoord(p.y);
     const at = x !== null && y !== null ? { x, y } : null;
-    out.push({ label, kind: 'custom', at, z: parseCoord(p.z), shape: p.shape, weight: parseExtra(p.weight), notes: p.notes, madeFrom: '', guides: [], ...(at ? {} : { notPlaced: 'no position' as const }) });
+    out.push({ ref: { kind: 'custom', i: source }, label, kind: 'custom', at, z: parseCoord(p.z), shape: p.shape, weight: parseExtra(p.weight), notes: p.notes, madeFrom: '', guides: [], ...(at ? {} : { notPlaced: 'no position' as const }) });
   }
   return out;
 }
@@ -273,6 +281,8 @@ export const POINT_TABLE_COLUMNS = ['Point', 'Made from', 'Symbol', 'Weight (kg)
 export const POINT_TABLE_LEFT_COLUMNS = [1, 7];
 /** Column widths in mm on the 192 mm rigging page. */
 export const POINT_TABLE_WIDTHS_MM = [16, 36, 14, 18, 14, 14, 14, 66];
+/** The same columns when the motor patch takes 28 mm at the end. */
+export const POINT_TABLE_MOTOR_WIDTHS_MM = [12, 35, 13, 18, 12.5, 12.5, 12.5, 48.5];
 
 /**
  * The rows of that table, in the order of the plot. The weight is shown as typed and is never added to any total. A point with

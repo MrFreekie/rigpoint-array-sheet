@@ -8,6 +8,7 @@
 // array's load or total, and the person checks it. Z is geometry only: a height at the first end and a rise to the second
 // end, so a tilt can be shown. It never changes a load.
 
+import type { Motor, MotorRef } from './motor-patch';
 import { shiftY } from './x-axis';
 import type { Change } from './compare';
 import { canonicalCoord, checkCoord, checkCoordZ, parseCoord } from './extra-points';
@@ -57,6 +58,9 @@ export const BRIDGE_FIELD = {
 const CABLE_BRIDGE_SHAPE: Shape = 'half';
 
 export interface BridgePickup {
+  /** The motor patch of the pickup, and of the same pickup on the mirror twin. */
+  motor?: Motor;
+  twinMotor?: Motor;
   /** Additional weight in kilograms as typed, including cable drop. Blank for none. */
   extra: string;
 }
@@ -519,9 +523,13 @@ export function splitBridgeNote(cell: string, note: string | undefined): { main:
 export const BRIDGE_TABLE_TITLE = 'Cable bridges and pickups';
 
 export interface BridgeTable {
+  /** Where each row's motor patch is kept, for the table of pickups. */
+  refs?: MotorRef[];
   columns: string[];
   /** Column widths in mm on the 192 mm rigging page. */
   widthsMm: number[];
+  /** The widths when the motor patch takes 28 mm at the end, for the table of pickups. */
+  motorWidthsMm?: number[];
   /** The left aligned columns: Bridge. Every other column is centred. */
   leftColumns: number[];
   rows: string[][];
@@ -544,6 +552,7 @@ export interface BridgeTable {
 export function bridgeTable(bridges: readonly BridgePlot[], symbolValues: Readonly<SymbolValues>, shiftM = 0): BridgeTable {
   const columns = ['Point', 'Bridge', 'X (m*)', 'Y (m*)', 'Z (m*)', 'Load (kg*)', 'Rating (symbol, Settings)'];
   const widthsMm = [13, 66, 16, 16, 16, 24, 41];
+  const motorWidthsMm = [13, 58, 14, 14, 14, 17, 34];
   const rows = bridges.flatMap((b) => {
     // A mirror says what it is the mirror of and leaves the size to the bridge it copies. One that is not on the plot says so in capitals.
     // The plan length is in the Bridge weights table, so only the tilt of a tilted bridge is left here.
@@ -553,9 +562,9 @@ export function bridgeTable(bridges: readonly BridgePlot[], symbolValues: Readon
     const rating = symbolValue(symbolValues, b.shape);
     const figure = (n: number) => `${n.toFixed(2)}${TYPED_MARK}`;
     const where = (p: BridgePickupPlot) => (p.at === null ? [NO_LENGTH_TEXT, NO_LENGTH_TEXT, NO_LENGTH_TEXT] : [figure(p.at.x), figure(shiftY(p.at.y, shiftM)), b.heightTyped && p.z !== null ? figure(p.z) : NOT_TYPED_TEXT]);
-    return b.pickups.map((p) => ({ cells: [p.label, cell, ...where(p), p.load === null ? NO_WEIGHT_TEXT : `${bridgeLoadText(p.load)}${TYPED_MARK}`, rating], note: mirror }));
+    return b.pickups.map((p, k) => ({ ref: { kind: 'bridge', i: b.source, pickup: k, twin: b.twin } as MotorRef, cells: [p.label, cell, ...where(p), p.load === null ? NO_WEIGHT_TEXT : `${bridgeLoadText(p.load)}${TYPED_MARK}`, rating], note: mirror }));
   });
-  return { columns, widthsMm, leftColumns: [1], rows: rows.map((r) => r.cells), notes: rows.map((r) => r.note) };
+  return { columns, widthsMm, motorWidthsMm, leftColumns: [1], rows: rows.map((r) => r.cells), notes: rows.map((r) => r.note), refs: rows.map((r) => r.ref) };
 }
 
 /** The heading of the table of what each bridge weighs, which sits under the Array weights table. */

@@ -2,6 +2,8 @@
 // (fold the A4 page in half twice for A6 panels), then a rigging summary page. It is laid out off-screen at all times, so the rigging page can be
 // measured and scaled, and only becomes visible when printing. The cards are planned from their calculated height.
 
+import { motorTable, type MotorRef } from '../engine/motor-patch';
+import { motorOf } from '../files/motor';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { APP_URL } from '../app-info';
 import { EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, EXTRA_TABLE_WIDTHS_MM, extraTableRows, extrasUsed, mirrorWeightNotes, pickupTableRows, riggingFixations, riggingRows, riggingWeights, weightTableColumns, weightTableRows, weightTableWidthsMm } from '../engine/sheet';
@@ -18,9 +20,9 @@ import { qrMatrix, qrPath, qrSize } from './qr';
 import { CLOUD_LINK_HEADING, CLOUD_LINK_LABEL, cloudUrlOf } from '../files/cloud-url';
 import { PlotSvg } from './PlotSvg';
 import { originShift, shiftRows, xAxisOf } from '../engine/x-axis';
-import { plotForPrint, pointLabelOf, pointRowsOf } from './plot-input';
+import { extraPointsOf, plotForPrint, pointLabelOf, pointRowsOf } from './plot-input';
 import { BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_TITLE, bridgeTable, bridgeWeightTable, cableBridges } from '../engine/cable-bridges';
-import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE, POINT_TABLE_WIDTHS_MM } from '../engine/extra-points';
+import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE, POINT_TABLE_MOTOR_WIDTHS_MM, POINT_TABLE_WIDTHS_MM } from '../engine/extra-points';
 import { firstPageRows, layoutPlotPages, plotPageCount, plotRowCount, PRINT_PALETTE } from './plot-layout';
 import { smallPrintFor, statusLineOf, summaryRatingNotes } from './small-print';
 import { canvasMeasurePt } from './array-image';
@@ -29,7 +31,7 @@ import {
   RIGGING_FIXATION_COLUMNS,
   RIGGING_FIXATION_WIDTHS_MM,
   RIGGING_PICKUP_COLUMNS,
-  RIGGING_PICKUP_WIDTHS_MM,
+  RIGGING_PICKUP_MOTOR_WIDTHS_MM, RIGGING_PICKUP_WIDTHS_MM,
   RIGGING_PICKUP_LEFT_COLUMNS,
   RIGGING_PICKUP_ARRAY_COLUMN,
   RIGGING_PICKUP_RATING_COLUMN,
@@ -54,6 +56,18 @@ function Facts({ rows }: { rows: readonly Fact[] }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+/** A cell of a summary table: a feeder or way that is a single digit, or blank, as the chip of the cards, and anything else as it is. */
+function MotorOr({ column, text }: { column: string | undefined; text: string }) {
+  const chip = patchChip(column ?? '', text);
+  return chip ? (
+    <span className={`pc-chip${chip.outline ? ' pc-chip-outlined' : ''}${text === '' ? ' pc-chip-empty' : ''}`} style={{ backgroundColor: chip.fill, color: chip.text }}>
+      {text}
+    </span>
+  ) : (
+    <>{text}</>
   );
 }
 
@@ -234,6 +248,14 @@ export function PrintSheet({ doc, model, footer, cardFooter = footer, checks, on
   const bridgeWeights = useMemo(() => bridgeWeightTable(bridgePlots), [bridgePlots]);
   const showNotes = riggingNotes(doc.job);
   const statusLine = statusLineOf(doc);
+  // The motor patch at the end of the three tables of pickups, when Settings has it on. The PDF adds the same columns.
+  const motorOn = doc.job.motorShow;
+  const pickupBody = pickupTableRows(rigging, NOT_STATED);
+  const patchedTable = (columns: readonly string[], widthsMm: readonly number[], rows: readonly (readonly string[])[], refs: readonly MotorRef[], narrowMm: readonly number[]) =>
+    motorOn ? motorTable(columns, narrowMm, rows, refs.map((ref) => motorOf(doc, ref))) : { columns: [...columns], widthsMm: [...widthsMm], rows: rows.map((r) => [...r]) };
+  const pickupT = patchedTable(RIGGING_PICKUP_COLUMNS, RIGGING_PICKUP_WIDTHS_MM, pickupBody, rigging.map((r): MotorRef => ({ kind: 'array', index: r.arrayIndex, side: r.side })), RIGGING_PICKUP_MOTOR_WIDTHS_MM);
+  const pointT = patchedTable(POINT_TABLE_COLUMNS, POINT_TABLE_WIDTHS_MM, pointRows, extraPointsOf(doc, model).map((e) => e.ref), POINT_TABLE_MOTOR_WIDTHS_MM);
+  const bridgeT = patchedTable(bridgeRows.columns, bridgeRows.widthsMm, bridgeRows.rows, bridgeRows.refs ?? [], bridgeRows.motorWidthsMm ?? bridgeRows.widthsMm);
   // Names too long for their column are cut with an ellipsis, by the same rule as the PDF.
   const rigMeasure = useMemo(() => canvasMeasurePt(), []);
   const cell = (text: string, column: number, widthsMm: number[], size = 8) => clipRiggingCell(text, widthsMm[column] ?? 0, false, rigMeasure, size);
@@ -357,23 +379,23 @@ export function PrintSheet({ doc, model, footer, cardFooter = footer, checks, on
           <p className="as-rigging-heading">Soundvision Array Pickup Points</p>
           <table className="as-table" data-testid="print-pickups">
             <colgroup>
-              {RIGGING_PICKUP_WIDTHS_MM.map((w, i) => (
+              {pickupT.widthsMm.map((w, i) => (
                 <col key={i} style={{ width: `${(w / 192) * 100}%` }} />
               ))}
             </colgroup>
             <thead>
               <tr>
-                {RIGGING_PICKUP_COLUMNS.map((h, i) => (
+                {pickupT.columns.map((h, i) => (
                   <th key={h} className={RIGGING_PICKUP_LEFT_COLUMNS.includes(i) ? undefined : 'n'}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {pickupTableRows(rigging, NOT_STATED).map((r, i) => (
+              {pickupT.rows.map((r, i) => (
                 <tr key={i}>
                   {r.map((v, k) => (
                     <td key={k} className={RIGGING_PICKUP_LEFT_COLUMNS.includes(k) ? undefined : 'n'}>
-                      {k === RIGGING_PICKUP_ARRAY_COLUMN ? cell(v, k, RIGGING_PICKUP_WIDTHS_MM, 7) : k === RIGGING_PICKUP_RATING_COLUMN ? <RatingCell text={v} /> : v}
+                      {k === RIGGING_PICKUP_ARRAY_COLUMN ? cell(v, k, pickupT.widthsMm, 7) : k === RIGGING_PICKUP_RATING_COLUMN ? <RatingCell text={v} /> : <MotorOr column={pickupT.columns[k]} text={v} />}
                     </td>
                   ))}
                 </tr>
@@ -420,23 +442,23 @@ export function PrintSheet({ doc, model, footer, cardFooter = footer, checks, on
           <p className="as-rigging-heading">{POINT_TABLE_TITLE}</p>
           <table className="as-table as-table-second" data-testid="print-extra-points">
             <colgroup>
-              {POINT_TABLE_WIDTHS_MM.map((w, i) => (
+              {pointT.widthsMm.map((w, i) => (
                 <col key={i} style={{ width: `${(w / 192) * 100}%` }} />
               ))}
             </colgroup>
             <thead>
               <tr>
-                {POINT_TABLE_COLUMNS.map((h, i) => (
+                {pointT.columns.map((h, i) => (
                   <th key={h} className={POINT_TABLE_LEFT_COLUMNS.includes(i) ? undefined : 'n'}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {pointRows.map((r, i) => (
+              {pointT.rows.map((r, i) => (
                 <tr key={i}>
                   {r.map((v, k) => (
                     <td key={k} className={POINT_TABLE_LEFT_COLUMNS.includes(k) ? undefined : 'n'}>
-                      {cell(v, k, POINT_TABLE_WIDTHS_MM, 7)}
+                      <MotorOr column={pointT.columns[k]} text={cell(v, k, pointT.widthsMm, 7)} />
                     </td>
                   ))}
                 </tr>
@@ -450,23 +472,23 @@ export function PrintSheet({ doc, model, footer, cardFooter = footer, checks, on
           <p className="as-rigging-heading">{BRIDGE_TABLE_TITLE}</p>
           <table className="as-table as-table-second" data-testid="print-cable-bridges">
             <colgroup>
-              {bridgeRows.widthsMm.map((w, i) => (
+              {bridgeT.widthsMm.map((w, i) => (
                 <col key={i} style={{ width: `${(w / 192) * 100}%` }} />
               ))}
             </colgroup>
             <thead>
               <tr>
-                {bridgeRows.columns.map((h, i) => (
+                {bridgeT.columns.map((h, i) => (
                   <th key={h} className={bridgeRows.leftColumns.includes(i) ? undefined : 'n'}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {bridgeRows.rows.map((r, i) => (
+              {bridgeT.rows.map((r, i) => (
                 <tr key={i}>
                   {r.map((v, k) => (
                     <td key={k} className={bridgeRows.leftColumns.includes(k) ? undefined : 'n'}>
-                      {k === 1 && bridgeRows.notes?.[i] ? bridgeCell(v, bridgeRows.notes[i], bridgeRows.widthsMm) : cell(v, k, bridgeRows.widthsMm, 7)}
+                      {k === 1 && bridgeRows.notes?.[i] ? bridgeCell(v, bridgeRows.notes[i], bridgeT.widthsMm) : <MotorOr column={bridgeT.columns[k]} text={cell(v, k, bridgeT.widthsMm, 7)} />}
                     </td>
                   ))}
                 </tr>

@@ -32,6 +32,8 @@ const FIELD_NAMES: Record<string, string> = {
   prefix_custom: 'Custom points prefix',
   mirror_auto: 'Copy changes to the mirror',
   amp_show: 'Show Amp IP and Output',
+  motor_show: 'Motor patching',
+  motor_patch: 'Motor patch',
   amp_ip_prefix_show: 'Show the Amp IP prefix',
   amp_ip_prefix: 'Amp IP prefix',
   show_cl: 'Show CL on the plot',

@@ -4,6 +4,7 @@
 import { parseDepthM } from '../engine/depth';
 import { isDefaultMarker, type PickupSide } from '../engine/markers';
 import { swapsSides } from '../engine/mirror-weights';
+import { typedMotor, withArray, withSide, type MotorField } from '../engine/motor-patch';
 import type { PatchField } from '../engine/patch';
 import { parseOffset } from '../engine/sheet';
 import { findMirrors } from '../engine/symmetry';
@@ -63,7 +64,7 @@ export function copyToMirror(doc: Doc, index: number): { doc: Doc; to: number | 
   return copied ? { doc: next, to } : { doc, to: null };
 }
 
-export type MirrorChange = { kind: 'patch'; row: number; field: PatchField } | { kind: 'marker'; side: PickupSide } | { kind: 'depth' } | { kind: 'offset' };
+export type MirrorChange = { kind: 'patch'; row: number; field: PatchField } | { kind: 'marker'; side: PickupSide } | { kind: 'depth' } | { kind: 'offset' } | { kind: 'motor'; side: PickupSide; field: MotorField };
 
 /** With the Settings tick on, write one change just made on `index` to its mirror, blank or not. Otherwise the document comes back as it was. */
 export function mirrorChange(doc: Doc, index: number, change: MirrorChange): Doc {
@@ -73,6 +74,11 @@ export function mirrorChange(doc: Doc, index: number, change: MirrorChange): Doc
   if (to === null) return doc;
   if (change.kind === 'patch') return withPatch(doc, to, change.row, change.field, patchOf(doc, index)[change.row]?.[change.field] ?? '');
   if (change.kind === 'marker') return withMarker(doc, to, partnerSide(doc, index, to, change.side), markerOf(doc, index, change.side));
+  if (change.kind === 'motor') {
+    const side = partnerSide(doc, index, to, change.side);
+    const next = typedMotor(doc.motors[to]?.[side], change.field, doc.motors[index]?.[change.side]?.[change.field] ?? '');
+    return { ...doc, motors: withArray(doc.motors, to, withSide(doc.motors[to], side, next)) };
+  }
   if (change.kind === 'depth') return withDepth(doc, to, depthOf(doc, index));
   return withOffset(doc, to, doc.offsets[index] ?? '');
 }

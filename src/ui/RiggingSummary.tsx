@@ -1,3 +1,5 @@
+import { MOTOR_COLUMNS, type Motor, type MotorField, type MotorRef } from '../engine/motor-patch';
+import { PatchInput } from './ArrayCard';
 import type { XAxis } from '../engine/x-axis';
 import { EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, extraTableRows, extrasUsed, mirrorWeightNotes, pickupTableRows, weightTableColumns, weightTableRows, type FixationRow, type RiggingRow, type RiggingWeight } from '../engine/sheet';
 import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE } from '../engine/extra-points';
@@ -7,7 +9,17 @@ import { RatingCell } from '../print/RatingCell';
 import { summaryRatingNotes } from '../print/small-print';
 import { NOT_STATED } from './format';
 
-export function RiggingSummary({ rows, weights = [], fixations = [], points = [], bridges, bridgeWeights, xAxis }: {
+/** The motor patch of the summary: what each pickup has, and how a box is typed. Left out when Settings has it off. */
+export interface MotorPatchProps {
+  of: (ref: MotorRef) => Motor;
+  onChange: (ref: MotorRef, field: MotorField, value: string) => void;
+  locked: boolean;
+}
+
+export function RiggingSummary({ motor, pointRefs = [], rows, weights = [], fixations = [], points = [], bridges, bridgeWeights, xAxis }: {
+  motor?: MotorPatchProps | undefined;
+  /** Where the motor patch of each row of `points` is kept. */
+  pointRefs?: readonly MotorRef[];
   /** The added X axis: as the origin, the Y figures given here are already counted from it, and a line says so. */
   xAxis?: XAxis | null; rows: readonly RiggingRow[]; weights?: readonly RiggingWeight[]; fixations?: readonly FixationRow[]; points?: readonly string[][]; bridges?: BridgeTable; bridgeWeights?: BridgeTable }) {
   const used = extrasUsed(rows);
@@ -32,6 +44,7 @@ export function RiggingSummary({ rows, weights = [], fixations = [], points = []
                     {h}
                   </th>
                 ))}
+                <MotorHeads motor={motor} />
               </tr>
             </thead>
             <tbody>
@@ -46,6 +59,7 @@ export function RiggingSummary({ rows, weights = [], fixations = [], points = []
                       </td>
                     ),
                   )}
+                  <MotorCells motor={motor} at={rows[i] ? { kind: 'array', index: rows[i].arrayIndex, side: rows[i].side } : undefined} label={`${r[1]} ${r[2]}`} />
                 </tr>
               ))}
             </tbody>
@@ -98,6 +112,7 @@ export function RiggingSummary({ rows, weights = [], fixations = [], points = []
                     {h}
                   </th>
                 ))}
+                <MotorHeads motor={motor} />
               </tr>
             </thead>
             <tbody>
@@ -109,6 +124,7 @@ export function RiggingSummary({ rows, weights = [], fixations = [], points = []
                       {v}
                     </td>
                   ))}
+                  <MotorCells motor={motor} at={pointRefs[i]} label={r[0] ?? ''} />
                 </tr>
               ))}
             </tbody>
@@ -126,6 +142,7 @@ export function RiggingSummary({ rows, weights = [], fixations = [], points = []
                     {h}
                   </th>
                 ))}
+                <MotorHeads motor={motor} />
               </tr>
             </thead>
             <tbody>
@@ -137,6 +154,7 @@ export function RiggingSummary({ rows, weights = [], fixations = [], points = []
                       {k === 0 ? <BridgeCell cell={v} note={bridges.notes?.[i]} /> : v}
                     </td>
                   ))}
+                  <MotorCells motor={motor} at={bridges.refs?.[i]} label={r[0] ?? ''} />
                 </tr>
               ))}
             </tbody>
@@ -232,6 +250,32 @@ export function RiggingSummary({ rows, weights = [], fixations = [], points = []
         </p>
       ))}
     </section>
+  );
+}
+
+const MotorHeads = ({ motor }: { motor: MotorPatchProps | undefined }) =>
+  motor ? (
+    <>
+      {MOTOR_COLUMNS.map((h) => (
+        <th key={h} scope="col" className="n">
+          {h}
+        </th>
+      ))}
+    </>
+  ) : null;
+
+/** The two boxes of one pickup's motor patch, coloured for a single digit as on the cards. */
+function MotorCells({ motor, at, label }: { motor: MotorPatchProps | undefined; at: MotorRef | undefined; label: string }) {
+  if (!motor || !at) return null;
+  const value = motor.of(at);
+  return (
+    <>
+      {(['feeder', 'way'] as const).map((field) => (
+        <td key={field} className="patch-cell">
+          <PatchInput label={`Motor ${field}, ${label}`} value={value[field]} disabled={motor.locked} onChange={(v) => motor.onChange(at, field, v)} />
+        </td>
+      ))}
+    </>
   );
 }
 

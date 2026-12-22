@@ -124,11 +124,11 @@ The rigging summary lists every pickup and every fixation position of the arrays
 
 ## Saved files
 
-A saved file is JSON in the format `arraysheet/32` (`FORMAT_VERSION` in `src/schema/array-file.ts`). It holds:
+A saved file is JSON in the format `arraysheet/33` (`FORMAT_VERSION` in `src/schema/array-file.ts`). It holds:
 
 - the report as read from the PDF (not the PDF), with the tuning of each array inside it, and the problems found
 - the show details, including the label prefixes, the grid size, the Amp IP prefix (shown or not, and its text), the choice to show the CL on the plot, the X axis of the plot, the cloud link and the logo
-- for each array, by position in the report: one build level offset, print choice, card title, note, deleted choice, pair of pickup symbols, pair of additional weights, pickup to max depth, cable patch (feeder, way, Amp IP and output for each enclosure), cart choice and rigging plot choice
+- for each array, by position in the report: one build level offset, print choice, card title, note, deleted choice, pair of pickup symbols, pair of additional weights, pickup to max depth, motor patch, cable patch (feeder, way, Amp IP and output for each enclosure), cart choice and rigging plot choice
 - whether the plot prints, and whether it shows the Position dots and the outlines
 - the table of cart sizes and the value written for each of the four plot symbols
 - the venue underlay (or null), the auto cable picks, the custom points and the cable bridges
@@ -140,7 +140,7 @@ Every opened file is treated as untrusted. In order, it must pass the size limit
 
 ### The format steps
 
-Each version has a migration to the next in `src/files/migrations.ts`. There are thirty-one steps, from version 1 to version 32. A step that changes nothing in an older file still exists, because it makes an older copy of the app refuse the newer version rather than open it and drop what it does not know.
+Each version has a migration to the next in `src/files/migrations.ts`. There are thirty-two steps, from version 1 to version 33. A step that changes nothing in an older file still exists, because it makes an older copy of the app refuse the newer version rather than open it and drop what it does not know.
 
 - Version 2 added the print choices. A version 1 file printed every array, so the step chooses every array for printing.
 - Version 3 added the venue. The step gives an older file an empty venue.
@@ -171,6 +171,7 @@ Each version has a migration to the next in `src/files/migrations.ts`. There are
 - Version 29 added an Amp IP and an Output to each row of the cable patch (`ip` and `output`), the Amp IP prefix to the show details (`amp_ip_prefix_show`, default false, and `amp_ip_prefix`, default `192.168.`) and the Show CL on the plot choice (`show_cl`, default true). The step gives every row a blank `ip` and `output` and the job the defaults, so an older file opens with them blank, the prefix off and the CL on. It raises no note, and `older-files.ts` skips the notes of the step to format 28 for a file of version 28 or later. An older copy of the app would drop them when it saved, so it refuses version 29 files.
 - Version 30 added the Settings tick that shows the Amp IP and Output columns (`amp_show`, default false). The step turns it on for a file that has an `ip` or `output` typed, because those printed before, and leaves it off otherwise. With it off the screen card and the printed outputs have neither column, what was typed is kept in the file, and the prefix controls in Settings are greyed out. An older copy of the app would drop the field, so it refuses version 30 files.
 - Version 32 added `mirror_auto` (default false), the Settings tick that writes each change on a card to its exact mirror (`src/files/mirror-copy.ts`).
+- Version 33 added the motor patch of the rigging summary: `job.motor_show` (default false), `motor_patch` with a feeder and a way for the front and rear pickup of each array, and optional `motor` and `twin_motor` on a cable pick and a bridge pickup, `motor` on a custom point. The step gives an older file the tick off and blank array patches (`src/engine/motor-patch.ts`, `src/files/motor.ts`).
 - Version 31 added the X axis of the plot (`x_axis_show`, default false, `x_axis_y`, a figure in metres or blank, `x_axis_label`, up to 20 characters, and `x_axis_origin`, default false). The step gives an earlier file those defaults. `src/engine/x-axis.ts` holds the one translation: the saved figures, pickup numbering, cable picks, cable bridges and mirror pairing stay on Soundvision values, and a Y is moved only where it is printed or typed (`ShiftedInput` for the boxes). An older copy of the app refuses version 31 files.
 
 In every case an older copy of the app would have dropped the new data when it saved, so it refuses the new version. A date that is not a real date is left blank with a notice on opening, as the show date is, and a new revision starts without either. Every output takes the approval line from `approvalOf` in `src/files/approval.ts`. It is blank on a Draft whatever is typed, and says it on Issued. The typed values stay in the file and in the boxes.

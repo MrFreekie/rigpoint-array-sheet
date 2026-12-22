@@ -128,7 +128,7 @@ describe('Settings', () => {
     expect(buttons.map((b) => b.replace(/<[^>]*>/g, '').replace('<', ''))).toEqual(expect.arrayContaining(['Reset to the usual sizes']));
     const inputs = out.match(/<input[^>]*disabled=""/g) ?? [];
     // Every size field (the report's types), the four symbol fields, the four label prefixes, the grid size, the side labels tick, the Show CL tick, the logo picture, the Amp IP and Output tick, the Amp IP prefix tick and box, and the copy to mirror tick. The mirrors tick stays on: it is a view choice.
-    expect(inputs.length).toBe(fields + 4 + 4 + 1 + 1 + 1 + 1 + 1 + 2 + 1);
+    expect(inputs.length).toBe(fields + 4 + 4 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 1);
     expect(out).toMatch(/<input[^>]*disabled=""[^>]*maxLength="16"[^>]*value="192\.168\."/);
     expect(out).not.toMatch(/<input type="checkbox"(?![^>]*disabled)[^>]*>(?=<span>Show the Amp IP prefix)/);
     expect(out).not.toMatch(/<input type="checkbox"(?![^>]*disabled)[^>]*>(?=<span>Show Amp IP and Output)/);

@@ -104,7 +104,7 @@ describe('a point far from the arrays', () => {
       { ...newCustomPoint(), x: '2000', y: '0' },
     ]);
     const content = plotContent(doc, sheetModel(doc, false))!;
-    const pick = { label: 'CP1', kind: 'cable' as const, at: { x: 500, y: 0 }, shape: 'half' as const, weight: null, notes: '', madeFrom: 'PA1/PA2', guides: [[{ x: 0, y: 10.62 }, { x: 500, y: 0 }]] as [{ x: number; y: number }, { x: number; y: number }][] };
+    const pick = { ref: { kind: 'pick' as const, i: 0, twin: false }, label: 'CP1', kind: 'cable' as const, at: { x: 500, y: 0 }, shape: 'half' as const, weight: null, notes: '', madeFrom: 'PA1/PA2', guides: [[{ x: 0, y: 10.62 }, { x: 500, y: 0 }]] as [{ x: number; y: number }, { x: number; y: number }][] };
     const page = layoutPlotPages({ ...content, extras: [...(content.extras ?? []), pick], footer: () => '' }, estimateWidth)[0]!;
     // The plot does not fit, so the arrays are left off, but the pick is in the frame.
     expect(page.plan!.keptArrays).toEqual([]);

@@ -112,9 +112,9 @@ Arrays that are exact mirror images of each other show once, whether the mirror 
 
 Only the Soundvision report decides which arrays are mirror images. What you typed on an array, such as its title, note, build level offset, cable patch or carts, never splits a pair. The card that stands for a pair shows and prints its own title, note, offset, patch and carts. What you typed on the other array is kept in the file but not printed. Choose Show them to see, edit and print the other array on its own card. If the shown card has no build level offset of its own, it uses the one typed on its partner.
 
-Copy to mirror is a button on each card that has a mirror image. It copies the feeder, way, output, plot symbols, pickup to max depth and build level offset to the other array and replaces what is there, without asking and with no undo. An empty box, a symbol left at 1 t and a figure shown in red are not copied. Where the report names the pickups left and right, the front and rear symbols change places to suit the mirror. The Amp IP, title, note and carts stay as they are. An additional weight needs no copy, because it already applies to both sides.
+Copy to mirror is a button on each card that has a mirror image. It copies the feeder, way, output, plot symbols, pickup to max depth and build level offset to the other array and replaces what is there, without asking and with no undo. An empty box, a symbol left at 1 t and a figure shown in red are not copied. Where the report names the pickups left and right, the front and rear symbols change places to suit the mirror. The Amp IP, title, note and carts stay as they are, and so does the motor patch in the rigging summary. An additional weight needs no copy, because it already applies to both sides.
 
-Settings also has Copy changes to the mirror as I type, off to begin with and saved in the file. While it is ticked, each change to one of those items is written to the other array, including clearing a box. Ticking it copies nothing that is already typed, so use the button for that. Restoring a deleted array or updating from a newer PDF does not copy again. A read-only file has no button.
+Settings also has Copy changes to the mirror as I type, off to begin with and saved in the file. While it is ticked, each change to one of those items is written to the other array, including clearing a box. The motor patch of an array pickup is written to the matching pickup of the other array as you type it. Ticking it copies nothing that is already typed, so use the button for that. Restoring a deleted array or updating from a newer PDF does not copy again. A read-only file has no button.
 
 An azimuth of 180 and an azimuth of -180 are the same heading, so two arrays that both face 180 can be a pair. Soundvision names the copies it makes with YZ Sym of or XZ Sym of in front of a group name, and that prefix is ignored when two arrays are compared. Everything else must match exactly, so two arrays that differ only in the text of their Configuration, such as a left and a right high frequency setting, are not paired. A front to back pair is only found when the arrays have no fixations and the same Panflex figures.
 
@@ -200,6 +200,8 @@ The rigging summary is the last page, and it is also on screen below the plot. I
 - The heading of the summary has three rows: the status, show, venue and show date; then the Soundvision Z zero on a row of its own (Soundvision Z zero: and what you typed); then the system engineer and company (System engineer: Sam · Acme Audio), left out when neither is typed. The plot keeps its single line.
 - Bridge weights and Cable bridges and pickups appear when you have typed cable bridges (see Cable bridges).
 - Auto cable picks and custom points appears when you have added any (see Auto cable picks and custom points).
+
+Tick Motor patching in the rigging summary in Settings to add a Feeder and a Way to each pickup of three tables: the array pickup points, the auto cable picks and custom points, and the cable bridges and pickups. Each takes up to 6 characters, and a single digit shows as a colour, as on the cards. Type them in the table on screen. They print on the summary and in the PDF, with empty boxes to write in where nothing is typed, and they are not on the plot or in the DXF. A value stays with its pickup when point numbers change. A mirrored cable pick or bridge has its own values on each side. Turning the tick off hides the columns and keeps what you typed. An Issued file cannot be changed.
 
 The rigging summary never changes what the report states. Its pickup table keeps the report's load. The sum of an additional weight to the report's figures is the one place the app adds loads, and it adds only what you typed. The header of the summary shows the file's status and revision.
 
@@ -307,6 +309,7 @@ The Settings button opens a box with the choices that belong to the whole job an
 - Logo: the picture printed on the cards and the plot.
 - Display: the tick that shows the exact mirror images too.
 - Mirrored arrays: the tick that copies changes to the mirror as you type.
+- Motor patching: the tick that adds Feeder and Way to the pickups in the rigging summary (off for a new sheet).
 
 The Origin (P0) note and the venue are not in Settings. They are in the row under the rigging plot preview, with Print rigging plot and Download DXF.
 

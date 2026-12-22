@@ -2,8 +2,9 @@
 // browser): one pocket card, and the rigging summary page. pdf-export.ts draws them with pdf-lib.
 // Sizes match the print stylesheet, so the downloaded PDF and the printed sheet look alike.
 
+import { motorTable, type Motor } from '../engine/motor-patch';
 import { BRIDGE_NOTE_COLOUR, BRIDGE_NOTE_PT, BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_TITLE, splitBridgeNote, type BridgeTable } from '../engine/cable-bridges';
-import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE, POINT_TABLE_WIDTHS_MM } from '../engine/extra-points';
+import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE, POINT_TABLE_MOTOR_WIDTHS_MM, POINT_TABLE_WIDTHS_MM } from '../engine/extra-points';
 import { splitRatingSign, EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, EXTRA_TABLE_WIDTHS_MM, extraTableRows, extrasUsed, mirrorWeightNotes, pickupTableRows, weightTableColumns, weightTableRows, weightTableWidthsMm, type FixationRow, type RiggingRow, type RiggingWeight } from '../engine/sheet';
 import { CLOUD_LINK_HEADING, CLOUD_LINK_LABEL } from '../files/cloud-url';
 import { showDateText } from '../files/show-date';
@@ -228,6 +229,8 @@ export const RIGGING_PICKUP_COLUMNS = ['Point', 'Array', 'Pickup', 'Position no.
 export const RIGGING_FIXATION_COLUMNS = ['Array', 'Fixation', 'X (m)', 'Y (m)', 'Z (m)'];
 /** Column widths on the 192 mm rigging page; the print stylesheet's tables use the same shares. */
 export const RIGGING_PICKUP_WIDTHS_MM = [13, 55, 13, 17.5, 12, 12, 12, 24, 33.5];
+/** The same columns when the motor patch takes 28 mm at the end. */
+export const RIGGING_PICKUP_MOTOR_WIDTHS_MM = [13, 27, 13, 17.5, 12, 12, 12, 24, 33.5];
 /** The columns of the Soundvision Array Pickup Points table that are left aligned: Array and Pickup. Every other column is centred. */
 export const RIGGING_PICKUP_LEFT_COLUMNS = [1, 2];
 /** Where the Array column sits in the Rigging Points table. */
@@ -320,6 +323,8 @@ interface RiggingInput {
   notes: string;
   /** True when a value ending in a star is on the page, so the footnotes say what the star means. */
   typedValues?: boolean;
+  /** The motor patch of each row of the three tables of pickups, in their order. Left out when Settings has it off. */
+  motors?: { pickups: readonly Motor[]; points: readonly Motor[]; bridges: readonly Motor[] };
   /** The line an Issued sheet prints under the heading, at the same size as the line above it, or blank. */
   statusLine?: string;
   /** Dark squares of the QR code, and the address it holds. */
@@ -396,6 +401,16 @@ export function layoutRiggingPage(input: RiggingInput, measure: Measure, widthMm
       if (header) ops.push({ op: 'rect', x: 0, y, w: W, h: rowH, fill: '#e4e4e4', stroke: null, lineWidth: 0 });
       cells.forEach((cellText, i) => {
         const left = isLeft(i);
+        // A feeder or way that is a single digit is a colour chip, and a blank one is the white box to write in, as on the cards.
+        const chip = header ? null : patchChip(heads[i] ?? '', cellText);
+        if (chip) {
+          const cw = mm(PATCH_CHIP.widthMm);
+          const cx = ((xs[i] ?? 0) + (xs[i + 1] ?? W)) / 2;
+          const height = Math.min(PATCH_CHIP.heightPt, rowH - 1.5);
+          ops.push({ op: 'rect', x: cx - cw / 2, y: y + (rowH - height) / 2, w: cw, h: height, fill: chip.fill, stroke: chip.outline, lineWidth: chip.outline ? mm(PATCH_CHIP.outlineMm) : 0 });
+          if (cellText !== '') ops.push(textOp(cx, y + (compact ? 0.5 : 2), cellText, size, { bold: true, align: 'center', color: chip.text }));
+          return;
+        }
         const { over, text } = header ? { over: false, text: cellText } : splitRatingSign(cellText);
         const room = ((xs[i + 1] ?? W) - (xs[i] ?? 0)) / PT_PER_MM;
         const textY = y + (compact ? 0.5 : 2);
@@ -431,19 +446,18 @@ export function layoutRiggingPage(input: RiggingInput, measure: Measure, widthMm
     body.forEach((r, i) => row(r, false, notes[i] ?? ''));
   };
 
+  /** A table of pickups with the motor patch at its end, when there is one. */
+  const patched = (columns: readonly string[], widthsMm: readonly number[], rows: readonly (readonly string[])[], narrowMm: readonly number[], motors: readonly Motor[] | undefined) =>
+    motors ? motorTable(columns, narrowMm, rows, motors) : { columns: [...columns], widthsMm: [...widthsMm], rows: rows.map((r) => [...r]) };
+
   if (input.rows.length === 0) {
     ops.push(textOp(0, y, 'No flown array in this report has a pickup position.', 7));
     y += 7 * 1.5;
   } else {
     ops.push(textOp(0, y, 'Soundvision Array Pickup Points', 7, { bold: true }));
     y += 7 * 1.4;
-    table(
-      RIGGING_PICKUP_COLUMNS,
-      RIGGING_PICKUP_WIDTHS_MM,
-      pickupTableRows(input.rows, NOT_STATED),
-      true,
-      RIGGING_PICKUP_LEFT_COLUMNS,
-    );
+    const t = patched(RIGGING_PICKUP_COLUMNS, RIGGING_PICKUP_WIDTHS_MM, pickupTableRows(input.rows, NOT_STATED), RIGGING_PICKUP_MOTOR_WIDTHS_MM, input.motors?.pickups);
+    table(t.columns, t.widthsMm, t.rows, true, RIGGING_PICKUP_LEFT_COLUMNS);
   }
   const heading = (text: string) => {
     y += mm(6);
@@ -458,12 +472,14 @@ export function layoutRiggingPage(input: RiggingInput, measure: Measure, widthMm
   const points = input.points ?? [];
   if (points.length > 0) {
     heading(POINT_TABLE_TITLE);
-    table(POINT_TABLE_COLUMNS, POINT_TABLE_WIDTHS_MM, points.map((r) => [...r]), true, POINT_TABLE_LEFT_COLUMNS);
+    const t = patched(POINT_TABLE_COLUMNS, POINT_TABLE_WIDTHS_MM, points, POINT_TABLE_MOTOR_WIDTHS_MM, input.motors?.points);
+    table(t.columns, t.widthsMm, t.rows, true, POINT_TABLE_LEFT_COLUMNS);
   }
   const bridges = input.bridges;
   if (bridges && bridges.rows.length > 0) {
     heading(BRIDGE_TABLE_TITLE);
-    table(bridges.columns, bridges.widthsMm, bridges.rows.map((r) => [...r]), true, bridges.leftColumns, bridges.notes ?? []);
+    const t = patched(bridges.columns, bridges.widthsMm, bridges.rows, bridges.motorWidthsMm ?? bridges.widthsMm, input.motors?.bridges);
+    table(t.columns, t.widthsMm, t.rows, true, bridges.leftColumns, bridges.notes ?? []);
   }
   const weights = input.weights ?? [];
   if (weights.length > 0) {

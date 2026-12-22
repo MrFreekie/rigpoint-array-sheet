@@ -68,7 +68,7 @@ test('save, reopen, issue and lock', async ({ page }) => {
 
   const draft = await save(page);
   expect(savedName(draft.download)).toBe('Main stage.arraysheet.json');
-  expect(draft.json).toMatchObject({ format: 'arraysheet/32', status: 'draft', revision: '', revision_date: '' });
+  expect(draft.json).toMatchObject({ format: 'arraysheet/33', status: 'draft', revision: '', revision_date: '' });
   expect(draft.json['job']).toMatchObject({ show: 'Main stage', origin: 'Iron Line' });
   // The build level offset is typed for each array, and the file holds no offset for every array.
   expect(draft.json['job']).not.toHaveProperty('default_offset');
@@ -240,7 +240,7 @@ test('Approved by is typed beside the status, saved, printed beside the status o
   await page.locator('#job-revision').fill('Rev 1');
   await expect(page.getByTestId('approval-line')).toHaveText('Approved by Sam Example, 23/10/2026');
   const draft = await save(page);
-  expect(draft.json).toMatchObject({ format: 'arraysheet/32', approved_by: 'Sam Example', approved_on: '2026-10-23' });
+  expect(draft.json).toMatchObject({ format: 'arraysheet/33', approved_by: 'Sam Example', approved_on: '2026-10-23' });
   await openMenu(page);
   await page.getByRole('button', { name: 'New', exact: true }).click();
   await openJson(page, 'saved.arraysheet.json', draft.text);
@@ -835,7 +835,7 @@ test('a venue can be imported, shown by layer, replaced and removed, and it neve
 
   // It is saved in the file and comes back with the layer still off.
   const saved = await save(page);
-  expect((saved.json['format'] as string)).toBe('arraysheet/32');
+  expect((saved.json['format'] as string)).toBe('arraysheet/33');
   expect(saved.text).not.toContain('Label');
   await openJson(page, 'venue.arraysheet.json', saved.text);
   const again = (await openVenue(page)).getByTestId('venue-panel').getByRole('group', { name: /Layers to show/ });

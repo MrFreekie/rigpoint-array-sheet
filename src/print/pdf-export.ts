@@ -3,6 +3,7 @@
 // twice for A6 panels), then the rigging plot (a landscape drawing turned onto the sheet), then the rigging summary page.
 // Text uses the PDF's built-in Helvetica, so nothing is fetched and no font is embedded.
 
+import { motorOf } from '../files/motor';
 import type { PDFImage } from 'pdf-lib';
 import { fitInside, logoSize, type Size } from '../files/logo';
 import { PANEL_LOGO_MM } from './layout';
@@ -33,7 +34,7 @@ import {
 import { cardHeader, fitApproval, panelHeader, showName, statusWithApproval, type CardHeader } from './panel-header';
 import { PT_PER_MM, layoutPocketCard, layoutRiggingPage, ptToPx, riggingHeadLines, riggingNotes, typedValuesOnSummary, type Laid } from './pdf-layout';
 import { originShift, shiftRows, xAxisOf } from '../engine/x-axis';
-import { plotForPrint, pointLabelOf, pointRowsOf } from './plot-input';
+import { extraPointsOf, plotForPrint, pointLabelOf, pointRowsOf } from './plot-input';
 import { bridgeTable, bridgeWeightTable, cableBridges } from '../engine/cable-bridges';
 import { drawPlotOps, plotRect } from './plot-pdf';
 import { firstPageRows, layoutPlotPages, plotPageCount, plotRowCount, PRINT_PALETTE } from './plot-layout';
@@ -294,6 +295,9 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
       fixations: shiftRows(riggingFixations(model.sources, model.printedSources), originShift(xAxis)),
       xAxis,
       points: summaryPoints,
+      ...(doc.job.motorShow
+        ? { motors: { pickups: summaryRows.map((r) => motorOf(doc, { kind: 'array', index: r.arrayIndex, side: r.side })), points: extraPointsOf(doc, model).map((e) => motorOf(doc, e.ref)), bridges: (summaryBridges.refs ?? []).map((ref) => motorOf(doc, ref)) } }
+        : {}),
       bridges: summaryBridges,
       bridgeWeights: summaryBridgeWeights,
       subtitle: summaryHead[0] ?? '',

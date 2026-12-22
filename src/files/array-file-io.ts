@@ -1,6 +1,7 @@
 // Turning a document into a saved file and back. Opening is strict: the text is untrusted until
 // it has passed the size limit, the format check, any upgrade steps and the schema.
 
+import { cleanMotor, motorUsed, type ArrayMotors, type Motor } from '../engine/motor-patch';
 import { isShowDate } from './show-date';
 import { cloudUrlOf } from './cloud-url';
 import { BRIDGE_FIELD, savedAzimuth, savedCoord, savedLength, savedWidth } from '../engine/cable-bridges';
@@ -17,6 +18,12 @@ import { cartsOf, editKey, statusLocks, type Doc } from './doc';
 import { MAX_FILE_BYTES } from './limits';
 import { FileError, migrate } from './migrations';
 import { mendOlderFile } from './older-files';
+
+/** The patches of a point as the file holds them: cleaned, and left out when nothing is typed. */
+const savedMotorsOf = (motor: Motor | undefined, twin?: Motor): { motor?: Motor; twin_motor?: Motor } => ({ ...(motorUsed(motor) ? { motor: cleanMotor(motor) } : {}), ...(motorUsed(twin) ? { twin_motor: cleanMotor(twin) } : {}) });
+
+/** The patches of a saved point as the document holds them: left out when nothing was typed. */
+const motorsIn = (motor: Motor | undefined, twin?: Motor): { motor?: Motor; twinMotor?: Motor } => ({ ...(motorUsed(motor) ? { motor } : {}), ...(motorUsed(twin) ? { twinMotor: twin } : {}) });
 
 /** One line: a control character, a tab pasted into a box for one, is saved as a space, so the file always opens. */
 // eslint-disable-next-line no-control-regex
@@ -56,6 +63,7 @@ export function docToFile(doc: Doc, appVersion: string, now: Date): ArrayFile {
       prefix_cb: doc.job.prefixCb,
       prefix_custom: doc.job.prefixCustom,
       mirror_auto: doc.job.mirrorAuto,
+      motor_show: doc.job.motorShow,
       amp_show: doc.job.ampShow,
       amp_ip_prefix_show: doc.job.ampIpPrefixShow,
       amp_ip_prefix: oneLine(doc.job.ampIpPrefix),
@@ -81,6 +89,7 @@ export function docToFile(doc: Doc, appVersion: string, now: Date): ArrayFile {
     }),
     extra_weight: Array.from({ length: count }, (_, i) => ({ front: canonicalExtra(doc.extras[i]?.front ?? ''), rear: canonicalExtra(doc.extras[i]?.rear ?? '') })),
     max_depth_m: Array.from({ length: count }, (_, i) => canonicalDepth(doc.depths[i] ?? '')),
+    motor_patch: Array.from({ length: count }, (_, i) => ({ front: cleanMotor(doc.motors[i]?.front), rear: cleanMotor(doc.motors[i]?.rear) })),
     patch: Array.from({ length: count }, (_, i) => cleanPatchRows(fitPatch(doc.patches[i], doc.result.report.sources[i]?.cabinets.length ?? 0))),
     symbol_values: { two: symbolValue(doc.symbolValues, 'two'), one: symbolValue(doc.symbolValues, 'one'), half: symbolValue(doc.symbolValues, 'half'), quarter: symbolValue(doc.symbolValues, 'quarter') },
     cart_sizes: doc.cartSizes.map((c) => ({ type: c.type, size: c.size })),
@@ -91,8 +100,8 @@ export function docToFile(doc: Doc, appVersion: string, now: Date): ArrayFile {
     underlay: doc.underlay
       ? { layers: doc.underlay.layers.map((l) => ({ name: oneLine(l.name), hidden: l.hidden, shades: l.shades.map((sh) => ({ step: sh.step, edges: packEdges(sh.edges) })) })), offset_y: canonicalCoord(doc.underlay.offsetY) }
       : null,
-    cable_picks: doc.cablePicks.map((p) => ({ a: p.a ? { ...p.a } : null, b: p.b ? { ...p.b } : null, shape: p.shape, weight: canonicalExtra(p.weight), mirror: p.mirror, notes: p.notes })),
-    custom_points: doc.customPoints.map((p) => ({ name: p.name, x: canonicalCoord(p.x), y: canonicalCoord(p.y), z: canonicalCoord(p.z), shape: p.shape, weight: canonicalExtra(p.weight), notes: p.notes })),
+    cable_picks: doc.cablePicks.map((p) => ({ ...savedMotorsOf(p.motor, p.twinMotor), a: p.a ? { ...p.a } : null, b: p.b ? { ...p.b } : null, shape: p.shape, weight: canonicalExtra(p.weight), mirror: p.mirror, notes: p.notes })),
+    custom_points: doc.customPoints.map((p) => ({ ...savedMotorsOf(p.motor), name: p.name, x: canonicalCoord(p.x), y: canonicalCoord(p.y), z: canonicalCoord(p.z), shape: p.shape, weight: canonicalExtra(p.weight), notes: p.notes })),
     cable_bridges: doc.cableBridges.map((b) => ({
       x: savedCoord(b.x),
       y: savedCoord(b.y),
@@ -104,7 +113,7 @@ export function docToFile(doc: Doc, appVersion: string, now: Date): ArrayFile {
       weight: canonicalExtra(b.weight),
       shape: b.shape,
       mirror: b.mirror,
-      pickups: b.pickups.map((p) => ({ extra: canonicalExtra(p.extra) })),
+      pickups: b.pickups.map((p) => ({ ...savedMotorsOf(p.motor, p.twinMotor), extra: canonicalExtra(p.extra) })),
     })),
     report: doc.result.report,
     problems: doc.result.problems,
@@ -282,6 +291,10 @@ export function openFileText(text: string, fileName: string | null, unsavedCopy 
   f.max_depth_m.forEach((t, i) => {
     if (t !== '') depths[i] = t;
   });
+  const motors: Record<number, ArrayMotors> = {};
+  f.motor_patch.forEach(({ front, rear }, i) => {
+    if (motorUsed(front) || motorUsed(rear)) motors[i] = { ...(motorUsed(front) ? { front } : {}), ...(motorUsed(rear) ? { rear } : {}) };
+  });
   const patches: Record<number, PatchRow[]> = {};
   f.patch.forEach((rows, i) => {
     if (patchUsed(rows)) patches[i] = rows;
@@ -313,6 +326,7 @@ export function openFileText(text: string, fileName: string | null, unsavedCopy 
       prefixCb: f.job.prefix_cb,
       prefixCustom: f.job.prefix_custom,
       mirrorAuto: f.job.mirror_auto,
+      motorShow: f.job.motor_show,
       ampShow: f.job.amp_show,
       ampIpPrefixShow: f.job.amp_ip_prefix_show,
       ampIpPrefix: f.job.amp_ip_prefix,
@@ -350,12 +364,13 @@ export function openFileText(text: string, fileName: string | null, unsavedCopy 
     depths,
     symbolValues: Object.fromEntries(SHAPES.map((shape) => [shape, f.symbol_values[shape]])) as SymbolValues,
     patches,
+    motors,
     underlay,
     cartSizes: f.cart_sizes.map((c) => ({ type: c.type, size: c.size })),
     carts,
-    cablePicks: f.cable_picks.map((p) => ({ a: p.a ? { ...p.a } : null, b: p.b ? { ...p.b } : null, shape: p.shape, weight: p.weight, mirror: p.mirror, notes: p.notes })),
-    customPoints: f.custom_points.map((p) => ({ ...p })),
-    cableBridges: f.cable_bridges.map((b) => ({ ...b, pickups: b.pickups.map((p) => ({ ...p })) })),
+    cablePicks: f.cable_picks.map((p) => ({ ...motorsIn(p.motor, p.twin_motor), a: p.a ? { ...p.a } : null, b: p.b ? { ...p.b } : null, shape: p.shape, weight: p.weight, mirror: p.mirror, notes: p.notes })),
+    customPoints: f.custom_points.map(({ motor, ...p }) => ({ ...p, ...motorsIn(motor) })),
+    cableBridges: f.cable_bridges.map((b) => ({ ...b, pickups: b.pickups.map(({ motor, twin_motor, ...p }) => ({ ...p, ...motorsIn(motor, twin_motor) })) })),
   };
   doc.savedKey = editKey(doc);
   const warnings = [
