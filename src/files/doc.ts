@@ -58,6 +58,8 @@ export interface Job {
   xAxisY: string;
   xAxisLabel: string;
   xAxisOrigin: boolean;
+  /** True when each change on a card is also written to its exact mirror (src/files/mirror-copy.ts). */
+  mirrorAuto: boolean;
   /** Whether the cards have the Amp IP and Output columns. */
   ampShow: boolean;
   ampIpPrefixShow: boolean;
@@ -163,7 +165,7 @@ export interface PlotShow {
 /** What a new document's rigging plot shows: the array outlines, without the Position dots. */
 const SHOW_NEW: PlotShow = { position: false, outlines: true };
 
-export const EMPTY_JOB: Job = { show: '', venue: '', engineer: '', company: '', zAxisZero: '', origin: '', sideLabels: true, gridM: GRID_DEFAULT_M, notes: '', showDate: '', cloudUrl: '', prefixPa: PREFIXES_DEFAULT.pa, prefixCp: PREFIXES_DEFAULT.cp, prefixCb: PREFIXES_DEFAULT.cb, prefixCustom: PREFIXES_DEFAULT.custom, showCl: true, xAxisShow: false, xAxisY: '', xAxisLabel: '', xAxisOrigin: false, ampShow: false, ampIpPrefixShow: false, ampIpPrefix: AMP_PREFIX_DEFAULT, logo: '' };
+export const EMPTY_JOB: Job = { show: '', venue: '', engineer: '', company: '', zAxisZero: '', origin: '', sideLabels: true, gridM: GRID_DEFAULT_M, notes: '', showDate: '', cloudUrl: '', prefixPa: PREFIXES_DEFAULT.pa, prefixCp: PREFIXES_DEFAULT.cp, prefixCb: PREFIXES_DEFAULT.cb, prefixCustom: PREFIXES_DEFAULT.custom, showCl: true, xAxisShow: false, xAxisY: '', xAxisLabel: '', xAxisOrigin: false, mirrorAuto: false, ampShow: false, ampIpPrefixShow: false, ampIpPrefix: AMP_PREFIX_DEFAULT, logo: '' };
 
 export function newDoc(result: ParseResult, sourceName: string): Doc {
   return {
@@ -375,6 +377,11 @@ export function withExtra(doc: Doc, index: number, side: PickupSide, text: strin
   const rest = Object.fromEntries(Object.entries(doc.extras).filter(([i]) => Number(i) !== index));
   const empty = now.front.trim() === '' && now.rear.trim() === '';
   return { ...doc, extras: empty ? rest : { ...rest, [index]: now } };
+}
+
+/** Type the build level offset of one array. A read-only file cannot change it. */
+export function withOffset(doc: Doc, index: number, text: string): Doc {
+  return doc.locked ? doc : { ...doc, offsets: { ...doc.offsets, [index]: text } };
 }
 
 /** The pickup to max depth typed for an array, as text. Blank when none. */

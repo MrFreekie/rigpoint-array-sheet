@@ -241,6 +241,12 @@ export const MIGRATIONS: Record<number, Migration> = {
     const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
     return { ...file, ...(isObject(job) ? { job: { ...job, x_axis_show: false, x_axis_y: '', x_axis_label: '', x_axis_origin: false } } : {}) };
   },
+  // 32 added the Settings tick that writes each change to the exact mirror. Off for every earlier file.
+  31: (file) => {
+    const job = file['job'];
+    const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+    return { ...file, ...(isObject(job) ? { job: { ...job, mirror_auto: false } } : {}) };
+  },
 };
 
 export function migrate(

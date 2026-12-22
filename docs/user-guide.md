@@ -112,6 +112,10 @@ Arrays that are exact mirror images of each other show once, whether the mirror 
 
 Only the Soundvision report decides which arrays are mirror images. What you typed on an array, such as its title, note, build level offset, cable patch or carts, never splits a pair. The card that stands for a pair shows and prints its own title, note, offset, patch and carts. What you typed on the other array is kept in the file but not printed. Choose Show them to see, edit and print the other array on its own card. If the shown card has no build level offset of its own, it uses the one typed on its partner.
 
+Copy to mirror is a button on each card that has a mirror image. It copies the feeder, way, output, plot symbols, pickup to max depth and build level offset to the other array and replaces what is there, without asking and with no undo. An empty box, a symbol left at 1 t and a figure shown in red are not copied. Where the report names the pickups left and right, the front and rear symbols change places to suit the mirror. The Amp IP, title, note and carts stay as they are. An additional weight needs no copy, because it already applies to both sides.
+
+Settings also has Copy changes to the mirror as I type, off to begin with and saved in the file. While it is ticked, each change to one of those items is written to the other array, including clearing a box. Ticking it copies nothing that is already typed, so use the button for that. Restoring a deleted array or updating from a newer PDF does not copy again. A read-only file has no button.
+
 An azimuth of 180 and an azimuth of -180 are the same heading, so two arrays that both face 180 can be a pair. Soundvision names the copies it makes with YZ Sym of or XZ Sym of in front of a group name, and that prefix is ignored when two arrays are compared. Everything else must match exactly, so two arrays that differ only in the text of their Configuration, such as a left and a right high frequency setting, are not paired. A front to back pair is only found when the arrays have no fixations and the same Panflex figures.
 
 ### Deleting an array
@@ -302,6 +306,7 @@ The Settings button opens a box with the choices that belong to the whole job an
 - Rigging plot: the Grid size, the tick for the side labels, the tick for CL (on to start with), the X axis (off to start with), the Label prefixes and the four Symbols with the value written for each.
 - Logo: the picture printed on the cards and the plot.
 - Display: the tick that shows the exact mirror images too.
+- Mirrored arrays: the tick that copies changes to the mirror as you type.
 
 The Origin (P0) note and the venue are not in Settings. They are in the row under the rigging plot preview, with Print rigging plot and Download DXF.
 

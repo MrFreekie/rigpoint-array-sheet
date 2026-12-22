@@ -605,11 +605,9 @@ describe('ArrayCard Amp IP and Output', () => {
     expect(html).toContain(q('"12." cannot be used'));
   });
 
-  it('says what prefix the cards print, only when Settings ticks it, and shows the full text in the tooltip of an Amp IP that is used', () => {
-    expect(card('KARA II L Main')).not.toContain('amp-ip-prefix-note');
+  it('does not repeat the prefix under the table, and shows the full text in the tooltip of an Amp IP that is used', () => {
     const html = card('KARA II L Main', a, { ampPrefix: '192.168.', patch: patch({ 1: { ip: '1.12' } }) });
-    expect(html).toContain('data-testid="amp-ip-prefix-note"');
-    expect(html).toContain('192.168. in small type before each Amp IP');
+    expect(html).not.toContain('in small type before each Amp IP');
     expect(html).toContain('title="192.168.1.12"');
   });
 

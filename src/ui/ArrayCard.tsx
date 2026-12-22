@@ -42,6 +42,8 @@ interface Props {
   mirrorOf?: string | undefined;
   /** The other array of the pair this card is in, whether or not the mirror image is shown. A weight typed on the array shown applies to both. */
   pairedWith?: string | undefined;
+  /** Copies what is typed on this card to its exact mirror. Given only when there is one and the file can change. */
+  onCopyMirror?: (() => void) | undefined;
   onOffset: (text: string) => void;
   /** The title the person typed for this card, or blank to use the name in the report. */
   titleText: string;
@@ -85,7 +87,7 @@ interface Props {
   startEditing?: boolean | undefined;
 }
 
-export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset, coversMirror, mirrorOf, pairedWith, zAxisZero, offsetInUse = false, locked, onImage, onShare, printed, onPrinted, onPlot, onOnPlot, onDelete, titleText, reportName, onTitle, note, onNote, markers, onMarker, extras, onExtra, depth, onDepth, symbolValues, patch, onPatch, ampPrefix = '', ampShow = false, xAxis, carts, onCartBreak, onCartReset, startEditing }: Props) {
+export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset, coversMirror, mirrorOf, pairedWith, onCopyMirror, zAxisZero, offsetInUse = false, locked, onImage, onShare, printed, onPrinted, onPlot, onOnPlot, onDelete, titleText, reportName, onTitle, note, onNote, markers, onMarker, extras, onExtra, depth, onDepth, symbolValues, patch, onPatch, ampPrefix = '', ampShow = false, xAxis, carts, onCartBreak, onCartReset, startEditing }: Props) {
   const id = useId();
   const [editing, setEditing] = useState(startEditing === true);
   // The row whose Amp IP box has the focus: a start such as 12. is not judged until the person leaves the box.
@@ -113,6 +115,11 @@ export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset,
                 <path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" fill="currentColor" />
               </svg>
             </button>
+            {onCopyMirror ? (
+              <button type="button" className="button" onClick={onCopyMirror} aria-label={`Copy ${c.name} to its mirror, ${pairedWith}`} title={`Copy feeder, way, output, symbols, depth and offset to ${pairedWith}`}>
+                Copy to mirror
+              </button>
+            ) : null}
             {onImage ? (
               <button type="button" className="button" onClick={onImage} aria-label={`Save ${c.name} as an image`}>
                 Save image
@@ -358,11 +365,6 @@ export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset,
               </li>
             ))}
           </ul>
-        )}
-        {!ampShow || ampPrefix === '' ? null : (
-          <p className="field-hint" data-testid="amp-ip-prefix-note">
-            The printed cards put {ampPrefix} in small type before each Amp IP. Change it in Settings.
-          </p>
         )}
         </>
       )}

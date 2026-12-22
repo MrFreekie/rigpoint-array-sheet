@@ -1,3 +1,4 @@
+import { copyToMirror, mirrorChange } from '../files/mirror-copy';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import type { PatchField } from '../engine/patch';
@@ -31,7 +32,7 @@ import { FOCUS_RETURN } from './Dialog';
 import type { CartSize } from '../engine/carts';
 import type { Shape } from '../engine/markers';
 import type { Underlay } from '../engine/underlay';
-import { fileTitle, issuedUnsaved, newDoc, showTitle, STATUS_LABELS, updatedDoc, visibleProblems, markerOf, withCartBreak, withCartReset, withCartSizes, withDeleted, settleDocWeights, withDepth, depthOf, withExtra, withPatch, withLayerHidden, withMarker, withNote, plotShown, withOnPlot, withPlotPrinted, withPlotShow, withPrinted, withSymbolValue, withSymbolValuesReset, withTitle, withUnderlay, withIssuedDate, withRevision, withCablePicks, withCableBridges, withCustomPoints, type Doc, type Job, type PlotShow, type Status } from './document';
+import { fileTitle, issuedUnsaved, newDoc, showTitle, STATUS_LABELS, updatedDoc, visibleProblems, markerOf, withCartBreak, withCartReset, withCartSizes, withDeleted, settleDocWeights, withDepth, depthOf, withExtra, withPatch, withLayerHidden, withMarker, withNote, plotShown, withOnPlot, withPlotPrinted, withPlotShow, withPrinted, withSymbolValue, withSymbolValuesReset, withTitle, withUnderlay, withIssuedDate, withRevision, withCablePicks, withCableBridges, withCustomPoints, withOffset, displayName, type Doc, type Job, type PlotShow, type Status } from './document';
 import { JobForm, REVISION_INPUT_ID } from './JobForm';
 import { NotesPanel } from './NotesPanel';
 import { reportFromFile } from './load-report';
@@ -571,8 +572,7 @@ export function App() {
   }
 
   const patchJob = (patch: Partial<Job>) => setDoc((d) => (d && !d.locked ? { ...d, job: { ...d.job, ...patch } } : d));
-  const setOffset = (index: number, text: string) =>
-    setDoc((d) => (d && !d.locked ? { ...d, offsets: { ...d.offsets, [index]: text } } : d));
+  const setOffset = (index: number, text: string) => setDoc((d) => (d ? mirrorChange(withOffset(d, index, text), index, { kind: 'offset' }) : d));
   const setPrinted = (index: number, printed: boolean) => setDoc((d) => (d ? withPrinted(d, index, printed) : d));
   const setOnPlot = (index: number, on: boolean) => setDoc((d) => (d ? withOnPlot(d, index, on) : d));
   const setPlotPrinted = (printed: boolean) => setDoc((d) => (d ? withPlotPrinted(d, printed) : d));
@@ -584,15 +584,25 @@ export function App() {
   const setCustomPoints = (points: CustomPoint[]) => setDoc((d) => (d ? withCustomPoints(d, points) : d));
   const setCableBridges = (bridges: CableBridge[]) => setDoc((d) => (d ? withCableBridges(d, bridges) : d));
   const setLayerHidden = (name: string, hidden: boolean) => setDoc((d) => (d ? withLayerHidden(d, name, hidden) : d));
-  const setDepth = (index: number, text: string) => setDoc((d) => (d ? withDepth(d, index, text) : d));
+  const setDepth = (index: number, text: string) => setDoc((d) => (d ? mirrorChange(withDepth(d, index, text), index, { kind: 'depth' }) : d));
   const setExtra = (index: number, side: PickupSide, text: string) => setDoc((d) => (d ? withExtra(d, index, side, text) : d));
-  const setMarker = (index: number, side: PickupSide, marker: Marker) => setDoc((d) => (d ? withMarker(d, index, side, marker) : d));
+  const setMarker = (index: number, side: PickupSide, marker: Marker) => setDoc((d) => (d ? mirrorChange(withMarker(d, index, side, marker), index, { kind: 'marker', side }) : d));
   const setCartBreak = (index: number, row: number) => setDoc((d) => (d ? withCartBreak(d, index, row) : d));
   const resetCarts = (index: number) => setDoc((d) => (d ? withCartReset(d, index) : d));
   const setCartSizes = (sizes: CartSize[]) => setDoc((d) => (d ? withCartSizes(d, sizes) : d));
   const setSymbolValue = (shape: Shape, text: string) => setDoc((d) => (d ? withSymbolValue(d, shape, text) : d));
   const resetSymbolValues = () => setDoc((d) => (d ? withSymbolValuesReset(d) : d));
-  const setPatch = (index: number, row: number, field: PatchField, value: string) => setDoc((d) => (d ? withPatch(d, index, row, field, value) : d));
+  const setPatch = (index: number, row: number, field: PatchField, value: string) => setDoc((d) => (d ? mirrorChange(withPatch(d, index, row, field, value), index, { kind: 'patch', row, field }) : d));
+  const copyMirror = (index: number) => {
+    if (!doc) return;
+    const done = copyToMirror(doc, index);
+    if (done.to === null) {
+      setNotice(`Nothing was copied: ${displayName(doc, index)} has no feeder, way, output, symbol, depth or offset to copy.`);
+      return;
+    }
+    setDoc(done.doc);
+    setNotice(`Copied ${displayName(doc, index)} to ${displayName(doc, done.to)}.`);
+  };
   const deleteArray = (index: number) => {
     if (!doc || doc.locked) return;
     setDoc(withDeleted(doc, index, true));
@@ -946,6 +956,7 @@ export function App() {
             onExtra={setExtra}
             onDepth={setDepth}
             onPatch={setPatch}
+            onCopyMirror={copyMirror}
             onCartBreak={setCartBreak}
             onCartReset={resetCarts}
             onPrinted={setPrinted}
@@ -1047,6 +1058,7 @@ interface ReportProps {
   onExtra: (i: number, side: PickupSide, text: string) => void;
   onDepth: (i: number, text: string) => void;
   onPatch: (i: number, row: number, field: PatchField, value: string) => void;
+  onCopyMirror: (i: number) => void;
   onCartBreak: (i: number, row: number) => void;
   onCartReset: (i: number) => void;
   onPrinted: (i: number, printed: boolean) => void;
@@ -1065,7 +1077,7 @@ interface ReportProps {
   onShare?: ((entry: SheetEntry) => void) | undefined;
 }
 
-function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo, onRestore, showMirrors, onShowMirrors, locked, onJob, onStatus, onRevision, onApproval, onOffset, onTitle, onNote, onMarker, onExtra, onDepth, onPatch, onCartBreak, onCartReset, onPrinted, onOnPlot, onPlotPrinted, onPrintPlot, onDownloadPlotPdf, onPlotShow, onUnderlay, onLayer, onCablePicks, onCustomPoints, onCableBridges, plotExport, onImage, onShare }: ReportProps) {
+function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo, onRestore, showMirrors, onShowMirrors, locked, onJob, onStatus, onRevision, onApproval, onOffset, onTitle, onNote, onMarker, onExtra, onDepth, onPatch, onCopyMirror, onCartBreak, onCartReset, onPrinted, onOnPlot, onPlotPrinted, onPrintPlot, onDownloadPlotPdf, onPlotShow, onUnderlay, onLayer, onCablePicks, onCustomPoints, onCableBridges, plotExport, onImage, onShare }: ReportProps) {
   const { report, ok } = doc.result;
   const printCount = model ? model.entries.filter((e) => e.print).length : 0;
   return (
@@ -1138,6 +1150,7 @@ function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo,
                   coversMirror={entry.coversMirror}
                   mirrorOf={entry.mirrorOf}
                   pairedWith={entry.pairedWith}
+                  onCopyMirror={locked || entry.pairedWith === undefined ? undefined : () => onCopyMirror(entry.index)}
                   zAxisZero={doc.job.zAxisZero}
                   offsetInUse={entry.offset.value !== 0}
                   offsetText={doc.offsets[entry.index] ?? ''}

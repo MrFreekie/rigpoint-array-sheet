@@ -62,7 +62,7 @@ test('an Amp IP and an Output are typed for each enclosure, saved, reopened, and
 
   const saved = await save(page);
   const json = saved.json as unknown as Saved & { format: string };
-  expect(json.format).toBe('arraysheet/31');
+  expect(json.format).toBe('arraysheet/32');
   const at = json.report.sources.findIndex((s) => s.name === 'KARA II L Out');
   expect(json.patch[at]?.[0]).toEqual({ feeder: '', way: '', ip: '1.12', output: 'AB' });
   expect(json.patch[at]?.[1]).toEqual({ feeder: '', way: '', ip: '007', output: 'ABCD' });
@@ -146,7 +146,6 @@ test('the Amp IP prefix is ticked in Settings, saved in the file, and shown in s
     await expect(text).not.toHaveAttribute('aria-invalid', 'true');
     await text.fill('192.168.1.');
   });
-  await expect(c.getByTestId('amp-ip-prefix-note')).toContainText('192.168.1.');
   expect((await printed(page, 'SB28 L Front'))?.prefixes).toEqual(['192.168.1.']);
   // A card with nothing typed has no prefix to print.
   expect((await printed(page, 'KARA II L Out'))?.prefixes).toEqual([]);

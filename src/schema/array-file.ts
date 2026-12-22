@@ -30,7 +30,7 @@ import { isValidLogo } from '../files/logo';
 import { ProblemSchema, ReportSchema } from './report';
 
 export const FORMAT_NAME = 'arraysheet';
-export const FORMAT_VERSION = 31;
+export const FORMAT_VERSION = 32;
 export const FORMAT = `${FORMAT_NAME}/${FORMAT_VERSION}`;
 
 /** The longest Origin (P0) note the file accepts. */
@@ -237,6 +237,7 @@ export const ArrayFileSchema = z
       prefix_cp: PrefixSchema('Auto cable picks'),
       prefix_cb: PrefixSchema('Cable bridges'),
       prefix_custom: PrefixSchema('Custom points'),
+      mirror_auto: z.boolean({ error: 'Copy changes to the mirror must be true or false' }),
       amp_show: z.boolean({ error: 'Show Amp IP and Output must be true or false' }),
       amp_ip_prefix_show: z.boolean({ error: 'Show the Amp IP prefix must be true or false' }),
       amp_ip_prefix: z

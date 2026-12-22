@@ -47,6 +47,7 @@ export {
   withUnderlay,
   withMarker,
   withNote,
+  withOffset,
   withPrinted,
   withSymbolValue,
   withSymbolValuesReset,

@@ -310,6 +310,19 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
           </p>
         </section>
 
+        <section aria-labelledby="settings-mirror">
+          <h3 id="settings-mirror">Mirrored arrays</h3>
+          <div className="field">
+            <label className="check-field">
+              <input type="checkbox" checked={doc.job.mirrorAuto} disabled={locked} onChange={(e) => onJob({ mirrorAuto: e.target.checked })} />
+              <span>Copy changes to the mirror as I type</span>
+            </label>
+            <span className="field-hint">
+              Feeder, way, output, plot symbols, pickup to max depth and build level offset. It replaces what the mirror has. Ticking it copies nothing by itself: use Copy to mirror on a card for what is already typed.
+            </span>
+          </div>
+        </section>
+
         <section aria-labelledby="settings-amp">
           <h3 id="settings-amp">Amp IP and Output</h3>
           <div className="field">

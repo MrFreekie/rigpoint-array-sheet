@@ -30,6 +30,7 @@ const FIELD_NAMES: Record<string, string> = {
   prefix_cp: 'Auto cable picks prefix',
   prefix_cb: 'Cable bridges prefix',
   prefix_custom: 'Custom points prefix',
+  mirror_auto: 'Copy changes to the mirror',
   amp_show: 'Show Amp IP and Output',
   amp_ip_prefix_show: 'Show the Amp IP prefix',
   amp_ip_prefix: 'Amp IP prefix',

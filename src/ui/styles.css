@@ -962,7 +962,9 @@ select {
 
 .card-tools {
   display: flex;
-  flex: 1 0 auto;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
   gap: 0.5rem;
 }
 
