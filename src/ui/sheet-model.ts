@@ -3,7 +3,7 @@
 
 import { EMPTY_EXTRA, parseExtra, type ExtraText } from '../engine/extra-weight';
 import { isDefaultSymbolValue, ratingFlags, ratingLookup, symbolValue, type PickupSide, type RatingOf } from '../engine/markers';
-import type { PatchRow } from '../engine/patch';
+import { ampUsed, type PatchRow } from '../engine/patch';
 import { arrayWeights, flySheetColumn, type ArrayWeights, type FlySheetColumn } from '../engine/sheet';
 import { findMirrors, isMirror } from '../engine/symmetry';
 import type { ArraySource } from '../engine/types';
@@ -37,6 +37,10 @@ export interface SheetEntry {
   note: string;
   /** This array's own cable patch, one row for each enclosure. A card that stands for a mirror pair shows this one only. */
   patch: PatchRow[];
+  /** True when the printed cards, every one of them, carry the Amp IP and Output columns: some array shown has an Amp IP or an Output typed. The same for every entry of a sheet. */
+  ampColumns: boolean;
+  /** The Amp IP prefix to print in small type before each Amp IP: blank when it is not ticked in Settings, and blank when the text is blank. The same for every entry of a sheet. */
+  ampPrefix: string;
   /** This array's carts: where the breaks are, whether they were cut by hand, and the size of each. A card that stands for a mirror pair shows this array's only. */
   carts: { breaks: number[]; manual: boolean; groups: number[]; counts: CartCount[]; forced: number[]; shade: boolean[] };
 }
@@ -118,9 +122,20 @@ export function sheetModel(doc: Doc, showMirrors: boolean, cardsOff = false): Sh
       renamed: s.name !== (report[i]?.name ?? s.name),
       note: doc.notes[i] ?? '',
       patch: patchOf(doc, i),
+      ampColumns: false,
+      ampPrefix: '',
       carts: ((c) => ({ ...c, shade: cartShade(c.breaks, column.rows.length) }))(cartsOf(doc, i)),
     });
   });
+
+  // The Amp IP and Output columns are a switch for the whole sheet, so every card has them or none does. They print only when some card
+  // shown has something typed, and the prefix only when Settings ticks it and it is not blank.
+  const ampColumns = entries.some((e) => ampUsed(e.patch));
+  const ampPrefix = ampColumns && doc.job.ampIpPrefixShow ? doc.job.ampIpPrefix.trim() : '';
+  for (const e of entries) {
+    e.ampColumns = ampColumns;
+    e.ampPrefix = ampPrefix;
+  }
 
   const printedSources = new Set<number>();
   for (const e of entries) {

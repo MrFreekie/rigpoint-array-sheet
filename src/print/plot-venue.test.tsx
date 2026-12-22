@@ -260,12 +260,13 @@ describe('the origin label and the venue note with a moved venue', () => {
     expect(note(docWith({ ...venue(HALL), offsetY: '-2.5' }))).toContain('Venue moved -2.5 m along Y.');
   });
 
-  it('prints the same note in the key of the plot page', () => {
+  it('keeps the note for the DXF, and leaves it and the axis sentence out of the key of the plot page', () => {
     const doc = docWith({ ...venue(HALL), offsetY: '5' });
     const { content, pages } = layout(doc);
     const printed = pages[0]!.ops.flatMap((o) => (o.op === 'text' ? [o.text] : [])).join(' ');
-    expect(printed).toContain('Venue lines are a design and visual guide for crew on site.');
-    expect(printed).toContain('Venue moved +5 m along Y.');
+    for (const gone of ['Venue lines are a design', 'Venue moved', 'Shade follows height', 'Not a clearance drawing', '+X is towards house left', 'layers on']) expect(printed).not.toContain(gone);
+    expect(venueNote(content)).toContain('Venue lines are a design and visual guide for crew on site.');
+    expect(venueNote(content)).toContain('Venue moved +5 m along Y.');
     expect(venueNote(content)).toContain('2 of 2 layers on: Walls, Roof.');
   });
 });

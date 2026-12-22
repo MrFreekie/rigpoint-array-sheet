@@ -70,7 +70,7 @@ describe('a version 27 file opens with a revision that is text', () => {
   it('saves again as version 28 and opens the same', () => {
     const { doc } = openFileText(v27(fresh(), (f) => Object.assign(f, { status: 'approved', revision: 'C' })), null);
     const again = openFileText(serialiseDoc(doc, '0.1.0', NOW), null);
-    expect(JSON.parse(serialiseDoc(doc, '0.1.0', NOW))).toMatchObject({ format: 'arraysheet/28', status: 'issued', revision: 'Rev C', revision_date: '' });
+    expect(JSON.parse(serialiseDoc(doc, '0.1.0', NOW))).toMatchObject({ format: 'arraysheet/29', status: 'issued', revision: 'Rev C', revision_date: '' });
     expect(again.doc.revision).toBe('Rev C');
     expect(again.warning).toBeNull();
   });
@@ -385,7 +385,7 @@ describe('a restored safety copy of a version 27 file', () => {
 
 describe('the notes of an older file', () => {
   it('raise nothing for a file of the present version', () => {
-    expect(mendOlderFile({ format: 'arraysheet/28', status: 'issued' }).notes).toEqual([]);
+    expect(mendOlderFile({ format: 'arraysheet/29', status: 'issued' }).notes).toEqual([]);
   });
 
   it('raise nothing for an old Draft that needs nothing', () => {
@@ -407,34 +407,34 @@ describe('the notes of an older file', () => {
 describe('the feeder and the way are short text', () => {
   const withDigits = () => {
     const doc = fresh();
-    return { ...doc, patches: { 0: [{ feeder: '1', way: '4' }, ...Array.from({ length: (doc.result.report.sources[0]?.cabinets.length ?? 1) - 1 }, () => ({ feeder: '', way: '' }))] } };
+    return { ...doc, patches: { 0: [{ feeder: '1', way: '4', ip: '', output: '' as const }, ...Array.from({ length: (doc.result.report.sources[0]?.cabinets.length ?? 1) - 1 }, () => ({ feeder: '', way: '', ip: '', output: '' as const }))] } };
   };
 
   it('opens a version 27 file with a digit patch as it was, with no note', () => {
     const { doc, warning } = openFileText(v27(withDigits()), null);
-    expect(doc.patches[0]?.[0]).toEqual({ feeder: '1', way: '4' });
+    expect(doc.patches[0]?.[0]).toEqual({ feeder: '1', way: '4', ip: '', output: '' });
     expect(warning).toBeNull();
   });
 
-  it('opens a version 28 file saved with digits, and one saved with text', () => {
+  it('opens a file saved with digits, and one saved with text', () => {
     const digits = JSON.parse(serialiseDoc(withDigits(), '0.1.0', NOW)) as Loose;
-    expect(digits.format).toBe('arraysheet/28');
-    expect(openFileText(JSON.stringify(digits), null).doc.patches[0]?.[0]).toEqual({ feeder: '1', way: '4' });
-    digits.patch[0][0] = { feeder: 'L12-04', way: 'A' };
+    expect(digits.format).toBe('arraysheet/29');
+    expect(openFileText(JSON.stringify(digits), null).doc.patches[0]?.[0]).toEqual({ feeder: '1', way: '4', ip: '', output: '' });
+    Object.assign(digits.patch[0][0], { feeder: 'L12-04', way: 'A' });
     const { doc, warning } = openFileText(JSON.stringify(digits), null);
-    expect(doc.patches[0]?.[0]).toEqual({ feeder: 'L12-04', way: 'A' });
+    expect(doc.patches[0]?.[0]).toEqual({ feeder: 'L12-04', way: 'A', ip: '', output: '' });
     expect(warning).toBeNull();
   });
 
   it('opens an older file whose patch holds control characters, with a note, and trims it', () => {
     const { doc, warning } = openFileText(v27(withDigits(), (f) => Object.assign(f.patch[0][1], { feeder: ' A\tB ', way: 'C\n' })), null);
-    expect(doc.patches[0]?.[1]).toEqual({ feeder: 'A B', way: 'C' });
+    expect(doc.patches[0]?.[1]).toEqual({ feeder: 'A B', way: 'C', ip: '', output: '' });
     expect(warning).toMatch(/control character.*replaced with a space/);
   });
 
   it('opens an older file whose patch holds a value over the limit with that value blank, and says so, never cut', () => {
     const { doc, warning } = openFileText(v27(withDigits(), (f) => Object.assign(f.patch[0][1], { feeder: 'LOOM-12345', way: '7' })), null);
-    expect(doc.patches[0]?.[1]).toEqual({ feeder: '', way: '7' });
+    expect(doc.patches[0]?.[1]).toEqual({ feeder: '', way: '7', ip: '', output: '' });
     expect(warning).toMatch(/A feeder or way in this file is longer than 6 characters \(LOOM-12345\), so it has been left blank\. Type it again\./);
   });
 
@@ -453,7 +453,7 @@ describe('the feeder and the way are short text', () => {
   });
 
   it('raises no note for a file of the present version, and the schema holds it to the limit', () => {
-    expect(mendOlderFile({ format: 'arraysheet/28', patch: [[{ feeder: 'ABCDEFGH', way: '' }]] }).notes).toEqual([]);
+    expect(mendOlderFile({ format: 'arraysheet/29', patch: [[{ feeder: 'ABCDEFGH', way: '' }]] }).notes).toEqual([]);
     const f = JSON.parse(serialiseDoc(withDigits(), '0.1.0', NOW)) as Loose;
     f.patch[0][0].feeder = 'ABCDEFGH';
     expect(() => openFileText(JSON.stringify(f), null)).toThrow(/at most 6 characters/);

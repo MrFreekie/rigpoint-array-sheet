@@ -41,6 +41,13 @@ export const statusText = (id: Pick<Identity, 'status' | 'revision' | 'revisionD
   `${STATUS_LABELS[id.status]}${id.revision ? ` ${revisionText(id)}` : id.status === 'issued' ? ` ${NO_REVISION}` : ''}`;
 
 /**
+ * The status as a printed card carries it: the same as `statusText`, except that a Draft does not print the word, because the large
+ * DRAFT mark on the card already says so. A Draft keeps its revision and date ("Rev B"), and a Draft with none prints nothing.
+ */
+export const cardStatusText = (id: Pick<Identity, 'status' | 'revision' | 'revisionDate'>): string =>
+  id.status === 'draft' ? revisionText(id) : statusText(id);
+
+/**
  * The date a printed card carries beside the show and the venue: the show date when one is typed, else the revision date, said to be
  * that, so it is never read as the date of the show, else that no date is typed. The date of the revision also stays beside the revision.
  */
@@ -52,7 +59,7 @@ export function identityDate(showDate: string, revisionDate: string): string {
 }
 
 export interface PanelHeader {
-  /** e.g. "Draft Rev B". */
+  /** e.g. "Draft Rev B". On a pocket card a Draft is only its revision ("Rev B"), or blank (`cardStatusText`). */
   status: string;
   /** "Approved by ..." with the date, as typed, or blank. Printed beside the status, to the right of the details. */
   approval: string;
@@ -123,6 +130,7 @@ export function cardHeader(doc: Doc): CardHeader {
   const id = identity(doc);
   return {
     ...head,
+    status: cardStatusText(id),
     identity: [showName(doc), venueText(id.venue), identityDate(doc.job.showDate, doc.revisionDate)],
     details: [doc.job.engineer.trim(), doc.job.company.trim()].filter(Boolean).join(' · '),
   };

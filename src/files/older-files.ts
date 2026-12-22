@@ -101,7 +101,8 @@ export function mendOlderFile(raw: unknown, unsavedCopy = false): Mended {
   const names = Array.isArray(file['cable_bridges'])
     ? file['cable_bridges'].reduce<number>((n, b) => n + (isObject(b) && Array.isArray(b['pickups']) ? b['pickups'].filter((p) => isObject(p) && typeof p['name'] === 'string' && p['name'].trim() !== '').length : 0), 0)
     : 0;
-  notes.push(...formatChangeNotes(file, unsavedCopy));
+  // The notes about the statuses, offsets and weights belong to the step to format 28. A file of that format or later has nothing of them to say.
+  if (Number(version[1]) < 28) notes.push(...formatChangeNotes(file, unsavedCopy));
   if (longPatch.length > 0) {
     const locked = !unsavedCopy && (file['status'] === 'approved' || file['status'] === 'issued' || file['status'] === 'superseded');
     notes.push(`${longPatch.length === 1 ? 'A feeder or way' : `${longPatch.length} feeders or ways`} in this file ${longPatch.length === 1 ? 'is' : 'are'} longer than ${PATCH_MAX} characters (${longPatch[0]?.slice(0, 20)}), so ${longPatch.length === 1 ? 'it has' : 'they have'} been left blank. ${locked ? 'Create a new revision, then type it again.' : 'Type it again.'}`);

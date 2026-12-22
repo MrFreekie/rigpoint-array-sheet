@@ -61,8 +61,10 @@ describe('layoutCardImage', () => {
     expect(t.join(' ')).not.toContain('MAINS');
     // The identity is the first line, in bold, above the title.
     const [identity] = layout.ops.filter((o): o is Extract<DrawOp, { op: 'text' }> => o.op === 'text');
-    expect(identity).toMatchObject({ text: 'Main stage · Venue: Grand Hall · Date not typed', size: 18, bold: true });
-    expect(t.indexOf('KARA II L Main')).toBeGreaterThan(t.indexOf('Main stage · Venue: Grand Hall · Date not typed'));
+    expect(identity).toMatchObject({ text: 'Main stage', size: 18, bold: true });
+    // The venue and the date are rows of their own under the show.
+    expect(t.slice(t.indexOf('Main stage'), t.indexOf('Main stage') + 3)).toEqual(['Main stage', 'Venue: Grand Hall', 'Date not typed']);
+    expect(t.indexOf('KARA II L Main')).toBeGreaterThan(t.indexOf('Date not typed'));
     expect(t).toContain('Issued Rev B');
     // With no offset in use the Soundvision Z zero is named in the key under the table, and with one it has a line of its own.
     expect(c.zAxisZero).toBeNull();

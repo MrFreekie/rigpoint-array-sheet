@@ -68,7 +68,7 @@ test('save, reopen, issue and lock', async ({ page }) => {
 
   const draft = await save(page);
   expect(savedName(draft.download)).toBe('Main stage.arraysheet.json');
-  expect(draft.json).toMatchObject({ format: 'arraysheet/28', status: 'draft', revision: '', revision_date: '' });
+  expect(draft.json).toMatchObject({ format: 'arraysheet/29', status: 'draft', revision: '', revision_date: '' });
   expect(draft.json['job']).toMatchObject({ show: 'Main stage', origin: 'Iron Line' });
   // The build level offset is typed for each array, and the file holds no offset for every array.
   expect(draft.json['job']).not.toHaveProperty('default_offset');
@@ -242,7 +242,7 @@ test('Approved by is typed beside the status, saved, printed beside the status o
   await page.locator('#job-revision').fill('Rev 1');
   await expect(page.getByTestId('approval-line')).toHaveText('Approved by Sam Example, 23/10/2026');
   const draft = await save(page);
-  expect(draft.json).toMatchObject({ format: 'arraysheet/28', approved_by: 'Sam Example', approved_on: '2026-10-23' });
+  expect(draft.json).toMatchObject({ format: 'arraysheet/29', approved_by: 'Sam Example', approved_on: '2026-10-23' });
   await openMenu(page);
   await page.getByRole('button', { name: 'New', exact: true }).click();
   await openJson(page, 'saved.arraysheet.json', draft.text);
@@ -377,7 +377,7 @@ test('update from a newer PDF: nothing to update, then a list of differences', a
   await page.getByTestId('update-file').setInputFiles({ name: 'newer.pdf', mimeType: 'application/pdf', buffer: samplePdf('b') });
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('The new PDF is different', { timeout: 20_000 });
-  await expect(dialog).toContainText('Your show details, build level offsets, titles, notes, plot symbols, additional weights and cable patches are kept');
+  await expect(dialog).toContainText('Your show details, build level offsets, titles, notes, plot symbols, additional weights and cable patches (feeder, way, Amp IP and output) are kept');
   await dialog.getByRole('button', { name: 'Keep as saved' }).click();
   await expect(page.locator('.card')).toHaveCount(9, { timeout: 20_000 });
 
@@ -495,7 +495,8 @@ test('Download PDF makes the sheet in one click, with no print window', async ({
   expect(Math.max(...items.map((i) => i.page))).toBe(5);
   const text = (n: number) => items.filter((i) => i.page === n).map((i) => i.text).join(' ');
   expect(text(1)).toContain('KARA II L Main');
-  expect(text(1).match(/Main stage · Venue: Grand Hall/g)).toHaveLength(4);
+  // The show and the venue are a row each in the header of a panel.
+  expect(text(1).match(/Main stage Venue: Grand Hall/g)).toHaveLength(4);
   expect(text(4)).toContain('Rigging plot');
   expect(text(5)).toContain('Rigging summary');
   await expect(page.getByText('Downloaded Main stage - Grand Hall.pdf.')).toBeVisible();
@@ -836,7 +837,7 @@ test('a venue can be imported, shown by layer, replaced and removed, and it neve
 
   // It is saved in the file and comes back with the layer still off.
   const saved = await save(page);
-  expect((saved.json['format'] as string)).toBe('arraysheet/28');
+  expect((saved.json['format'] as string)).toBe('arraysheet/29');
   expect(saved.text).not.toContain('Label');
   await openJson(page, 'venue.arraysheet.json', saved.text);
   const again = (await openVenue(page)).getByTestId('venue-panel').getByRole('group', { name: /Layers to show/ });

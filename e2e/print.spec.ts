@@ -104,7 +104,9 @@ test('report A: nine arrays print four to a page, then the plot and the rigging 
   await expect(page.locator('.as-cell .as-panel-head')).toHaveCount(9);
   await expect(page.locator('.as-cell .as-panel-footer')).toHaveCount(9);
   await expect(first.locator('.as-panel-head').first()).not.toContainText('RigPoint Array Sheet');
-  await expect(first.locator('.as-panel-head').first()).toContainText('Draft');
+  // A Draft card carries no Draft word in its header (the large mark says it), and no status at all while no revision is typed.
+  await expect(first.locator('.as-panel-head').first()).not.toContainText(/draft/i);
+  await expect(first.locator('.as-panel-head').first().locator('.as-panel-status')).toHaveCount(0);
   await expect(first.locator('.as-panel-head').first()).toContainText('Example Arena - Example Show');
 
   // The last page: the rigging summary and the QR code.
@@ -127,13 +129,13 @@ test('a printed card puts the show, venue and date first in bold, drops the subt
   await page.emulateMedia({ media: 'print' });
   const first = pages(page).first();
   const head = first.locator('.as-panel-head').first();
-  // The identity is the top of the header: bold, the show, the venue and the date, and it takes at most two lines.
+  // The identity is the top of the header: bold, the show, the venue and the date, and it takes three rows, one for each.
   const identity = head.locator('.as-panel-identity');
   await expect(identity).toContainText('Example Arena - Example Show');
   await expect(identity).toContainText('Venue not typed');
   await expect(identity).toContainText('Date not typed');
   expect(await identity.evaluate((el) => getComputedStyle(el).fontWeight)).toBe('700');
-  expect(await identity.locator('.as-panel-line').count()).toBeLessThanOrEqual(2);
+  expect(await identity.locator('.as-panel-line').count()).toBeLessThanOrEqual(3);
   const box = await head.boundingBox();
   const idBox = await identity.boundingBox();
   expect(idBox!.y - box!.y).toBeLessThan(6);
@@ -232,7 +234,8 @@ test('issued: no watermark; the build level offset shows in the printed heights'
   // An Issued sheet with no revision and no approver prints the gap, so it is never read as complete.
   await expect(head).toContainText('Issued No revision');
   await expect(head).toContainText('Approver not stated');
-  await expect(head).toContainText('Main stage · Venue: Grand Hall');
+  await expect(head).toContainText('Main stage');
+  await expect(head).toContainText('Venue: Grand Hall');
   // The Soundvision Z zero is a line of the card, never the cut end of the header.
   await expect(head).not.toContainText('Soundvision Z zero');
   await expect(first.locator('.pc').first().locator('.pc-mirror', { hasText: 'Soundvision Z zero: Arena floor' })).toHaveCount(1);
@@ -395,7 +398,7 @@ const firstCard = (page: Page) =>
     return { panel: p.querySelector('.as-grid') !== null, scale: m ? Number(m[1]) : 1 };
   });
 
-for (const rows of [12, 21]) {
+for (const rows of [12, 20]) {
   test(`a ${rows}-row array prints at full size in its pocket panel`, async ({ page }) => {
     await start(page);
     await openPdf(page, withMirroredRows(rows));
@@ -405,9 +408,9 @@ for (const rows of [12, 21]) {
   });
 }
 
-test('a 22-row array no longer fits a pocket panel: it prints at full size in a long column', async ({ page }) => {
+test('a 21-row array no longer fits a pocket panel: it prints at full size in a long column', async ({ page }) => {
   await start(page);
-  await openPdf(page, withMirroredRows(22));
+  await openPdf(page, withMirroredRows(21));
   await expect.poll(() => firstCard(page)).toEqual({ panel: false, scale: 1 });
   await page.emulateMedia({ media: 'print' });
   await expectNothingClipped(page);
@@ -424,7 +427,7 @@ test('a 24-row array prints at full size in a long column', async ({ page }) => 
 });
 
 // Near the 115.5 mm line (CELL_H_MM) the print view and the downloaded PDF must put the array on the same page.
-for (const rows of [18, 21, 22, 24]) {
+for (const rows of [18, 20, 21, 24]) {
   test(`${rows} rows: the print view and Download PDF agree on the page count and the page of the array`, async ({ page }) => {
     await start(page);
     await openPdf(page, withMirroredRows(rows));
@@ -447,8 +450,8 @@ for (const rows of [18, 21, 22, 24]) {
       });
     await expect.poll(preview).toEqual({ count, page: arrayPage });
     const long = await page.evaluate(() => document.querySelector('.as-long .pc-title')?.textContent === 'KARA II L Main');
-    // A pocket panel holds 21 rows of this array, with its motor fact and carts row; anything taller is in a long column, and long pages come first.
-    expect(long, String(rows)).toBe(rows >= 22);
+    // A pocket panel holds 20 rows of this array, with its motor fact and carts row; anything taller is in a long column, and long pages come first.
+    expect(long, String(rows)).toBe(rows >= 21);
     const note = await page.evaluate(() => [...document.querySelectorAll('.pc-mirror')].map((n) => n.textContent).filter((t) => /mirrored|Soundvision name/.test(t ?? '')));
     expect(note).toEqual([]);
     if (long) expect(arrayPage).toBe(1);
@@ -711,6 +714,28 @@ test('unticking the side labels takes the four side names off the plot in the pr
   for (const side of ['House left', 'House right', 'Stage', 'Audience']) expect(text).not.toContain(side);
 });
 
+test('the CL on the Soundvision Y axis is on to start with and in the key, and unticking it in Settings takes it off the preview and Download PDF', async ({ page }) => {
+  await start(page);
+  await openPdf(page, samplePdf('e'));
+  const preview = page.getByTestId('plot-preview');
+  await expect(preview.getByText('CL', { exact: true })).toHaveCount(2);
+  await expect(preview).toContainText(/CL: the Soundvision Y axis ?\(X = 0\)/);
+  // The sentence above the table names what the X and Y values are measured from.
+  await plotControls(page).getByLabel('Origin (P0)').fill('Iron Line');
+  await expect(preview).toContainText('The X/Y values are measured from Soundvision origin: Iron Line');
+  await inSettings(page, (d) => d.getByLabel('Show CL on the plot').uncheck());
+  await expect(preview.getByText('CL', { exact: true })).toHaveCount(0);
+  await expect(preview).not.toContainText('CL: the Soundvision Y axis');
+  await openMenu(page);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download PDF' }).click()]);
+  const text = (await readPdfItems(new Uint8Array(readFileSync(await download.path())))).map((i) => i.text);
+  expect(text).toContain('Rigging plot');
+  expect(text).not.toContain('CL');
+  expect(text.join(' ')).not.toContain('CL: the Soundvision Y axis');
+  const saved = await save(page);
+  expect((saved.json['job'] as { show_cl: boolean }).show_cl).toBe(false);
+});
+
 for (const name of ['a', 'c', 'e'] as const) {
   test(`report ${name}: the plot sits before the rigging page, with a 100 mm check bar, and Download PDF agrees on its page`, async ({ page }) => {
     await start(page);
@@ -786,7 +811,7 @@ test('picking a pickup symbol and writing a value for the 1 t symbol in Settings
   const items = await readPdfItems(new Uint8Array(readFileSync(await download.path())));
   const text = items.map((i) => i.text);
   expect(text).toContain('1.5 t');
-  expect(text).toContain('Pickup symbols, a guide only');
+  expect(text).toContain('Pickup symbols');
   expect(text).not.toContain('Custom value noted on plot');
 
   // The DXF names the value in its notes, and has no layer for custom symbols.
@@ -798,7 +823,7 @@ test('picking a pickup symbol and writing a value for the 1 t symbol in Settings
   // The choices are saved with the file, in the new format: the shapes on the pickups, the values for the job.
   const { json } = await save(page);
   const markers = json['markers'] as { front: { shape: string }; rear: { shape: string } }[];
-  expect(json['format']).toBe('arraysheet/28');
+  expect(json['format']).toBe('arraysheet/29');
   expect(markers.some((m) => m.front.shape === 'two')).toBe(true);
   expect(markers.every((m) => !('text' in m.front) && !('text' in m.rear))).toBe(true);
   expect(json['symbol_values']).toEqual({ two: '2 t', one: '1.5 t', half: '0.5 t', quarter: '0.25 t' });
@@ -813,11 +838,11 @@ test('a pickup whose symbol rating is under the report array weight has a red wa
   // with a warning sign, and the load stays the load. No sentence explains the sign.
   const summary = page.getByTestId('rigging-pickups');
   await expect(summary.locator('thead th').last()).toHaveText('Rating (symbol, Settings)');
-  await expect(summary.locator('tbody tr td:last-child').first()).toHaveText('1 t default');
+  await expect(summary.locator('tbody tr td:last-child').first()).toHaveText('1 t');
   const flagged = summary.locator('tbody tr td .rating-over');
   expect(await flagged.count()).toBeGreaterThan(0);
   await expect(flagged.first().locator('svg.rating-sign')).toBeVisible();
-  await expect(flagged.first()).toHaveText('1 t default');
+  await expect(flagged.first()).toHaveText('1 t');
   expect(await flagged.first().evaluate((el) => getComputedStyle(el).color)).toBe('rgb(176, 0, 32)');
   await expect(summary).not.toContainText('OVER');
   await expect(summary).not.toContainText('(array');
@@ -840,7 +865,7 @@ test('a pickup whose symbol rating is under the report array weight has a red wa
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download PDF' }).click()]);
   const items = await readPdfItems(new Uint8Array(readFileSync(await download.path())));
   const words = items.map((i) => i.text);
-  expect(words.filter((t) => t === '1 t default').length).toBeGreaterThan(await flagged.count());
+  expect(words.filter((t) => t === '1 t').length).toBeGreaterThan(await flagged.count());
   expect(words.some((t) => t.includes('OVER'))).toBe(false);
   // The plot pages of the PDF mark the same pickups with a !.
   expect(words.some((t) => / !$/.test(t))).toBe(true);
@@ -1006,11 +1031,14 @@ test('a long line under the rigging summary heading wraps at 8 pt with the spaci
   await page.getByRole('textbox', { name: 'Approved by' }).fill('Sam Example');
   await page.getByLabel('Status').selectOption('issued');
   await page.emulateMedia({ media: 'print' });
-  const sub = page.getByTestId('print-page').last().locator('.as-rigging-sub');
+  // The Soundvision Z zero is the second row of the heading, on a row of its own.
+  const sub = page.getByTestId('print-page').last().locator('.as-rigging-sub').nth(1);
   await expect(sub).toContainText(zero);
   const box = await sub.evaluate((el) => ({ line: getComputedStyle(el).lineHeight, size: getComputedStyle(el).fontSize, height: el.getBoundingClientRect().height }));
   // 8 pt is 10.67 px and 1.25 times that is 13.33 px, the line pitch the PDF draws.
   expect(Math.round(parseFloat(box.size) * 100) / 100).toBe(10.67);
   expect(Math.round(parseFloat(box.line) * 100) / 100).toBe(13.33);
-  expect(box.height).toBeGreaterThan(2 * 13.33);
+  // The row wraps to whole lines of that pitch: at least two.
+  expect(Math.round(box.height / 13.33)).toBeGreaterThanOrEqual(2);
+  expect(Math.abs(box.height / 13.33 - Math.round(box.height / 13.33))).toBeLessThan(0.05);
 });

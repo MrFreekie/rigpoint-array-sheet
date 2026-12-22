@@ -3,15 +3,16 @@
 
 import { cartsShort, cartsText, systemCarts, type CartCount } from '../engine/carts';
 import { pickupSpacing, type Pt2 } from '../engine/plot';
-import { cleanPatch, isPatchColumn, isPatchDigit, PATCH_COLOURS, PATCH_COLUMNS, type PatchColour } from '../engine/patch';
+import { AMP_COLUMNS, ampIpOf, cleanPatch, isPatchColumn, isPatchDigit, PATCH_COLOURS, PATCH_COLUMNS, type PatchColour } from '../engine/patch';
 import type { ArrayWeights } from '../engine/sheet';
 import { enclosureLabel, pickupName } from '../engine/types';
 import { approvalOf } from '../files/approval';
 import { isIssuedStatus, type Doc, type Status } from '../files/doc';
-import { identity, identityDate, statusText, venueText, zAxisZeroLine } from './panel-header';
+import { cardStatusText, identity, identityDate, venueText, zAxisZeroLine } from './panel-header';
 import { REPLACED_LINE, STATUS_LINE } from './small-print';
 import { degrees, kg, metres, NOT_STATED, num } from '../ui/format';
 import type { SheetEntry, SheetModel } from '../ui/sheet-model';
+import { CARD_W_MM } from './layout';
 
 /** What a card needs of a pickup to name it and show its position. */
 type CardPickup = { which: 'front' | 'rear'; side?: 'left' | 'right' | undefined; position: number | string; at: Pt2 };
@@ -64,6 +65,10 @@ export interface CardContent {
   warnings: { severity: string; title: string; message: string }[];
   columns: string[];
   rows: string[][];
+  /** The widths of the columns of the table in millimetres, Type excepted: it takes what they leave. The print view, the PDF and the PNG read the same map. */
+  widthsMm: Readonly<Record<string, number>>;
+  /** The Amp IP prefix to print in small type before each Amp IP that has room for it, or blank for none. Set only when the Amp IP column is on the card. */
+  ampPrefix: string;
   /** One flag for each row of the table: true when the row is in a shaded cart. All false when the array is one block. */
   cartShade: boolean[];
   /** The key under the table: what a star means, what heights are measured above, and what the build level offset is. */
@@ -87,6 +92,15 @@ export function cardKey(offsetInUse: boolean, zeroText: string, hasFixations = f
     : `Heights are from the Soundvision origin: ${zeroText.trim() || 'not stated'}. No build level offset.`;
   return [heights, ...(hasFixations ? [FIXATION_KEY] : [])].join(' ');
 }
+
+/**
+ * The spacing of the notes under the table of a card (the key and the Panflex line): the line height as a multiple of the size, the gap
+ * between the table and the first note, and the gap between one note and the next, in millimetres. The print view (`.pc-key` in print.css),
+ * the PDF and the images all use these, so the card is the same height on each.
+ */
+export const KEY_LEADING = 1.5;
+export const KEY_GAP_ABOVE_MM = 2.5;
+export const KEY_GAP_BETWEEN_MM = 1;
 
 /** What On and Off mean beside a Panflex figure. */
 export const PANFLEX_NOTE = 'Panflex: On = On Stage, Off = Off Stage.';
@@ -207,10 +221,49 @@ const FIXATION_NAME_MAX = 12;
 
 /**
  * Widths of the columns of the enclosure table of a pocket card, in mm, on the card's 93 mm. The Type column takes whatever
- * these leave, at least 35 mm in the widest table. Feeder and Way hold six characters at 7 pt, such as MC12-3 and LOOM12 (a test measures them in Helvetica). The print view, the PDF and the PNG all use this one map (the PNG scales it), so they agree on where each column
+ * these leave, at least 35 mm in the widest table without the Amp IP and Output columns, and at least 16 mm with them. Feeder and Way
+ * hold six characters at 7 pt, such as MC12-3 and LOOM12 (a test measures them in Helvetica). Amp IP holds 254.254 and Output holds
+ * ABCD in the same way. The print view, the PDF and the PNG all use this one map (the PNG scales it), so they agree on where each column
  * sits and on how much room Type has.
  */
-export const CARD_TABLE_WIDTHS_MM: Readonly<Record<string, number>> = { '#': 6, 'Col #': 12, 'Row #': 12, Panflex: 11, Angle: 9, Feeder: 12, Way: 12 };
+export const CARD_TABLE_WIDTHS_MM: Readonly<Record<string, number>> = { '#': 6, 'Col #': 12, 'Row #': 12, Panflex: 11, Angle: 9, Feeder: 12, Way: 12, 'Amp IP': 11, Output: 10 };
+
+/** The size of the Amp IP prefix, in points, against 7 pt for the typed Amp IP, and the gap between the two. The PNG scales both. */
+export const AMP_PREFIX_PT = 5;
+const AMP_PREFIX_GAP_PT = 0.5;
+/** The room Type keeps in a table that has the Amp IP column: Amp IP takes more room for its prefix only out of what lies above this. */
+const TYPE_KEEP_MM = 16;
+const PT_PER_MM = 72 / 25.4;
+
+/** The width of a prefix at AMP_PREFIX_PT in Helvetica, in mm, a little over for a letter, which a prefix seldom holds. */
+function prefixWidthMm(prefix: string): number {
+  const em = [...prefix].reduce((n, ch) => n + (/[0-9]/.test(ch) ? 0.556 : ch === '.' || ch === ':' ? 0.278 : ch === '-' ? 0.333 : 0.722), 0);
+  return (em * AMP_PREFIX_PT) / PT_PER_MM;
+}
+
+/**
+ * The column widths of one table. The Amp IP column is wider by the width of the prefix when the table has room to spare: Type is never
+ * taken below TYPE_KEEP_MM, so a table that is already full keeps the base width and the prefix is left off the rows it does not fit.
+ */
+export function cardTableWidthsMm(columns: readonly string[], prefix: string): Readonly<Record<string, number>> {
+  if (prefix === '' || !columns.includes('Amp IP')) return CARD_TABLE_WIDTHS_MM;
+  const others = columns.reduce((n, c) => n + (CARD_TABLE_WIDTHS_MM[c] ?? 0), 0);
+  const spare = Math.max(0, CARD_W_MM - others - TYPE_KEEP_MM);
+  return { ...CARD_TABLE_WIDTHS_MM, 'Amp IP': (CARD_TABLE_WIDTHS_MM['Amp IP'] ?? 0) + Math.min(spare, Math.ceil(prefixWidthMm(prefix) * 10 + 5) / 10) };
+}
+
+/**
+ * What an Amp IP cell draws: the prefix and the typed value, or the value alone when both do not fit in `widthPt` with 2 pt either side.
+ * The prefix goes first, so the typed value is never cut for it. `size` is the size of the typed value in the unit of the measure.
+ */
+export function ampIpParts(value: string, prefix: string, widthPt: number, size: number, measure: (text: string, size: number, bold: boolean) => number): { prefix: string; value: string; prefixSize: number; prefixWidth: number; valueWidth: number; gap: number } {
+  const prefixSize = (AMP_PREFIX_PT / 7) * size;
+  const gap = (AMP_PREFIX_GAP_PT / 7) * size;
+  const valueWidth = measure(value, size, false);
+  const prefixWidth = prefix === '' ? 0 : measure(prefix, prefixSize, false);
+  const fits = prefix !== '' && value !== '' && prefixWidth + gap + valueWidth + (4 / 7) * size <= widthPt;
+  return fits ? { prefix, value, prefixSize, prefixWidth, valueWidth, gap } : { prefix: '', value, prefixSize, prefixWidth: 0, valueWidth, gap: 0 };
+}
 /** Width of each of the X, Y and Z columns of the fixation block, in mm. */
 export const FIXATION_NUMBER_MM = 14;
 
@@ -299,9 +352,9 @@ export function cardContent(entry: SheetEntry, ctx: CardContext): CardContent {
   const hasPanflex = c.rows.some((r) => r.panflexPrinted !== null);
   const hasColumns = c.rows.some((r) => r.column !== null);
   const hasStackRows = c.rows.some((r) => r.row !== null);
-  // The feeder and the way come last. A blank patch is a blank cell, drawn as an empty box, never a dash, because a dash means the
+  // The feeder and the way come last, then the Amp IP and Output when the sheet has any. A blank patch is a blank cell, drawn as an empty box, never a dash, because a dash means the
   // report does not state the value. The per enclosure site angle is not on the card.
-  const columns = [hasColumns ? 'Col #' : hasStackRows ? 'Row #' : '#', 'Type', ...(hasPanflex ? ['Panflex'] : []), ...(hasAngles ? ['Angle'] : []), ...PATCH_COLUMNS];
+  const columns = [hasColumns ? 'Col #' : hasStackRows ? 'Row #' : '#', 'Type', ...(hasPanflex ? ['Panflex'] : []), ...(hasAngles ? ['Angle'] : []), ...PATCH_COLUMNS, ...(entry.ampColumns ? AMP_COLUMNS : [])];
   const rows = c.rows.map((r, i) => [
     enclosureLabel(r),
     r.type,
@@ -309,9 +362,11 @@ export function cardContent(entry: SheetEntry, ctx: CardContext): CardContent {
     ...(hasAngles ? [num(r.angle)] : []),
     cleanPatch(entry.patch[i]?.feeder ?? ''),
     cleanPatch(entry.patch[i]?.way ?? ''),
+    // The Amp IP and Output columns, when the sheet has any. A refused Amp IP and a blank Output are empty cells: no chip, no dash.
+    ...(entry.ampColumns ? [ampIpOf(entry.patch[i]?.ip ?? ''), entry.patch[i]?.output ?? ''] : []),
   ]);
 
-  const status = statusText({ ...ctx, revisionDate: ctx.revisionDate ?? '' });
+  const status = cardStatusText({ ...ctx, revisionDate: ctx.revisionDate ?? '' });
   return {
     title: c.name,
     identity: [ctx.show.trim(), venueText(ctx.venue), identityDate(ctx.showDate ?? '', ctx.revisionDate ?? '')].filter(Boolean),
@@ -325,6 +380,8 @@ export function cardContent(entry: SheetEntry, ctx: CardContext): CardContent {
     warnings: c.warnings.map((w) => ({ ...w })),
     columns,
     rows,
+    widthsMm: cardTableWidthsMm(columns, entry.ampColumns ? entry.ampPrefix : ''),
+    ampPrefix: entry.ampColumns ? entry.ampPrefix : '',
     cartShade: c.rows.map((_, i) => entry.carts.shade[i] === true),
     key: cardKey(entry.offset.value !== 0, ctx.zAxisZero, c.fixations.length > 0),
     panflexNote: panflexNoteFor(c.rows),

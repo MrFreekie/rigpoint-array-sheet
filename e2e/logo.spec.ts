@@ -40,6 +40,8 @@ test('the installed app offers the logos used before', async ({ page }) => {
 test('a square logo stays inside the printed panel header, clear of the status', async ({ page }) => {
   await page.goto('./');
   await openPdf(page, samplePdf('a'));
+  // A Draft with no revision prints no status, so type one to have something beside the logo.
+  await page.getByRole('textbox', { name: /^Revision Free text/ }).fill('Rev B');
   const dialog = await openSettings(page);
   await dialog.getByTestId('logo-file').setInputFiles({ ...picture, buffer: makePng(200, 200) });
   await expect(dialog.getByAltText('The logo of this show')).toBeVisible();

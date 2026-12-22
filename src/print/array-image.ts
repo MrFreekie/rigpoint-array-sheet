@@ -5,8 +5,8 @@
 import { logoFit } from '../files/logo';
 import { CART_SHADE } from '../engine/carts';
 import { DRAFT_RGBA } from './draft-mark';
-import { isPatchColumn } from '../engine/patch';
-import { CARD_TABLE_WIDTHS_MM, factColumns, FIXATION_COLUMNS, isLeftColumn, PATCH_CHIP, patchChip, warningText, type CardContent, type Fact } from './card-content';
+import { isNoteColumn } from '../engine/patch';
+import { ampIpParts, factColumns, FIXATION_COLUMNS, isLeftColumn, KEY_GAP_ABOVE_MM, KEY_GAP_BETWEEN_MM, KEY_LEADING, PATCH_CHIP, patchChip, warningText, type CardContent, type Fact } from './card-content';
 import { CREDIT_TEXT } from './footer';
 import { identityLines } from './identity-lines';
 import { CARD_W_MM } from './layout';
@@ -153,11 +153,11 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
   const logo = logoFit(options.logo, IMAGE_LOGO);
   const images = logo ? [{ x: IMAGE_W - PAD - logo.w, y: PAD, w: logo.w, h: logo.h, href: options.logo as string }] : [];
   const logoBottom = logo ? PAD + logo.h : 0;
-  const paragraph = (t: string, size: number, opts: { bold?: boolean; color?: string; gap?: number } = {}) => {
+  const paragraph = (t: string, size: number, opts: { bold?: boolean; color?: string; gap?: number; leading?: number } = {}) => {
     const room = logo && y < logoBottom ? inner - logo.w - 12 : inner;
     for (const line of wrap(t, size, opts.bold ?? false, room, measure)) {
       text(line, size, opts);
-      y += Math.round(size * 1.3);
+      y += Math.round(size * (opts.leading ?? 1.3));
     }
     y += opts.gap ?? 0;
   };
@@ -260,7 +260,7 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
 
   // Enclosure table. Type takes whatever the other columns leave, which are the widths of the pocket card's table scaled to this image.
   const pxPerMm = inner / CARD_W_MM;
-  const widths = content.columns.map((c) => Math.round((CARD_TABLE_WIDTHS_MM[c] ?? 0) * pxPerMm));
+  const widths = content.columns.map((c) => Math.round((content.widthsMm[c] ?? 0) * pxPerMm));
   const typeIndex = content.columns.findIndex(isLeftColumn);
   widths[typeIndex] = inner - widths.reduce((a, b) => a + b, 0);
   const xs = widths.reduce<number[]>((acc, w, i) => [...acc, (acc[i] ?? PAD) + w], [PAD]);
@@ -282,16 +282,30 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
         return;
       }
       const bold = header || i === 0;
-      text(left || (!header && isPatchColumn(content.columns[i] ?? '')) ? clipToWidth(cell, 14, bold, x1 - x0 - 16, measure) : cell, 14, { bold, x: left ? x0 + 8 : (x0 + x1) / 2, align: left ? 'left' : 'center', yy: y + tableTextY });
+      // An Amp IP with the prefix in smaller type before it, when both fit the column. The prefix is the first thing to go.
+      if (!header && content.columns[i] === 'Amp IP' && content.ampPrefix !== '' && cell !== '') {
+        const parts = ampIpParts(cell, content.ampPrefix, x1 - x0, 14, measure);
+        if (parts.prefix !== '') {
+          const left0 = (x0 + x1) / 2 - (parts.prefixWidth + parts.gap + parts.valueWidth) / 2;
+          text(parts.prefix, parts.prefixSize, { x: left0, align: 'left', yy: y + tableTextY + 0.8 * (14 - parts.prefixSize) });
+          text(cell, 14, { x: left0 + parts.prefixWidth + parts.gap, align: 'left', yy: y + tableTextY });
+          return;
+        }
+      }
+      text(left || (!header && isNoteColumn(content.columns[i] ?? '')) ? clipToWidth(cell, 14, bold, x1 - x0 - 16, measure) : cell, 14, { bold, x: left ? x0 + 8 : (x0 + x1) / 2, align: left ? 'left' : 'center', yy: y + tableTextY });
     });
     ops.push({ op: 'line', x1: PAD, y1: y + rowH, x2: IMAGE_W - PAD, y2: y + rowH, width: header ? 2 : 1, color: header ? '#000' : '#777' });
     y += rowH;
   };
   tableRow(content.columns, true);
   content.rows.forEach((row, i) => tableRow(row, false, content.cartShade[i] === true));
-  y += 12;
-  paragraph(content.key, 12, { color: '#333', gap: 2 });
-  if (content.panflexNote) paragraph(content.panflexNote, 12, { color: '#333', gap: 2 });
+  // The notes under the table, spaced as the card is (KEY_LEADING and the gaps in card-content.ts), at the image's scale (pxPerMm).
+  y += Math.round(KEY_GAP_ABOVE_MM * pxPerMm);
+  paragraph(content.key, 12, { color: '#333', leading: KEY_LEADING });
+  if (content.panflexNote) {
+    y += Math.round(KEY_GAP_BETWEEN_MM * pxPerMm);
+    paragraph(content.panflexNote, 12, { color: '#333', leading: KEY_LEADING });
+  }
 
   // Footer: when the card was exported.
   for (const line of wrap(options.footer, 11, false, inner, measure)) {

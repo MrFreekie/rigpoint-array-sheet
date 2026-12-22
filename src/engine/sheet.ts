@@ -199,17 +199,13 @@ export const splitRatingSign = (cell: string): { over: boolean; text: string } =
   cell.startsWith(`${OVER_RATING_SIGN} `) ? { over: true, text: cell.slice(OVER_RATING_SIGN.length + 1) } : { over: false, text: cell };
 
 /**
- * The rating cell of the summary: the value written for the symbol, with "default" after it when nobody typed it, or a dash when the
- * pickup has no symbol, and the warning sign in front of it when the report's total array weight is over the rating.
+ * The rating cell of the summary: the value written for the symbol, or a dash when the pickup has no symbol, and the warning sign in
+ * front of it when the report's total array weight is over the rating. A value nobody typed prints as it is, with no word after it.
  */
-export const summaryRatingCell = (r: Pick<RiggingRow, 'symbol' | 'ratingDefault' | 'over' | 'arrayKg'>, dash: string): string => {
+export const summaryRatingCell = (r: Pick<RiggingRow, 'symbol' | 'over' | 'arrayKg'>, dash: string): string => {
   if (r.symbol === '') return dash;
-  const rating = r.ratingDefault ? `${r.symbol} ${DEFAULT_RATING_WORD}` : r.symbol;
-  return r.over && r.arrayKg !== null ? `${OVER_RATING_SIGN} ${rating}` : rating;
+  return r.over && r.arrayKg !== null ? `${OVER_RATING_SIGN} ${r.symbol}` : r.symbol;
 };
-
-/** The word printed after a rating nobody typed. */
-export const DEFAULT_RATING_WORD = 'default';
 
 /**
  * The rows of the rigging summary's table of pickups, the same on the screen, in print and in the PDF: the report's figures as printed, the load, and the value written for the pickup's symbol with a warning sign in front when its pickup is over its rating. `dash` stands for a figure that is not stated.

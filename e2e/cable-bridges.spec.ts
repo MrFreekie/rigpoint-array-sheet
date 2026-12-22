@@ -45,9 +45,9 @@ test('a cable bridge with four pickups lands on the plot with its loads, mirrors
   await expect(weights).toContainText('Bridge B');
   await expect(weights).toContainText('300');
   await expect(weights).not.toContainText('never added to an array weight');
-  await expect(weights.getByRole('columnheader')).toHaveText(['Bridge', 'Pickups', 'Bridge and cable run (kg)']);
+  await expect(weights.getByRole('columnheader')).toHaveText(['Bridge', 'Pickups', 'Length (m)', 'Bridge and cable run (kg)']);
   const saved = await save(page);
-  expect(saved.json['format']).toBe('arraysheet/28');
+  expect(saved.json['format']).toBe('arraysheet/29');
   const [saved1] = saved.json['cable_bridges'] as { weight: string; mirror: boolean; x: string; pickups: unknown[] }[];
   expect(saved1).toMatchObject({ x: '-10', weight: '300', mirror: true });
   expect(saved1?.pickups).toHaveLength(4);
@@ -82,7 +82,7 @@ test('the prefix of the bridge labels is set in Settings, and an additional weig
   await expect(preview(page)).toContainText('Stag2  188* kg');
   await expect(preview(page)).toContainText('Stag3  56* kg');
   const table = page.getByTestId('rigging-cable-bridges');
-  await expect(table.getByRole('columnheader')).toHaveText(['Point', 'Bridge', 'Load (kg*)']);
+  await expect(table.getByRole('columnheader')).toHaveText(['Point', 'Bridge', 'Load (kg*)', 'Rating (symbol, Settings)']);
   await expect(table.getByRole('row', { name: /Stag1/ })).toContainText('66*');
   await expect(table).toContainText('Stag3');
   const saved = await save(page);

@@ -14,7 +14,7 @@ import { estimateWidth, type DrawOp } from './array-image';
 import { layoutRiggingPage } from './pdf-layout';
 import { plotDxf } from './plot-dxf';
 import { extraPointsOf, plotContent } from './plot-input';
-import { layoutPlotPages, plotPageCount, plotRowCount, tableNameLines, type PlotOp } from './plot-layout';
+import { CABLE_PICK_ROW_TEXT, layoutPlotPages, plotPageCount, plotRowCount, tableNameLines, type PlotOp } from './plot-layout';
 import { qrMatrix } from './qr';
 
 const plotTexts = (ops: PlotOp[]) => ops.flatMap((o) => (o.op === 'text' ? [o.text] : []));
@@ -49,14 +49,17 @@ describe('the rigging plot with cable picks and custom points', () => {
     expect(t).toContain('FOH  80* kg');
     expect(t).toContain('C1');
     expect(t.some((x) => x.startsWith('CP3'))).toBe(false);
-    // The Array column holds the name on one or two lines, so it is read as one piece however it is wrapped, and never cut.
-    const kind = tableNameLines('Auto cable pick', estimateWidth);
-    expect(kind.join(' ')).toBe('Auto cable pick');
-    for (const line of kind) expect(t).toContain(line);
+    // The Array column holds the name on one or two lines, so it is read as one piece however it is wrapped, and never cut. The sentence
+    // above the first table moves its last row on to the next page, so the table is read over every page.
+    const all = pages.flatMap((p) => plotTexts(p.ops));
+    const kind = tableNameLines(CABLE_PICK_ROW_TEXT, estimateWidth);
+    expect(kind).toEqual(['Cable pick']);
+    expect(all).not.toContain('Auto cable pick');
+    for (const line of kind) expect(all).toContain(line);
     const custom = tableNameLines('Custom point', estimateWidth);
     expect(custom.join(' ')).toBe('Custom point');
-    for (const line of custom) expect(t).toContain(line);
-    expect(t).toContain('-14.00*');
+    for (const line of custom) expect(all).toContain(line);
+    expect(all).toContain('-14.00*');
     expect(plotRowCount(content)).toBe(content.points.length + 4);
     // The pickup loads and array totals are untouched: the weight is shown only.
     const plain = plotOf(newDoc(parseFixture('e'), 'e.pdf')).content;
@@ -69,8 +72,8 @@ describe('the rigging plot with cable picks and custom points', () => {
     const dashed = pages[0]!.ops.filter((o) => o.op === 'line' && o.color === 'grey' && o.dash !== undefined && o.width === 0.12);
     // Four lines to CP1, four to its mirror, and one in the key.
     expect(dashed.length).toBe(9);
-    expect(plotTexts(pages[0]!.ops)).toContain('Lines an auto cable pick is found from');
-    expect(plotTexts(plotOf(withCablePicks(typedDoc(), [])).pages[0]!.ops)).not.toContain('Lines an auto cable pick is found from');
+    expect(plotTexts(pages[0]!.ops).join(' ')).toContain('Lines an auto cable pick is found from');
+    expect(plotTexts(plotOf(withCablePicks(typedDoc(), [])).pages[0]!.ops).join(' ')).not.toContain('Lines an auto cable pick is found from');
   });
 
   it('counts the points in the pages the table needs', () => {

@@ -1,6 +1,6 @@
 import { EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, extraTableRows, extrasUsed, mirrorWeightNotes, pickupTableRows, weightTableColumns, weightTableRows, type FixationRow, type RiggingRow, type RiggingWeight } from '../engine/sheet';
 import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE } from '../engine/extra-points';
-import { BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_TITLE, type BridgeTable } from '../engine/cable-bridges';
+import { BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_TITLE, splitBridgeNote, type BridgeTable } from '../engine/cable-bridges';
 import { RIGGING_PICKUP_COLUMNS, RIGGING_PICKUP_LEFT_COLUMNS, RIGGING_PICKUP_RATING_COLUMN } from '../print/pdf-layout';
 import { RatingCell } from '../print/RatingCell';
 import { summaryRatingNotes } from '../print/small-print';
@@ -126,7 +126,7 @@ export function RiggingSummary({ rows, weights = [], fixations = [], points = []
                   <th scope="row" className="n">{r[0]}</th>
                   {r.slice(1).map((v, k) => (
                     <td key={k} className={bridges.leftColumns.includes(k + 1) ? undefined : 'n'}>
-                      {v}
+                      {k === 0 ? <BridgeCell cell={v} note={bridges.notes?.[i]} /> : v}
                     </td>
                   ))}
                 </tr>
@@ -224,5 +224,18 @@ export function RiggingSummary({ rows, weights = [], fixations = [], points = []
         </p>
       ))}
     </section>
+  );
+}
+
+/** The Bridge cell: the bridge's name and size as usual, and any note at its end ("mirror of Bridge A") smaller and in grey. */
+function BridgeCell({ cell, note }: { cell: string; note: string | undefined }) {
+  const parts = splitBridgeNote(cell, note);
+  return parts.note ? (
+    <>
+      {parts.main}
+      <span className="bridge-note">{parts.note}</span>
+    </>
+  ) : (
+    <>{cell}</>
   );
 }

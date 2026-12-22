@@ -498,7 +498,7 @@ describe('ArrayCard plot symbol picker', () => {
 
 describe('ArrayCard cable patch', () => {
   const rows = byName(a, 'KARA II L Main').cabinets.length;
-  const patch = Array.from({ length: rows }, (_, i) => (i === 1 ? { feeder: '1', way: 'A4' } : { feeder: '', way: '' }));
+  const patch = Array.from({ length: rows }, (_, i) => (i === 1 ? { feeder: '1', way: 'A4', ip: '', output: '' as const } : { feeder: '', way: '', ip: '', output: '' as const }));
 
   it('has a Feeder and a Way text box for every enclosure row, after Panflex, holding at most six characters', () => {
     const html = card('KARA II L Main', a);
@@ -519,7 +519,7 @@ describe('ArrayCard cable patch', () => {
     expect(html).toContain('background-color:#3f1d08');
     expect(html).toContain('value="A4"');
     expect(html).not.toContain('background-color:#ec4444');
-    const text = card('KARA II L Main', a, { patch: patch.map((r) => ({ feeder: r.feeder === '1' ? 'L12' : '', way: r.way })) });
+    const text = card('KARA II L Main', a, { patch: patch.map((r) => ({ ...r, feeder: r.feeder === '1' ? 'L12' : '' })) });
     expect(text).not.toContain('background-color:#3f1d08');
     expect(text).toContain('value="L12"');
   });
@@ -534,6 +534,69 @@ describe('ArrayCard cable patch', () => {
     const html = card('KARA II L Main', a);
     expect(html).toContain('<table class="card-table">');
     expect(html).toContain('<th scope="col" class="left">Type</th>');
+  });
+});
+
+describe('ArrayCard Amp IP and Output', () => {
+  const rows = byName(a, 'KARA II L Main').cabinets.length;
+  const patch = (set: Record<number, Partial<{ ip: string; output: '' | 'A' | 'AB' | 'ABCD' }>>) => Array.from({ length: rows }, (_, i) => ({ feeder: '', way: '', ip: '', output: '' as const, ...set[i] }));
+  const q = (t: string) => t.replace(/"/g, '&quot;');
+
+  it('has an Amp IP box and an Output list for every enclosure row, after Way', () => {
+    const html = card('KARA II L Main');
+    expect(html.indexOf('>Way</th>')).toBeLessThan(html.indexOf('>Amp IP</th>'));
+    expect(html.indexOf('>Amp IP</th>')).toBeLessThan(html.indexOf('>Output</th>'));
+    expect(html.match(/class="patch-input amp-ip-input"/g)).toHaveLength(rows);
+    expect(html.match(/<select class="patch-input amp-output"/g)).toHaveLength(rows);
+    expect(html).toContain('aria-label="Amp IP, enclosure 2 of KARA II L Main"');
+    expect(html).toContain('aria-label="Output, enclosure 2 of KARA II L Main"');
+    expect(html.match(/class="patch-input amp-ip-input"[^>]*maxLength="15"/g)).toHaveLength(rows);
+  });
+
+  it('lists blank, A, B, C, D, AB, CD, ABC, BCD and ABCD in that order, the blank showing no text', () => {
+    const html = card('KARA II L Main');
+    const select = /<select class="patch-input amp-output"[\s\S]*?<\/select>/.exec(html)?.[0] ?? '';
+    const options = [...select.matchAll(/<option value="([^"]*)"(?:[^>]*)>([^<]*)<\/option>/g)].map((m) => [m[1], m[2]]);
+    expect(options).toEqual([['', ''], ['A', 'A'], ['B', 'B'], ['C', 'C'], ['D', 'D'], ['AB', 'AB'], ['CD', 'CD'], ['ABC', 'ABC'], ['BCD', 'BCD'], ['ABCD', 'ABCD']]);
+  });
+
+  it('shows what was typed and chosen', () => {
+    const html = card('KARA II L Main', a, { patch: patch({ 1: { ip: '1.12', output: 'AB' } }) });
+    expect(html).toContain('value="1.12"');
+    expect(html).toMatch(/<option value="AB" selected="">AB<\/option>/);
+    expect(html).not.toContain('aria-invalid="true"');
+    expect(html).not.toContain('amp-ip-errors');
+  });
+
+  it('turns a refused Amp IP red and says so under the table, one line for each, keeping what was typed', () => {
+    const html = card('KARA II L Main', a, { patch: patch({ 1: { ip: '300' }, 3: { ip: '192.168.1.12' } }) });
+    expect(html.match(/aria-invalid="true"/g)).toHaveLength(2);
+    expect(html).toContain('value="300"');
+    expect(html).toContain('data-testid="amp-ip-errors"');
+    expect(html).toContain(q('Amp IP, enclosure 2: "300" cannot be used. Type a number from 1 to 254, or two joined by a point, such as 12 or 1.12. This box counts as blank.'));
+    expect(html).toContain(q('Amp IP, enclosure 4: "192.168.1.12" cannot be used.'));
+    expect(html.indexOf('</table>')).toBeLessThan(html.indexOf('data-testid="amp-ip-errors"'));
+    expect(html.match(/<li class="field-error" role="alert">/g)).toHaveLength(2);
+  });
+
+  it('leaves a start such as 12. alone while the box has focus, and refuses it once it is left (the server render holds no focus)', () => {
+    const html = card('KARA II L Main', a, { patch: patch({ 1: { ip: '12.' } }) });
+    expect(html).toContain('aria-invalid="true"');
+    expect(html).toContain(q('"12." cannot be used'));
+  });
+
+  it('says what prefix the cards print, only when Settings ticks it, and shows the full text in the tooltip of an Amp IP that is used', () => {
+    expect(card('KARA II L Main')).not.toContain('amp-ip-prefix-note');
+    const html = card('KARA II L Main', a, { ampPrefix: '192.168.', patch: patch({ 1: { ip: '1.12' } }) });
+    expect(html).toContain('data-testid="amp-ip-prefix-note"');
+    expect(html).toContain('192.168. in small type before each Amp IP');
+    expect(html).toContain('title="192.168.1.12"');
+  });
+
+  it('is disabled on a read-only file', () => {
+    const html = card('KARA II L Main', a, { locked: true });
+    expect(html.match(/<input type="text" class="patch-input amp-ip-input"[^>]*disabled/g)).toHaveLength(rows);
+    expect(html.match(/<select class="patch-input amp-output"[^>]*disabled/g)).toHaveLength(rows);
   });
 });
 

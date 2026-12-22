@@ -212,6 +212,19 @@ export const MIGRATIONS: Record<number, Migration> = {
       ...('extra_weight' in file ? { extra_weight: weights.extra_weight } : {}),
     };
   },
+  // Version 29 added an Amp IP and an Output for each enclosure row of the cable patch, and the prefix that can print before an Amp IP
+  // (off, 192.168. when ticked). Earlier files had none, so every row starts blank and the prefix is off. An older copy of the app would
+  // drop them when it saved, so it refuses version 29 files.
+  28: (file) => {
+    const job = file['job'];
+    const patch = file['patch'];
+    const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+    return {
+      ...file,
+      ...(isObject(job) ? { job: { ...job, amp_ip_prefix_show: false, amp_ip_prefix: '192.168.', show_cl: true } } : {}),
+      ...(Array.isArray(patch) ? { patch: patch.map((rows: unknown) => (Array.isArray(rows) ? rows.map((r: unknown) => (isObject(r) ? { ...r, ip: '', output: '' } : r)) : rows)) } : {}),
+    };
+  },
 };
 
 export function migrate(

@@ -25,10 +25,11 @@ import { plotSmallPrint, ratingNotes, TYPED_MARK, type RatedPickup } from './sma
 export const PLOT_W_MM = 284;
 export const PLOT_H_MM = 198;
 
-type PlotColor = 'mark' | 'ink' | 'grey' | 'grid' | 'dot' | 'axisX' | 'axisY' | 'under0' | 'under1' | 'under2' | 'under3';
+type PlotColor = 'mark' | 'ink' | 'grey' | 'share' | 'grid' | 'dot' | 'axisX' | 'axisY' | 'under0' | 'under1' | 'under2' | 'under3';
 
 export type PlotOp =
-  | { op: 'line'; x1: number; y1: number; x2: number; y2: number; width: number; color: PlotColor; dash?: number[] }
+  // `cap` 'round' ends each dash with a round cap, so a dash of length 0 is a round dot.
+  | { op: 'line'; x1: number; y1: number; x2: number; y2: number; width: number; color: PlotColor; dash?: number[]; cap?: 'round' }
   // Many separate lines in one colour and weight, as x1, y1, x2, y2 one after another: the venue underlay.
   | { op: 'segs'; pts: number[]; width: number; color: PlotColor }
   | { op: 'image'; x: number; y: number; w: number; h: number; href: string }
@@ -38,10 +39,17 @@ export type PlotOp =
 
 export type PlotPalette = Record<PlotColor, string>;
 
+/**
+ * The line between the pickups of an array that share its load is magenta, dark enough (greyscale 66 of 255, against 85 for the grey lines)
+ * to print as a dark line on a black and white printer. It is also heavier than the grey lines (0.35 mm against 0.12 to 0.2) and has a
+ * dash of its own, long with a short gap, so the weight and the pattern tell it apart where the colour cannot. The spans are short
+ * (0.9 m is about 2 mm at 1:400), so the weight does most of that work.
+ */
+const SHARE_COLOUR = '#a000a0';
 /** On screen the axes are red and green and the array Position is red. */
-export const SCREEN_PALETTE: PlotPalette = { mark: DRAFT_GREY, ink: '#000000', grey: '#555555', grid: '#d6d6d6', dot: '#d00000', axisX: '#d00000', axisY: '#0a8a0a', under0: '#8c8c8c', under1: '#a6a6a6', under2: '#c0c0c0', under3: '#d8d8d8' };
+export const SCREEN_PALETTE: PlotPalette = { mark: DRAFT_GREY, ink: '#000000', grey: '#555555', share: SHARE_COLOUR, grid: '#d6d6d6', dot: '#d00000', axisX: '#d00000', axisY: '#0a8a0a', under0: '#8c8c8c', under1: '#a6a6a6', under2: '#c0c0c0', under3: '#d8d8d8' };
 /** On paper the axes are black and grey and the dot is black. */
-export const PRINT_PALETTE: PlotPalette = { mark: DRAFT_GREY, ink: '#000000', grey: '#555555', grid: '#d0d0d0', dot: '#000000', axisX: '#000000', axisY: '#555555', under0: '#8c8c8c', under1: '#a6a6a6', under2: '#c0c0c0', under3: '#d8d8d8' };
+export const PRINT_PALETTE: PlotPalette = { mark: DRAFT_GREY, ink: '#000000', grey: '#555555', share: SHARE_COLOUR, grid: '#d0d0d0', dot: '#000000', axisX: '#000000', axisY: '#555555', under0: '#8c8c8c', under1: '#a6a6a6', under2: '#c0c0c0', under3: '#d8d8d8' };
 
 /** The standard ratios, 1:n, the plot may use. The largest drawing that fits is chosen. */
 const STANDARD_RATIOS = [50, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 2500];
@@ -64,15 +72,30 @@ const DOWNLOAD_NOTE = 'For the right scale, print the file from Download PDF at 
 const FRAME = { x0: 0, y0: 20, x1: 210, y1: 176 };
 /** Where the table and the key beside the plan start. The status line of an Issued sheet runs only as far as the plan, so they stay where they were. */
 const COLUMN_TOP = 15;
+/** The line of small text above the first table of the plot: the X and Y values are measured from the Soundvision origin. */
+const ORIGIN_NOTE_PITCH_MM = 2.4;
+const ORIGIN_NOTE_GAP_MM = 1.2;
 const COLUMN = { x0: 213, w: 71 };
 // Load takes four digits, two decimals, a star and the over rating mark. Symbol takes the value written for it and "def.".
 const COLUMN_WIDTHS = [6.5, 12.5, 7.8, 9.4, 10, 8, 8, 8.8];
 const COLUMN_HEADS: readonly (readonly string[])[] = [['Point'], ['Array'], ['Pickup'], ['Load kg'], ['Symbol'], ['X (m)'], ['Y (m)'], ['Spacing', '(m)']];
 const ROW_MM = 4;
+/** The dash-dot of the origin lines across the plan, and of the CL entry of the key that names the one along Y. */
+const ORIGIN_DASH = [4, 1, 0.8, 1];
+/** The mark at the ends of the line X = 0, and what the key says it is: only the Soundvision Y axis, never the venue's centre line. */
+export const CL_TEXT = 'CL';
+export const CL_KEY = 'CL: the Soundvision Y axis (X = 0)';
+/** The room kept to the left of the line X = 0 for the mark: the line must be at least this far in from the frame. */
+const CL_ROOM_MM = 4;
 /** The dashes of the lines a cable pick is found from. */
 const GUIDE_DASH = [1.2, 0.9];
-/** The line of a cable bridge's outline: solid ink, darker than the grey lines between pickups, and not dashed like an array's. */
+/** The dashes and the weight of the line between the pickups that share an array's load, in the key and on the plot. */
+export const SHARE_DASH = [1.6, 0.5];
+export const SHARE_LINE_MM = 0.35;
+/** The line of a cable bridge's outline: ink, darker than the grey lines between pickups, and dotted (round dots), where an array's is dashed. */
 const BRIDGE_LINE_MM = 0.3;
+/** The dots of a cable bridge's outline: a dash of no length with a round cap is one dot, as wide as the line, and the gap is the pitch of the dots. */
+export const BRIDGE_DOTS = [0, 0.9];
 const HEAD_MM = 6;
 /** An array name that needs a second line adds this much to its row. */
 const TABLE_LINE_MM = 2.1;
@@ -101,6 +124,8 @@ export interface PlotInput {
   origin: string;
   /** Name the sides of the plan (House left, House right, Stage, Audience). Off for a show in the round. */
   sideLabels: boolean;
+  /** Mark the line X = 0, the Soundvision Y axis, with CL at both ends, and name it in the key. On when left out. */
+  showCl?: boolean;
   /** The spacing of the grid lines in metres. 10 when left out. It never changes the scale or the page. */
   gridM?: number;
   /** Draw the Position dot of every array. On when left out. Hiding it moves nothing else. */
@@ -377,8 +402,8 @@ const text = (x: number, y: number, t: string, size: number, o: { bold?: boolean
   align: o.align ?? 'left',
   color: o.color ?? 'ink',
 });
-const line = (x1: number, y1: number, x2: number, y2: number, width: number, color: PlotColor = 'ink', dash?: number[]): PlotOp =>
-  dash ? { op: 'line', x1, y1, x2, y2, width, color, dash } : { op: 'line', x1, y1, x2, y2, width, color };
+const line = (x1: number, y1: number, x2: number, y2: number, width: number, color: PlotColor = 'ink', dash?: number[], cap?: 'round'): PlotOp =>
+  dash ? { op: 'line', x1, y1, x2, y2, width, color, dash, ...(cap ? { cap } : {}) } : { op: 'line', x1, y1, x2, y2, width, color };
 
 /** A pickup symbol of overall width `d`, centred on the pickup. Grey when it carries typed text. */
 function marker(ops: PlotOp[], shape: Shape, x: number, y: number, d: number, color: PlotColor = 'ink', width = 0.22) {
@@ -447,9 +472,12 @@ type Placed = ExtraPoint & { at: Pt2 };
 /** The cable picks and custom points that have a position, in order. */
 export const placedExtras = (input: Pick<PlotInput, 'extras'>): Placed[] => (input.extras ?? []).filter((p): p is Placed => p.at !== null);
 
+/** What the Array column of the plot's table says of a cable pick: short, so it stays on one row of that narrow column. */
+export const CABLE_PICK_ROW_TEXT = 'Cable pick';
+
 /** A cable pick or custom point as a row of the plot's table: the Array column says which it is and Load is its typed weight. */
 function extraTableRow(p: Placed, values: Readonly<SymbolValues>): string[] {
-  const kind = p.kind === 'cable' ? 'Auto cable pick' : p.z == null ? 'Custom point' : `Custom point Z ${p.z.toFixed(2)}${TYPED_MARK} m`;
+  const kind = p.kind === 'cable' ? CABLE_PICK_ROW_TEXT : p.z == null ? 'Custom point' : `Custom point Z ${p.z.toFixed(2)}${TYPED_MARK} m`;
   return [p.label, kind, '', p.weight === null ? '' : `${kgText(p.weight)}${TYPED_MARK}`, symbolValue(values, p.shape), `${p.at.x.toFixed(2)}${TYPED_MARK}`, `${p.at.y.toFixed(2)}${TYPED_MARK}`, ''];
 }
 
@@ -528,12 +556,22 @@ function tableOps(rows: readonly TableLine[], x0: number, y0: number, measure: M
 
 const SMALL_LINE_MM = (5 / PT_PER_MM) * 1.2;
 
-const KEY_NOTE_PITCH_MM = 2.4;
+/**
+ * The sentence above the first table: the X and Y of the pickups are measured from the Soundvision origin, named by the Origin (P0) note
+ * typed for the plot, as the label at the origin names it. With no note typed it ends there.
+ */
+export function originNoteText(origin: string): string {
+  const typed = origin.trim();
+  return typed ? `The X/Y values are measured from Soundvision origin: ${typed}` : 'The X/Y values are measured from Soundvision origin.';
+}
 
-/** The lines under the key's symbols: which way is which, and the venue when one is drawn. */
-function keyNoteLines(input: Pick<PlotInput, 'venue' | 'venueMoveY' | 'venueLayers'>, measure: Measure): string[] {
-  const notes = ['+X is towards house left and +Y towards the audience.', ...(input.venue && input.venue.length > 0 ? [venueNote(input)] : [])];
-  return notes.flatMap((t) => wrap(t, 5, false, COLUMN.w * PT_PER_MM, measure));
+function originNoteLines(input: Pick<PlotInput, 'origin'>, measure: Measure): string[] {
+  return wrap(originNoteText(input.origin), 5, false, COLUMN.w * PT_PER_MM, measure);
+}
+
+/** Where the first table starts: under the sentence above it. The tables of the pages that continue it start where they always did. */
+function firstTableTop(input: Pick<PlotInput, 'origin'>, measure: Measure): number {
+  return COLUMN_TOP + originNoteLines(input, measure).length * ORIGIN_NOTE_PITCH_MM + ORIGIN_NOTE_GAP_MM;
 }
 
 /** The names of the layers that are on are listed when there are few of them and they are short. */
@@ -541,7 +579,7 @@ const LAYER_NAMES_MAX = 3;
 const LAYER_NAMES_CHARS = 60;
 
 /**
- * What the key and the DXF notes say about the venue drawn under the plot: a design and visual guide for the crew, the
+ * What the DXF notes say about the venue drawn under the plot: a design and visual guide for the crew, the
  * Soundvision origin governs, which layers are on, the move when there is one, and the shade. Step 0, the lowest part of
  * the venue, is the darkest grey. The one source of this text for every output.
  */
@@ -585,6 +623,68 @@ function tableLinesOf(input: PlotInput): TableLine[] {
   ];
 }
 
+/** The key under the table is two columns inside the side column: the pickup symbols and the entries flow down the first, then the second. */
+const KEY_COLUMN_GAP_MM = 2;
+const KEY_COLUMN_W_MM = (COLUMN.w - KEY_COLUMN_GAP_MM) / 2;
+/** The width of a swatch and the room before its label. */
+const KEY_SWATCH_MM = 6;
+const KEY_LABEL_GAP_MM = 2;
+/** A one line entry, the pitch of the lines of one that wraps, the heading, and the pickup symbols block (its heading and four rows). */
+const KEY_ROW_MM = 4;
+const KEY_LINE_MM = 2.4;
+const KEY_HEAD_MM = 4.2;
+/** Stands for a space that must not break a line of a key label. */
+const KEY_HELD = '\uE000';
+const KEY_SYMBOLS_MM = KEY_ROW_MM * (1 + SHAPES.length);
+
+export type KeyId = 'outline' | 'noPickup' | 'position' | 'stack' | 'share' | 'guides' | 'bridge' | 'cl';
+
+/** The entries of the key, in order, with what each says. One list for the page and for the room the table leaves for the key. */
+export function keyEntries(input: Omit<PlotInput, 'footer'>): { id: KeyId; label: string }[] {
+  const outlines = input.showOutlines !== false;
+  return [
+    ...(outlines ? ([{ id: 'outline', label: 'Flown Array Outline' }, { id: 'noPickup', label: 'Array with no pickup' }] as const) : []),
+    ...(input.showPosition !== false ? ([{ id: 'position', label: 'Position' }] as const) : []),
+    ...(outlines && input.arrays.some((a) => a.kind === 'stacked') ? ([{ id: 'stack', label: 'Stacked array on the ground' }] as const) : []),
+    { id: 'share', label: 'Points with shared load' } as const,
+    ...(placedExtras(input).some((p) => p.guides.length > 0) ? ([{ id: 'guides', label: 'Lines an auto cable pick is found from' }] as const) : []),
+    ...(placedBridgesOf(input).length > 0 ? ([{ id: 'bridge', label: 'Cable bridge outline' }] as const) : []),
+    ...(input.showCl !== false ? ([{ id: 'cl', label: CL_KEY }] as const) : []),
+  ];
+}
+
+export type KeyBlock = { kind: 'symbols'; col: 0 | 1; y: number } | { kind: 'entry'; id: KeyId; lines: string[]; col: 0 | 1; y: number };
+
+/**
+ * Where the pieces of the key go, y from the top of the entries (under the Key heading): the pickup symbols block first in the first
+ * column, then the entries in order, cut where the two columns end at about the same height. A label that is too long for its column
+ * wraps. `height` is the whole key, heading included.
+ */
+export function keyLayout(input: Omit<PlotInput, 'footer'>, measure: Measure): { blocks: KeyBlock[]; height: number } {
+  const labelW = (KEY_COLUMN_W_MM - KEY_SWATCH_MM - KEY_LABEL_GAP_MM) * PT_PER_MM;
+  const items = [
+    { kind: 'symbols' as const, h: KEY_SYMBOLS_MM },
+    ...keyEntries(input).map((e) => {
+      // A bracketed part stays whole on one line: its spaces are held with a private mark, which counts as a space when measured.
+      const held = e.label.replace(/\([^)]*\)/g, (g) => g.replace(/ /g, KEY_HELD));
+      const lines = wrap(held, 5, false, labelW, (t, size, bold) => measure(t.replaceAll(KEY_HELD, ' '), size, bold)).map((l) => l.replaceAll(KEY_HELD, ' '));
+      return { kind: 'entry' as const, id: e.id, lines, h: KEY_ROW_MM + (lines.length - 1) * KEY_LINE_MM };
+    }),
+  ];
+  const total = (from: number, to: number) => items.slice(from, to).reduce((a, i) => a + i.h, 0);
+  // The cut that leaves the shorter tallest column; the symbols block always stays in the first.
+  let cut = 1;
+  for (let k = 2; k <= items.length; k++) if (Math.max(total(0, k), total(k, items.length)) < Math.max(total(0, cut), total(cut, items.length))) cut = k;
+  const heights: [number, number] = [0, 0];
+  const blocks = items.map((item, i): KeyBlock => {
+    const col = i < cut ? 0 : 1;
+    const y = heights[col];
+    heights[col] += item.h;
+    return item.kind === 'symbols' ? { kind: 'symbols', col, y } : { kind: 'entry', id: item.id, lines: item.lines, col, y };
+  });
+  return { blocks, height: KEY_HEAD_MM + Math.max(heights[0], heights[1]) };
+}
+
 /**
  * How many rows of the table go on the first page. The table stops early enough to leave room for the key and its notes above the
  * small print, which grows with the status line, the venue note, the mirror note and the typed sentence, and, with a cloud link,
@@ -592,20 +692,12 @@ function tableLinesOf(input: PlotInput): TableLine[] {
  */
 export function firstPageRows(input: Omit<PlotInput, 'footer'>, measure: Measure): number {
   const all = tableLinesOf({ ...input, footer: () => '' });
-  const outlines = input.showOutlines !== false;
-  const keys =
-    1 +
-    (outlines ? 2 : 0) +
-    (input.showPosition !== false ? 1 : 0) +
-    (outlines && input.arrays.some((a) => a.kind === 'stacked') ? 1 : 0) +
-    (placedExtras(input).some((p) => p.guides.length > 0) ? 1 : 0) +
-    (placedBridgesOf(input).length > 0 ? 1 : 0);
-  // Under the table: a space, the Key heading, its entries and the two lines of pickup symbols.
-  const under = 4 + 4.2 + keys * 4 + 8 + keyNoteLines(input, measure).length * KEY_NOTE_PITCH_MM;
+  // Under the table: a space and the key, which is two columns.
+  const under = 4 + keyLayout(input, measure).height;
   const smallTop = smallPrint(input, measure).top;
   const room = (input.cloud ? cloudTop(smallTop) : smallTop) - 1;
   let rows = Math.min(PLOT_TABLE_ROWS, all.length);
-  while (rows > 1 && tableOps(all.slice(0, rows), 0, COLUMN_TOP, measure).bottom + under > room) rows--;
+  while (rows > 1 && tableOps(all.slice(0, rows), 0, firstTableTop(input, measure), measure).bottom + under > room) rows--;
   return rows < all.length ? rows : PLOT_TABLE_ROWS;
 }
 
@@ -689,11 +781,11 @@ function dashedBox(ops: PlotOp[], pts: Pt2[], solid: boolean) {
   });
 }
 
-/** The outline of a cable bridge: a solid ink box. */
+/** The outline of a cable bridge: an ink box drawn as round dots. */
 function bridgeBox(ops: PlotOp[], pts: Pt2[]) {
   pts.forEach((p, i) => {
     const q = pts[(i + 1) % pts.length] as Pt2;
-    ops.push(line(p.x, p.y, q.x, q.y, BRIDGE_LINE_MM, 'ink'));
+    ops.push(line(p.x, p.y, q.x, q.y, BRIDGE_LINE_MM, 'ink', BRIDGE_DOTS, 'round'));
   });
 }
 
@@ -835,7 +927,7 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
   // The origin: dash-dot lines across the plan, its note, and the two axes.
   const ox0 = X(0);
   const oy0 = Y(0);
-  ops.push(line(FRAME.x0, oy0, FRAME.x1, oy0, 0.25, 'ink', [4, 1, 0.8, 1]), line(ox0, FRAME.y0, ox0, FRAME.y1, 0.25, 'ink', [4, 1, 0.8, 1]));
+  ops.push(line(FRAME.x0, oy0, FRAME.x1, oy0, 0.25, 'ink', ORIGIN_DASH), line(ox0, FRAME.y0, ox0, FRAME.y1, 0.25, 'ink', ORIGIN_DASH));
   segments.push({ x1: FRAME.x0, y1: oy0, x2: FRAME.x1, y2: oy0, kind: 'origin' }, { x1: ox0, y1: FRAME.y0, x2: ox0, y2: FRAME.y1, kind: 'origin' });
   arrow(ops, ox0, oy0, ox0 + 14, oy0, 'axisX');
   arrow(ops, ox0, oy0, ox0, oy0 - 14, 'axisY');
@@ -866,6 +958,17 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
     const x0 = align === 'left' ? x : align === 'right' ? x - w : x - w / 2;
     plan.texts.push({ kind: 'side', text: t, bold: true, x: x0, y, size: sideSize });
     occupied.push({ x0, y0: y, x1: x0 + w, y1: y + sideH });
+  }
+
+  // CL at both ends of the line X = 0, the Soundvision Y axis, to the left of it so the titles above and below the plan, which
+  // keep clear of the line on its right, are never touched. It only labels that line: the key says what it is.
+  if (input.showCl !== false && ox0 >= FRAME.x0 + CL_ROOM_MM) {
+    const clW = measure(CL_TEXT, sideSize, true) / PT_PER_MM;
+    for (const y of [FRAME.y0 + 1.2, FRAME.y1 - sideH - 1.2]) {
+      ops.push(text(ox0 - 0.8, y, CL_TEXT, sideSize, { bold: true, align: 'right', color: 'axisY' }));
+      plan.texts.push({ kind: 'axis', text: CL_TEXT, bold: true, x: ox0 - 0.8 - clW, y, size: sideSize });
+      occupied.push({ x0: ox0 - 0.8 - clW, y0: y, x1: ox0, y1: y + sideH });
+    }
   }
 
   // Array boxes and their Position dots.
@@ -932,7 +1035,7 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
     const f = list.find((p) => p.which === 'front');
     const r = list.find((p) => p.which === 'rear');
     if (f && r) {
-      ops.push(line(X(f.at.x), Y(f.at.y), X(r.at.x), Y(r.at.y), 0.2, 'grey'));
+      ops.push(line(X(f.at.x), Y(f.at.y), X(r.at.x), Y(r.at.y), SHARE_LINE_MM, 'share', SHARE_DASH));
       segments.push({ x1: X(f.at.x), y1: Y(f.at.y), x2: X(r.at.x), y2: Y(r.at.y) });
     }
   }
@@ -1079,48 +1182,53 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
   }
 
   // ---- The side column: table, legend, small print ----
-  const tbl = tableOps(first, COLUMN.x0, COLUMN_TOP, measure);
+  // The table says what the X and Y values are measured from, above it.
+  originNoteLines(input, measure).forEach((l, i) => ops.push(text(COLUMN.x0, COLUMN_TOP + i * ORIGIN_NOTE_PITCH_MM, l, 5)));
+  const tbl = tableOps(first, COLUMN.x0, firstTableTop(input, measure), measure);
   ops.push(...tbl.ops);
   let y = tbl.bottom + 4;
-  const sw = 6;
-  const swatch = () => [{ x: COLUMN.x0, y: y }, { x: COLUMN.x0 + sw, y: y }, { x: COLUMN.x0 + sw, y: y + 2.4 }, { x: COLUMN.x0, y: y + 2.4 }];
-  const hasStacks = arrays.some((a) => a.kind === 'stacked');
-  const legend: [() => void, string][] = [
-    ...(showOutlines
-      ? ([
-          [() => dashedBox(ops, swatch(), false), 'Flown Array Outline'],
-          [() => dashedBox(ops, swatch(), true), 'Array with no pickup'],
-        ] as [() => void, string][])
-      : []),
-    ...(showPosition ? ([[() => ops.push({ op: 'circle', cx: COLUMN.x0 + sw / 2, cy: y + 1.2, r: dotR, width: 0.1, color: 'dot', fill: true }), 'Position']] as [() => void, string][]) : []),
-    ...(showOutlines && hasStacks ? ([[() => stackBox(ops, swatch()), 'Stacked array on the ground']] as [() => void, string][]) : []),
-    [() => ops.push(line(COLUMN.x0, y + 1.2, COLUMN.x0 + sw, y + 1.2, 0.2, 'grey')), "Between an array's pickups"],
-    ...(extras.some((p) => p.guides.length > 0) ? ([[() => ops.push(line(COLUMN.x0, y + 1.2, COLUMN.x0 + sw, y + 1.2, 0.12, 'grey', GUIDE_DASH)), 'Lines an auto cable pick is found from']] as [() => void, string][]) : []),
-    ...(placedBridgesOf(input).length > 0
-      ? ([[() => bridgeBox(ops, swatch()), 'Cable bridge outline']] as [() => void, string][])
-      : []),
-  ];
+  // The key, in two columns: x is the left of the column being drawn, y the top of the entry.
+  const sw = KEY_SWATCH_MM;
+  let kx = COLUMN.x0;
+  const swatch = () => [{ x: kx, y: y }, { x: kx + sw, y: y }, { x: kx + sw, y: y + 2.4 }, { x: kx, y: y + 2.4 }];
+  const swatchLine = (width: number, color: PlotColor, dash: number[]) => ops.push(line(kx, y + 1.2, kx + sw, y + 1.2, width, color, dash));
+  const draw: Record<KeyId, () => void> = {
+    outline: () => dashedBox(ops, swatch(), false),
+    noPickup: () => dashedBox(ops, swatch(), true),
+    position: () => ops.push({ op: 'circle', cx: kx + sw / 2, cy: y + 1.2, r: dotR, width: 0.1, color: 'dot', fill: true }),
+    stack: () => stackBox(ops, swatch()),
+    share: () => swatchLine(SHARE_LINE_MM, 'share', SHARE_DASH),
+    guides: () => swatchLine(0.12, 'grey', GUIDE_DASH),
+    bridge: () => bridgeBox(ops, swatch()),
+    cl: () => swatchLine(0.25, 'ink', ORIGIN_DASH),
+  };
+  const keyTop = y;
   ops.push(text(COLUMN.x0, y, 'Key', 5.5, { bold: true }));
-  y += 4.2;
-  for (const [draw, label] of legend) {
-    draw();
-    ops.push(text(COLUMN.x0 + sw + 2, y + 0.2, clipToWidth(label, 5, false, (COLUMN.w - sw - 2) * PT_PER_MM, measure), 5));
-    y += 4;
+  const key = keyLayout(input, measure);
+  const colX = (col: 0 | 1) => COLUMN.x0 + col * (KEY_COLUMN_W_MM + KEY_COLUMN_GAP_MM);
+  // The pickup symbols, each with the value written for it in Settings and how many of the markers drawn on this page use it: the
+  // pickups of the arrays (a mirror's twin is a pickup of its own), the auto cable picks, the custom points and the bridge pickups.
+  // A plain count, with no sum of loads.
+  const drawn = [...points.map((p) => p.marker.shape), ...extras.map((p) => p.shape), ...bridgePickups.map((p) => p.bridge.shape)];
+  for (const block of key.blocks) {
+    kx = colX(block.col);
+    y = keyTop + KEY_HEAD_MM + block.y;
+    if (block.kind === 'symbols') {
+      ops.push(text(kx, y + 0.2, 'Pickup symbols', 5));
+      SHAPES.forEach((shape, k) => {
+        const rowY = y + KEY_ROW_MM * (k + 1);
+        marker(ops, shape, kx + 1.4, rowY + 1.2, 2.4);
+        const count = `x ${drawn.filter((s) => s === shape).length}`;
+        const countW = measure(count, 5, false) / PT_PER_MM;
+        ops.push(text(kx + 3.4, rowY + 0.2, clipToWidth(symbolValue(input.symbolValues, shape), 5, false, (KEY_COLUMN_W_MM - 4 - countW - 0.8) * PT_PER_MM, measure), 5));
+        ops.push(text(kx + KEY_COLUMN_W_MM - 0.6, rowY + 0.2, count, 5, { align: 'right' }));
+      });
+      continue;
+    }
+    draw[block.id]();
+    block.lines.forEach((l, i) => ops.push(text(kx + sw + KEY_LABEL_GAP_MM, y + 0.2 + i * KEY_LINE_MM, l, 5)));
   }
-  // The pickup symbols, each with the value written for it in Settings.
-  ops.push(text(COLUMN.x0, y + 0.2, 'Pickup symbols, a guide only', 5));
-  y += 4;
-  const cellW = COLUMN.w / SHAPES.length;
-  SHAPES.forEach((shape, k) => {
-    marker(ops, shape, COLUMN.x0 + k * cellW + 1.4, y + 1.2, 2.4);
-    ops.push(text(COLUMN.x0 + k * cellW + 3.4, y + 0.2, clipToWidth(symbolValue(input.symbolValues, shape), 5, false, (cellW - 4) * PT_PER_MM, measure), 5));
-  });
-  y += 4;
-  // Which way is which stays on the page when the side names are off, and a venue says what it is and whether it was moved.
-  for (const l of keyNoteLines(input, measure)) {
-    ops.push(text(COLUMN.x0, y + 0.2, l, 5));
-    y += KEY_NOTE_PITCH_MM;
-  }
+  y = keyTop + key.height;
   const small = smallPrint(input, measure);
   small.lines.forEach((t, i) => ops.push(text(COLUMN.x0, small.top + i * SMALL_LINE_MM, t, 5)));
   const cloud = input.cloud ? cloudOps(input.cloud, cloudTop(small.top), measure) : null;

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
-import type { PatchField, PatchValue } from '../engine/patch';
+import type { PatchField } from '../engine/patch';
 import type { Marker, PickupSide } from '../engine/markers';
 import { riggingFixations, riggingRows, riggingWeights } from '../engine/sheet';
 import type { ParseResult, Problem } from '../engine/types';
@@ -591,7 +591,7 @@ export function App() {
   const setCartSizes = (sizes: CartSize[]) => setDoc((d) => (d ? withCartSizes(d, sizes) : d));
   const setSymbolValue = (shape: Shape, text: string) => setDoc((d) => (d ? withSymbolValue(d, shape, text) : d));
   const resetSymbolValues = () => setDoc((d) => (d ? withSymbolValuesReset(d) : d));
-  const setPatch = (index: number, row: number, field: PatchField, value: PatchValue) => setDoc((d) => (d ? withPatch(d, index, row, field, value) : d));
+  const setPatch = (index: number, row: number, field: PatchField, value: string) => setDoc((d) => (d ? withPatch(d, index, row, field, value) : d));
   const deleteArray = (index: number) => {
     if (!doc || doc.locked) return;
     setDoc(withDeleted(doc, index, true));
@@ -1045,7 +1045,7 @@ interface ReportProps {
   onMarker: (i: number, side: PickupSide, marker: Marker) => void;
   onExtra: (i: number, side: PickupSide, text: string) => void;
   onDepth: (i: number, text: string) => void;
-  onPatch: (i: number, row: number, field: PatchField, value: PatchValue) => void;
+  onPatch: (i: number, row: number, field: PatchField, value: string) => void;
   onCartBreak: (i: number, row: number) => void;
   onCartReset: (i: number) => void;
   onPrinted: (i: number, printed: boolean) => void;
@@ -1156,6 +1156,7 @@ function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo,
                   symbolValues={doc.symbolValues}
                   patch={entry.patch}
                   onPatch={(row, field, value) => onPatch(entry.index, row, field, value)}
+                  ampPrefix={doc.job.ampIpPrefixShow ? doc.job.ampIpPrefix.trim() : ''}
                   carts={entry.carts}
                   onCartBreak={(row) => onCartBreak(entry.index, row)}
                   onCartReset={() => onCartReset(entry.index)}
@@ -1171,7 +1172,7 @@ function Report({ doc, model, problems, undoLabel, undoButton, onDelete, onUndo,
             </div>
           </section>
           <RiggingPlotPreview doc={doc} model={model} locked={locked} onJob={onJob} onPlotPrinted={onPlotPrinted} onPlotShow={onPlotShow} onUnderlay={onUnderlay} onLayer={onLayer} onCablePicks={onCablePicks} onCustomPoints={onCustomPoints} onCableBridges={onCableBridges} plotExport={plotExport} onPrintPlot={onPrintPlot} onDownloadPlotPdf={onDownloadPlotPdf} />
-          <RiggingSummary rows={riggingRows(model.sources, model.live, extraKgFor(doc, model), pointLabelOf(model, doc.job.prefixPa), extraFromFor(model), ratingOfFor(doc, model))} weights={riggingWeights(model.sources, model.live, extraKgFor(doc, model), extraFromFor(model))} fixations={riggingFixations(model.sources, model.live)} points={pointRowsOf(doc, model)} bridges={bridgeTable(cableBridges(doc.cableBridges, doc.job.prefixCb))} bridgeWeights={bridgeWeightTable(cableBridges(doc.cableBridges, doc.job.prefixCb))} />
+          <RiggingSummary rows={riggingRows(model.sources, model.live, extraKgFor(doc, model), pointLabelOf(model, doc.job.prefixPa), extraFromFor(model), ratingOfFor(doc, model))} weights={riggingWeights(model.sources, model.live, extraKgFor(doc, model), extraFromFor(model))} fixations={riggingFixations(model.sources, model.live)} points={pointRowsOf(doc, model)} bridges={bridgeTable(cableBridges(doc.cableBridges, doc.job.prefixCb), doc.symbolValues)} bridgeWeights={bridgeWeightTable(cableBridges(doc.cableBridges, doc.job.prefixCb))} />
           <NotesPanel doc={doc} locked={locked} onJob={onJob} />
         </>
       ) : null}

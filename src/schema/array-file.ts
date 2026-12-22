@@ -1,4 +1,4 @@
-// Zod schema for saved files (*.arraysheet.json, format "arraysheet/28").
+// Zod schema for saved files (*.arraysheet.json, format "arraysheet/29").
 // Every opened file is untrusted: it is validated here before anything reads it.
 
 import { z } from 'zod';
@@ -9,7 +9,7 @@ import { BRIDGE_FIGURE_MAX, BRIDGE_PICKUPS_MAX, BRIDGE_PICKUPS_MIN, CABLE_BRIDGE
 import { CABLE_PICKS_MAX, CUSTOM_POINTS_MAX, isValidCoord, POINT_COORD_MAX_M, POINT_NAME_MAX, POINT_NOTES_MAX } from '../engine/extra-points';
 import { GRID_MAX_M, GRID_MIN_M } from '../engine/grid';
 import { SHAPES, SYMBOL_VALUE_MAX } from '../engine/markers';
-import { PATCH_MAX } from '../engine/patch';
+import { AMP_IP_MAX, AMP_OUTPUTS, AMP_PREFIX_MAX, isValidAmpPrefix, isValidAmpIp, PATCH_MAX } from '../engine/patch';
 import { UNDERLAY_MAX_EDGES, UNDERLAY_MAX_LAYERS, UNDERLAY_NAME_MAX, UNDERLAY_STEPS, unpackEdges } from '../engine/underlay';
 import { STATUSES } from '../files/doc';
 import {
@@ -29,7 +29,7 @@ import { isValidLogo } from '../files/logo';
 import { ProblemSchema, ReportSchema } from './report';
 
 export const FORMAT_NAME = 'arraysheet';
-export const FORMAT_VERSION = 28;
+export const FORMAT_VERSION = 29;
 export const FORMAT = `${FORMAT_NAME}/${FORMAT_VERSION}`;
 
 /** The longest Origin (P0) note the file accepts. */
@@ -81,7 +81,16 @@ const PatchValueSchema = z
   // eslint-disable-next-line no-control-regex
   .refine((t) => !/[\u0000-\u001f\u007f]/.test(t), { error: 'A feeder or a way cannot hold line breaks or control characters' })
   .transform((t) => t.trim());
-const PatchRowSchema = z.object({ feeder: PatchValueSchema, way: PatchValueSchema });
+// An Amp IP is blank or a loose device number: 1 to 254, or two of them joined by a point, so at most 7 characters. An output is blank or one of the list.
+const AmpIpSchema = z
+  .string({ error: 'An Amp IP must be text' })
+  .max(AMP_IP_MAX, { error: `An Amp IP is at most ${AMP_IP_MAX} characters` })
+  .refine(isValidAmpIp, { error: 'An Amp IP must be blank, a number from 1 to 254, or two of them joined by a point' })
+  // eslint-disable-next-line no-control-regex
+  .refine((t) => !/[\u0000-\u001f\u007f]/.test(t), { error: 'An Amp IP cannot hold line breaks or control characters' })
+  .transform((t) => t.trim());
+const AmpOutputSchema = z.enum(['', ...AMP_OUTPUTS], { error: `An output must be blank or one of ${AMP_OUTPUTS.join(', ')}` });
+const PatchRowSchema = z.object({ feeder: PatchValueSchema, way: PatchValueSchema, ip: AmpIpSchema, output: AmpOutputSchema });
 
 /** The longest packed line list for one shade of one layer: far more than the line limit needs. */
 const PACKED_MAX = 2_000_000;
@@ -227,6 +236,12 @@ export const ArrayFileSchema = z
       prefix_cp: PrefixSchema('Auto cable picks'),
       prefix_cb: PrefixSchema('Cable bridges'),
       prefix_custom: PrefixSchema('Custom points'),
+      amp_ip_prefix_show: z.boolean({ error: 'Show the Amp IP prefix must be true or false' }),
+      amp_ip_prefix: z
+        .string({ error: 'The Amp IP prefix must be text' })
+        .max(AMP_PREFIX_MAX, { error: `The Amp IP prefix is at most ${AMP_PREFIX_MAX} characters` })
+        .refine(isValidAmpPrefix, { error: 'The Amp IP prefix can hold only letters, digits, points, hyphens and colons' }),
+      show_cl: z.boolean({ error: 'Show CL on the plot must be true or false' }),
       logo: z.string({ error: 'Logo must be text' }).refine(isValidLogo, { error: 'The logo must be blank or a small PNG picture' }),
     }),
     offsets: z.array(text('Build level offset', 20), { error: 'Offsets must be a list' }),

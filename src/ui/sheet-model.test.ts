@@ -148,7 +148,7 @@ describe('sheetModel cable patch', () => {
     const doc = withPatch(docA(), 0, 2, 'feeder', '7');
     const m = sheetModel(doc, false);
     expect(m.entries[0]?.patch).toHaveLength(m.entries[0]?.column.rows.length ?? -1);
-    expect(m.entries[0]?.patch[2]).toEqual({ feeder: '7', way: '' });
+    expect(m.entries[0]?.patch[2]).toEqual({ feeder: '7', way: '', ip: '', output: '' });
     expect(m.entries[1]?.patch.every((r) => r.feeder === '' && r.way === '')).toBe(true);
   });
 

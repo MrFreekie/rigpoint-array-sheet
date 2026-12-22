@@ -41,6 +41,29 @@ describe('Settings', () => {
     expect(same).toContain('role="status"');
   });
 
+  it('has a Show CL on the plot tick in the plot group, ticked for a new file and cleared when the file says off', () => {
+    const out = html(docOf('a'));
+    expect(out).toMatch(/<input type="checkbox"[^>]*checked=""[^>]*><span>Show CL on the plot/);
+    expect(out).toContain('Marks the Soundvision Y axis (X = 0) with CL at both ends and names it in the key.');
+    expect(out.indexOf('Show CL on the plot')).toBeGreaterThan(out.indexOf('>Rigging plot</h3>'));
+    const d = docOf('a');
+    expect(html({ ...d, job: { ...d.job, showCl: false } })).toMatch(/<input type="checkbox"(?![^>]*checked)[^>]*><span>Show CL on the plot/);
+  });
+
+  it('has an Amp IP prefix group with a tick, off, and a box that holds 192.168. and takes up to 16 characters', () => {
+    const out = html(docOf('a'));
+    expect(out).toContain('>Amp IP prefix</h3>');
+    expect(out).toContain('Show the Amp IP prefix on the cards');
+    expect(out).toMatch(/<input type="checkbox"(?![^>]*checked)[^>]*><span>Show the Amp IP prefix on the cards/);
+    expect(out).toContain('>Amp IP prefix</label>');
+    expect(out).toMatch(/<input[^>]*maxLength="16"[^>]*value="192\.168\."/);
+    const d = docOf('a');
+    const on = html({ ...d, job: { ...d.job, ampIpPrefixShow: true, ampIpPrefix: '192.168.1.' } });
+    expect(on).toMatch(/<input type="checkbox"[^>]*checked=""[^>]*><span>Show the Amp IP prefix on the cards/);
+    expect(on).toContain('value="192.168.1."');
+    expect(on).not.toContain('aria-invalid="true"');
+  });
+
   it('offers the mirrored arrays tick when the report has mirror images, and says so when it has none', () => {
     expect(html(docOf('a'))).toContain('Show the 9 mirrored arrays too (exact mirror images are hidden)');
     expect(html(docOf('a'), false, true)).toContain('checked=""');
@@ -104,8 +127,11 @@ describe('Settings', () => {
     const buttons = out.match(/<button[^>]*disabled=""[^>]*>[^<]*</g) ?? [];
     expect(buttons.map((b) => b.replace(/<[^>]*>/g, '').replace('<', ''))).toEqual(expect.arrayContaining(['Reset to the usual sizes']));
     const inputs = out.match(/<input[^>]*disabled=""/g) ?? [];
-    // Every size field (the report's types), the four symbol fields, the four label prefixes, the grid size, the side labels tick and the logo picture. The mirrors tick stays on: it is a view choice.
-    expect(inputs.length).toBe(fields + 4 + 4 + 1 + 1 + 1);
+    // Every size field (the report's types), the four symbol fields, the four label prefixes, the grid size, the side labels tick, the Show CL tick, the logo picture, and the Amp IP prefix tick and box. The mirrors tick stays on: it is a view choice.
+    expect(inputs.length).toBe(fields + 4 + 4 + 1 + 1 + 1 + 1 + 2);
+    expect(out).toMatch(/<input[^>]*disabled=""[^>]*maxLength="16"[^>]*value="192\.168\."/);
+    expect(out).not.toMatch(/<input type="checkbox"(?![^>]*disabled)[^>]*>(?=<span>Show the Amp IP prefix)/);
     expect(out).not.toMatch(/<input type="checkbox"(?![^>]*disabled)[^>]*>(?=<span>Show side labels)/);
+    expect(out).not.toMatch(/<input type="checkbox"(?![^>]*disabled)[^>]*>(?=<span>Show CL on the plot)/);
   });
 });

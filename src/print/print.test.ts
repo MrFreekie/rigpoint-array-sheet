@@ -224,7 +224,9 @@ describe('cardContent', () => {
   it('drops empty identity parts, and keeps the status and approval in the context', () => {
     const entry = sheetModel(docA, false).entries[0]!;
     expect(cardContent(entry, { show: '', venue: '', status: 'draft', revision: '', zAxisZero: '' }).identity).toEqual(['Venue not typed', 'Date not typed']);
-    expect(cardContent(entry, { show: '', venue: '', status: 'draft', revision: '', zAxisZero: '' }).context).toBe('Draft');
+    expect(cardContent(entry, { show: '', venue: '', status: 'draft', revision: '', zAxisZero: '' }).context).toBe('');
+    expect(cardContent(entry, { show: '', venue: '', status: 'draft', revision: 'Rev B', zAxisZero: '' }).context).toBe('Rev B');
+    expect(cardContent(entry, { show: '', venue: '', status: 'issued', revision: 'Rev B', zAxisZero: '' }).context).toBe('Issued Rev B');
     expect(cardContent(entry, { show: '', venue: '', status: 'draft', revision: '', zAxisZero: '  ' }).zAxisZero).toBeNull();
   });
 

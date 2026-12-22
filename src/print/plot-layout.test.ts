@@ -27,7 +27,12 @@ import {
   PLOT_W_MM,
   plotPageCount,
   plotRowCount,
+  CL_KEY,
+  keyEntries,
+  keyLayout,
   PRINT_PALETTE,
+  SHARE_DASH,
+  SHARE_LINE_MM,
   scaleBarMetres,
   tableRow,
   tableNameLines,
@@ -111,6 +116,154 @@ describe('scale', () => {
   });
 });
 
+describe('the key of the plot, in two columns', () => {
+  /** The text steps that belong to the key: from the Key heading down to the bottom of the key, in the side column. */
+  const keyTexts = (name: 'a' | 'c' | 'e', tweak: (d: ReturnType<typeof newDoc>) => void = () => undefined) => {
+    const { content, pages: p } = pages(name, tweak);
+    const ops = p[0]!.ops.filter((o): o is TextOp => o.op === 'text');
+    const head = ops.find((o) => o.text === 'Key')!;
+    const layout = keyLayout(content, estimateWidth);
+    return { content, layout, head, inKey: ops.filter((o) => o.x >= head.x - 0.01 && o.y >= head.y && o.y < head.y + layout.height) };
+  };
+
+  it('puts the pickup symbols first in the first column, with their counts, and the entries in order down the first column and then the second', () => {
+    const { layout, head } = keyTexts('a');
+    const [symbols, ...entries] = layout.blocks;
+    expect(symbols).toMatchObject({ kind: 'symbols', col: 0, y: 0 });
+    expect(entries.every((b) => b.kind === 'entry')).toBe(true);
+    // The entries keep their order: every one in the first column comes before every one in the second, and each column reads downwards.
+    const cols = entries.map((b) => b.col);
+    expect(cols).toEqual([...cols].sort());
+    for (const col of [0, 1] as const) {
+      const ys = layout.blocks.filter((b) => b.col === col).map((b) => b.y);
+      expect(ys).toEqual([...ys].sort((p, q) => p - q));
+    }
+    expect(cols).toContain(1);
+    expect(head.x).toBe(213);
+  });
+
+  it('ends both columns at about the same height, and is shorter than the single column it replaces', () => {
+    const { layout, content } = keyTexts('a');
+    const ends = [0, 1].map((col) => Math.max(...layout.blocks.filter((b) => b.col === col).map((b) => b.y + (b.kind === 'symbols' ? 20 : 4 + (b.lines.length - 1) * 2.4))));
+    expect(Math.abs(ends[0]! - ends[1]!)).toBeLessThanOrEqual(8);
+    // One column was the heading, an entry each at 4 mm, and the pickup symbols' two rows of 4 mm.
+    const single = 4.2 + keyEntries(content).length * 4 + 8;
+    expect(layout.height).toBeLessThan(single);
+  });
+
+  it('keeps every entry inside its own column, and no two texts of the key touch, with the CL on and a ground stack', () => {
+    const { inKey, content } = keyTexts('a', (d) => {
+      d.job.showCl = true;
+    });
+    expect(keyEntries(content).map((e) => e.id)).toEqual(expect.arrayContaining(['outline', 'noPickup', 'position', 'stack', 'share', 'cl']));
+    const boxes = inKey.map((o) => ({ o, box: textBox(o) }));
+    for (const { box } of boxes) {
+      expect(box.x0).toBeGreaterThanOrEqual(213 - 0.01);
+      expect(box.x1).toBeLessThanOrEqual(213 + 71 + 0.01);
+    }
+    // No text crosses the middle between the columns: the second column begins at 213 + 34.5 + 2 and the first ends before it.
+    const middle = 213 + (71 - 2) / 2;
+    for (const { o, box } of boxes) if (o.x < middle + 1) expect(box.x1).toBeLessThanOrEqual(middle + 2 + 0.01);
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) expect(crosses(boxes[i]!.box, boxes[j]!.box), `${boxes[i]!.o.text} / ${boxes[j]!.o.text}`).toBe(false);
+  });
+
+  it('wraps a label too long for its column on to a second line inside it', () => {
+    const { layout } = keyTexts('e', (d) => {
+      d.job.showCl = true;
+    });
+    const cl = layout.blocks.find((b) => b.kind === 'entry' && b.id === 'cl');
+    expect(cl?.kind === 'entry' && cl.lines.length).toBeGreaterThan(1);
+    expect(cl?.kind === 'entry' && cl.lines.join(' ')).toBe(CL_KEY);
+    // The bracket is never split across the two lines.
+    expect(cl?.kind === 'entry' && cl.lines.at(-1)).toContain('(X = 0)');
+  });
+
+  it('lets the table start higher by what the key gave back: more rows fit on the first page', () => {
+    const { content } = pages('e');
+    // The old room under the table was 4 + the heading + a 4 mm row per entry + 8 mm; the new is the key's own height.
+    const oldUnder = 4 + 4.2 + keyEntries(content).length * 4 + 8;
+    const newUnder = 4 + keyLayout(content, estimateWidth).height;
+    expect(newUnder).toBeLessThan(oldUnder);
+    expect(firstPageRows(content, estimateWidth)).toBeGreaterThanOrEqual(1);
+  });
+
+  it('draws the pickup symbols block as the heading and four rows in the first column, each with its value and a right-aligned count', () => {
+    const { inKey, layout } = keyTexts('e');
+    const symbols = inKey.find((o) => o.text === 'Pickup symbols')!;
+    expect(symbols.x).toBe(213);
+    const counts = inKey.filter((o) => /^x \d+$/.test(o.text));
+    expect(counts).toHaveLength(4);
+    expect(counts.every((o) => o.align === 'right' && o.x <= 213 + 34.5)).toBe(true);
+    expect(layout.blocks[0]).toMatchObject({ kind: 'symbols', col: 0 });
+  });
+});
+
+describe('the CL mark on the plot', () => {
+  const cl = (ops: PlotOp[]) => ops.filter((o) => o.op === 'text' && o.text === 'CL');
+
+  it('is at both ends of the line X = 0, in the axis colour, with its key line saying only what the line is', () => {
+    const ops = pages('c').pages[0]!.ops;
+    const marks = cl(ops);
+    expect(marks).toHaveLength(2);
+    const axis = ops.find((o) => o.op === 'line' && o.color === 'ink' && o.dash?.length === 4 && o.x1 === o.x2);
+    expect(axis?.op === 'line').toBe(true);
+    for (const m of marks) expect(m).toMatchObject({ bold: true, color: 'axisY', align: 'right' });
+    // Beside the line, to its left, so no mark sits on it, and one at each end: one near the audience, one near the stage.
+    if (axis?.op === 'line') for (const m of marks) if (m.op === 'text') expect(m.x).toBeLessThan(axis.x1);
+    // The key line wraps inside its column, so it is read across its lines.
+    expect(texts(ops).join(' ')).toContain('CL: the Soundvision Y axis (X = 0)');
+    expect(CL_KEY).toBe('CL: the Soundvision Y axis (X = 0)');
+  });
+
+  it('leaves the mark and its key line off when Show CL on the plot is off, and moves nothing else', () => {
+    const on = pages('c').pages[0]!.ops;
+    const off = pages('c', (d) => (d.job.showCl = false)).pages[0]!.ops;
+    expect(cl(off)).toHaveLength(0);
+    expect(texts(off).join(' ')).not.toContain('CL:');
+    const keep = (ops: PlotOp[]) => ops.filter((o) => !(o.op === 'text' && (o.text === 'CL' || o.text.startsWith('CL:'))));
+    // The key line is the only entry that goes: the rest of the page, apart from where the entries beneath it sit, is as it was.
+    expect(keep(on).filter((o) => o.op === 'line').length - off.filter((o) => o.op === 'line').length).toBe(1);
+  });
+
+  it('keeps clear of the titles above and below the plan, which stay on the right of the line', () => {
+    const ops = pages('c').pages[0]!.ops;
+    const marks = cl(ops).filter((o): o is Extract<PlotOp, { op: 'text' }> => o.op === 'text');
+    for (const side of ['Audience', 'Stage']) {
+      const t = ops.find((o): o is Extract<PlotOp, { op: 'text' }> => o.op === 'text' && o.text === side)!;
+      const w = estimateWidth(side, 6, true) / PT_PER_MM;
+      const left = t.align === 'center' ? t.x - w / 2 : t.x;
+      for (const m of marks) expect(left).toBeGreaterThanOrEqual(m.x - 0.001);
+    }
+  });
+});
+
+describe('the line between the points that share the load of an array', () => {
+  const luma = (hex: string) => 0.299 * parseInt(hex.slice(1, 3), 16) + 0.587 * parseInt(hex.slice(3, 5), 16) + 0.114 * parseInt(hex.slice(5, 7), 16);
+  const shared = (ops: PlotOp[]) => ops.filter((o) => o.op === 'line' && o.color === 'share');
+
+  it('is magenta, in the key as on the plot, and the key calls it Points with shared load', () => {
+    const ops = pages('c').pages[0]!.ops;
+    const lines = shared(ops);
+    // One line for each array that has a front and a rear pickup, and one in the key, every one the same long dash and weight.
+    expect(lines.length).toBeGreaterThan(1);
+    for (const o of lines) expect(o).toMatchObject({ width: SHARE_LINE_MM, dash: SHARE_DASH });
+    expect(texts(ops)).toContain('Points with shared load');
+    expect(texts(ops).join(' ')).not.toContain("Between an array's pickups");
+    expect(SCREEN_PALETTE.share).toBe('#a000a0');
+    expect(PRINT_PALETTE.share).toBe(SCREEN_PALETTE.share);
+  });
+
+  it('is told apart in black and white: darker than every grey line, heavier than the grey lines, and a dash that no other line has', () => {
+    for (const grey of [PRINT_PALETTE.grey, PRINT_PALETTE.grid, PRINT_PALETTE.axisY, PRINT_PALETTE.under0]) expect(luma(grey) - luma(PRINT_PALETTE.share)).toBeGreaterThanOrEqual(15);
+    expect(luma(PRINT_PALETTE.share)).toBeGreaterThan(40);
+    const ops = pages('c').pages[0]!.ops;
+    const others = ops.filter((o) => o.op === 'line' && o.color !== 'share' && o.dash);
+    expect(others.length).toBeGreaterThan(0);
+    for (const o of others) expect(o.op === 'line' && o.dash).not.toEqual(SHARE_DASH);
+    for (const o of ops) if (o.op === 'line' && o.color === 'grey') expect(o.width).toBeLessThan(SHARE_LINE_MM);
+  });
+});
+
 describe('the plot page', () => {
   it('keeps every step inside the printable area, on reports A, C and E', () => {
     for (const n of ['a', 'c', 'e'] as const) {
@@ -151,7 +304,8 @@ describe('the plot page', () => {
 
   it('puts +X to the right and +Y up from the origin, and the origin note in the plot', () => {
     const ops = pages('e').pages[0]!.ops;
-    expect(ops.filter((o) => o.op === 'line' && o.dash?.length === 4)).toHaveLength(2);
+    // The two origin lines, and the entry for the CL in the key.
+    expect(ops.filter((o) => o.op === 'line' && o.dash?.length === 4)).toHaveLength(3);
     const x = ops.find((o) => o.op === 'line' && o.color === 'axisX' && o.y1 === o.y2);
     const y = ops.find((o) => o.op === 'line' && o.color === 'axisY' && o.x1 === o.x2);
     expect(x?.op === 'line' && x.x2 > x.x1).toBe(true);
@@ -205,7 +359,7 @@ describe('the plot page', () => {
     // Every array has one Position dot, a stack the same as any other, and the key repeats a dot. The key draws the 1 ton circle once, among the four symbols.
     expect(ops.filter((o) => o.op === 'circle' && o.fill)).toHaveLength(flown.length + stacks.length + 1);
     expect(ops.filter((o) => o.op === 'circle' && !o.fill)).toHaveLength(content.points.length + 1);
-    expect(ops.filter((o) => o.op === 'line' && o.dash?.length === 2)).toHaveLength(flown.filter((a) => a.pickups.length > 0).length * 4 + 4);
+    expect(ops.filter((o) => o.op === 'line' && o.dash?.length === 2 && o.color === 'ink')).toHaveLength(flown.filter((a) => a.pickups.length > 0).length * 4 + 4);
     expect(ops.filter((o) => o.op === 'line' && !o.dash && o.width === 0.25)).toHaveLength((flown.filter((a) => a.pickups.length === 0).length + stacks.length) * 4 + 8);
   });
 
@@ -227,7 +381,7 @@ describe('the plot page', () => {
   it('leaves out the array boxes, the stack corner lines and their key entries when Show outlines is off, and moves nothing else', () => {
     const on = pages('a');
     const off = pages('a', (d) => (d.plotShow = { position: true, outlines: false }));
-    const dashed = (ops: PlotOp[]) => ops.filter((o) => o.op === 'line' && o.dash?.length === 2);
+    const dashed = (ops: PlotOp[]) => ops.filter((o) => o.op === 'line' && o.dash?.length === 2 && o.color === 'ink');
     const solid = (ops: PlotOp[]) => ops.filter((o) => o.op === 'line' && !o.dash && o.width === 0.25);
     const flown = on.content.arrays.filter((a) => a.kind === 'flown');
     const stacks = on.content.arrays.filter((a) => a.kind === 'stacked');
@@ -736,10 +890,33 @@ describe('pickup symbols on the plot', () => {
     expect(changed.some((v) => v?.startsWith('1 t') || v?.startsWith('0.5 t'))).toBe(false);
   });
 
+  it('are counted in the key: a plain count beside each symbol of the markers drawn with it, the pickups of a mirror twin included', () => {
+    const laid = pages('c').pages[0]!;
+    const t = texts(laid.ops);
+    const at = t.indexOf('Pickup symbols');
+    // The fixture has ten pickups, all with the starting symbol, the 1 ton circle.
+    expect(t.slice(at + 1, at + 9)).toEqual(['2 t', 'x 0', '1 t', 'x 10', '0.5 t', 'x 0', '0.25 t', 'x 0']);
+    const set = pages('c', (d) => {
+      const i = d.result.report.sources.findIndex((s) => s.pickups.length === 2);
+      d.markers = { [i]: { front: choose('half'), rear: choose('half') } };
+    });
+    const u = texts(set.pages[0]!.ops);
+    const counts = u.slice(u.indexOf('Pickup symbols') + 1, u.indexOf('Pickup symbols') + 9).filter((x) => x.startsWith('x '));
+    expect(counts.map((x) => Number(x.slice(2))).reduce((a, b) => a + b, 0)).toBe(10);
+    expect(counts[2]).not.toBe('x 0');
+  });
+
+  it('say nothing of the axes or the venue under the symbols, and the table gets the room', () => {
+    const t = texts(pages('c').pages[0]!.ops).join(' ');
+    expect(t).not.toContain('+X is towards house left');
+    expect(t).not.toContain('Venue lines are a design');
+  });
+
   it('are explained in the key: each of the four shapes with the value written for it', () => {
     const t = texts(pages('c').pages[0]!.ops).join(' ');
     for (const label of ['2 t', '1 t', '0.5 t', '0.25 t']) expect(t).toContain(label);
-    expect(t).toContain('Pickup symbols, a guide only');
+    expect(t).toContain('Pickup symbols');
+    expect(t).not.toContain('a guide only');
     expect(t).not.toContain('Custom value');
     expect(t).not.toContain('Pickup, 1 t symbol');
     const set = pages('c', (d) => {
@@ -797,7 +974,7 @@ describe('arrays with a pickup and no pickup to max depth', () => {
     expect(withPickups.length).toBeGreaterThan(0);
     for (const a of withPickups) expect(a.corners).toBeNull();
     const ops = p[0]!.ops;
-    expect(ops.filter((o) => o.op === 'line' && o.dash?.length === 2)).toHaveLength(4);
+    expect(ops.filter((o) => o.op === 'line' && o.dash?.length === 2 && o.color === 'ink')).toHaveLength(4);
     expect(ops.filter((o) => o.op === 'circle' && o.fill && o.color === 'dot').length).toBeGreaterThanOrEqual(content.arrays.length);
     expect(texts(ops).some((t) => t.startsWith('No outline, type Pickup to max depth in Edit: '))).toBe(true);
   });

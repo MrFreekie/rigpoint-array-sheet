@@ -77,7 +77,7 @@ describe('cable bridges in a saved file', () => {
   it('are saved with plain numbers and open again as they were', () => {
     const doc = typed();
     const saved = JSON.parse(serialiseDoc(doc, '0.1.0', NOW));
-    expect(saved.format).toBe('arraysheet/28');
+    expect(saved.format).toBe('arraysheet/29');
     expect(saved.cable_bridges[0]).toMatchObject({ x: '1.5', y: '-4', z1: '9', length: '3', azimuth: '90', width: '0.3', z2: '0.6', weight: '450.5', shape: 'two', mirror: true });
     expect(saved.cable_bridges[0].pickups).toEqual([{ extra: '25' }, { extra: '' }, { extra: '12.5' }]);
     const back = roundTrip(doc);

@@ -554,7 +554,7 @@ input {
 
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 35rem), 1fr));
   gap: var(--gap);
   align-items: start;
 }
@@ -841,6 +841,34 @@ th.n {
   font: inherit;
   font-weight: 700;
   text-align: center;
+}
+
+/* The Amp IP box holds 254.254 and a pasted full address stays whole in it; the Output list holds ABCD. A refused Amp IP is red. */
+/* The words at the end of a cable bridge's name on the summary, such as "mirror of Bridge A". */
+.bridge-note {
+  font-size: 0.85em;
+  color: var(--muted);
+}
+
+.patch-input.amp-ip-input {
+  width: 4.8rem;
+}
+
+.patch-input.amp-output {
+  width: 4.5rem;
+  padding-inline: 0.1rem;
+}
+
+.patch-input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+/* The refused Amp IPs, one line each, under the table of a card. */
+.amp-ip-errors {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.2rem;
 }
 
 @media (max-width: 30rem) {

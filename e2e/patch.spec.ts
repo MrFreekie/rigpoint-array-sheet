@@ -29,8 +29,8 @@ test('a feeder and a way are typed for each enclosure, saved, and come back on r
   const json = saved.json as { patch: { feeder: string; way: string }[][]; report: { sources: { name: string; cabinets: unknown[] }[] } };
   const at = json.report.sources.findIndex((s) => s.name === 'KARA II L Out');
   expect(json.patch[at]).toHaveLength(json.report.sources[at]?.cabinets.length ?? -1);
-  expect(json.patch[at]?.[0]).toEqual({ feeder: '1', way: '4' });
-  expect(json.patch[at]?.[1]).toEqual({ feeder: '', way: '0' });
+  expect(json.patch[at]?.[0]).toEqual({ feeder: '1', way: '4', ip: '', output: '' });
+  expect(json.patch[at]?.[1]).toEqual({ feeder: '', way: '0', ip: '', output: '' });
 
   await openMenu(page);
   await page.getByRole('button', { name: 'New', exact: true }).click();
@@ -65,10 +65,10 @@ test('a feeder and a way take short text, are cut at six characters, lose a spac
   const saved = await save(page);
   const json = saved.json as { patch: { feeder: string; way: string }[][]; report: { sources: { name: string }[] } };
   const rows = json.patch[json.report.sources.findIndex((s) => s.name === 'KARA II L Out')];
-  expect(rows?.[0]).toEqual({ feeder: 'L12-04', way: 'A' });
-  expect(rows?.[1]).toEqual({ feeder: 'L12-04', way: '' });
-  expect(rows?.[2]).toEqual({ feeder: '', way: 'ABCDEF' });
-  expect(rows?.[3]).toEqual({ feeder: 'Loom 3', way: '3' });
+  expect(rows?.[0]).toEqual({ feeder: 'L12-04', way: 'A', ip: '', output: '' });
+  expect(rows?.[1]).toEqual({ feeder: 'L12-04', way: '', ip: '', output: '' });
+  expect(rows?.[2]).toEqual({ feeder: '', way: 'ABCDEF', ip: '', output: '' });
+  expect(rows?.[3]).toEqual({ feeder: 'Loom 3', way: '3', ip: '', output: '' });
 
   await openMenu(page);
   await page.getByRole('button', { name: 'New', exact: true }).click();

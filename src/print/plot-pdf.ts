@@ -1,7 +1,7 @@
 // Draws the rigging plot's steps on a portrait PDF page, turned a quarter turn anticlockwise so the page reads
 // when it is turned clockwise. The steps are in millimetres on the landscape printable area, 6 mm in from the paper.
 
-import { degrees, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
+import { degrees, LineCapStyle, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
 import { PT_PER_MM } from './pdf-layout';
 import { CAP_HEIGHT } from './PlotSvg';
 import type { PlotOp, PlotPalette } from './plot-layout';
@@ -30,6 +30,7 @@ export function drawPlotOps(page: PDFPage, fonts: { regular: PDFFont; bold: PDFF
         thickness: o.width * PT_PER_MM,
         color: hex(palette[o.color]),
         ...(o.dash ? { dashArray: o.dash.map((d) => d * PT_PER_MM) } : {}),
+        ...(o.cap === 'round' ? { lineCap: LineCapStyle.Round } : {}),
       });
     } else if (o.op === 'segs') {
       const colour = hex(palette[o.color]);

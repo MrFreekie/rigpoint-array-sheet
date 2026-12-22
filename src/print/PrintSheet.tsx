@@ -8,10 +8,10 @@ import { EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, EXTRA
 import type { Doc } from '../files/doc';
 import { NOT_STATED } from '../ui/format';
 import { extraFromFor, extraKgFor, ratingOfFor, type SheetModel } from '../ui/sheet-model';
-import { isPatchColumn } from '../engine/patch';
-import { CARD_TABLE_WIDTHS_MM, cardContent, cardContext, factColumns, FIXATION_COLUMNS, FIXATION_NUMBER_MM, isLeftColumn, patchChip, warningText, type CardContent, type Fact } from './card-content';
+import { isNoteColumn } from '../engine/patch';
+import { ampIpParts, cardContent, cardContext, factColumns, FIXATION_COLUMNS, FIXATION_NUMBER_MM, isLeftColumn, patchChip, warningText, type CardContent, type Fact } from './card-content';
 import { CREDIT_TEXT, pageFooterText } from './footer';
-import { cardHeader, fitApproval, showName, statusWithApproval, type CardHeader } from './panel-header';
+import { cardHeader, fitApproval, panelHeader, showName, statusWithApproval, type CardHeader } from './panel-header';
 import { headerIdentity } from './identity-lines';
 import { RatingCell } from './RatingCell';
 import { qrMatrix, qrPath, qrSize } from './qr';
@@ -32,9 +32,10 @@ import {
   RIGGING_PICKUP_LEFT_COLUMNS,
   RIGGING_PICKUP_ARRAY_COLUMN,
   RIGGING_PICKUP_RATING_COLUMN,
+  bridgeCellRuns,
   clipRiggingCell,
   riggingNotes,
-  riggingSubtitle,
+  riggingHeadLines,
   riggingFootnotes,
   typedValuesOnSummary,
   layoutPocketCard,
@@ -57,6 +58,9 @@ function Facts({ rows }: { rows: readonly Fact[] }) {
 
 function CardView({ content }: { content: CardContent }) {
   const facts = factColumns(content.facts);
+  // The Amp IP prefix is set in smaller type before an Amp IP, when both fit the column. Measured as the PDF measures, so they agree.
+  const ampWidthPt = ((content.widthsMm['Amp IP'] ?? 0) * 72) / 25.4;
+  const measure = content.ampPrefix === '' ? null : canvasMeasurePt();
   return (
     <div className="pc">
       <h3 className="pc-title">{content.title}</h3>
@@ -114,7 +118,7 @@ function CardView({ content }: { content: CardContent }) {
       <table className="pc-table">
         <colgroup>
           {content.columns.map((c) => (
-            <col key={c} style={isLeftColumn(c) ? undefined : { width: `${CARD_TABLE_WIDTHS_MM[c] ?? 0}mm` }} />
+            <col key={c} style={isLeftColumn(c) ? undefined : { width: `${content.widthsMm[c] ?? 0}mm` }} />
           ))}
         </colgroup>
         <thead>
@@ -132,15 +136,21 @@ function CardView({ content }: { content: CardContent }) {
               {row.map((cell, j) => {
                 const column = content.columns[j] ?? '';
                 const chip = patchChip(column, cell);
+                const parts = measure && column === 'Amp IP' && cell !== '' ? ampIpParts(cell, content.ampPrefix, ampWidthPt, 7, measure) : null;
                 return (
                   <td
                     key={j}
-                    className={[j === 0 ? 'pc-no' : isLeftColumn(column) ? 'pc-left' : isPatchColumn(column) ? 'pc-patch' : '', content.cartShade[i] && !isPatchColumn(column) ? 'pc-cart' : ''].filter(Boolean).join(' ') || undefined}
+                    className={[j === 0 ? 'pc-no' : isLeftColumn(column) ? 'pc-left' : isNoteColumn(column) ? 'pc-patch' : '', content.cartShade[i] && !isNoteColumn(column) ? 'pc-cart' : ''].filter(Boolean).join(' ') || undefined}
                   >
                     {chip ? (
                       <span className={`pc-chip${chip.outline ? ' pc-chip-outlined' : ''}${cell === '' ? ' pc-chip-empty' : ''}`} style={{ backgroundColor: chip.fill, color: chip.text }}>
                         {cell}
                       </span>
+                    ) : parts?.prefix ? (
+                      <>
+                        <span className="pc-prefix">{parts.prefix}</span>
+                        {cell}
+                      </>
                     ) : (
                       cell
                     )}
@@ -176,7 +186,7 @@ function PanelHead({ header, logo }: { header: CardHeader; logo: string }) {
             </span>
           ))}
         </span>
-        <span className="as-panel-status">{header.status}</span>
+        {header.status ? <span className="as-panel-status">{header.status}</span> : null}
       </p>
       {header.details || header.approval ? (
         <p className="as-panel-meta">
@@ -219,13 +229,23 @@ export function PrintSheet({ doc, model, footer, cardFooter = footer, checks, on
   const fixations = useMemo(() => riggingFixations(model.sources, model.printedSources), [model.sources, model.printedSources]);
   const pointRows = useMemo(() => pointRowsOf(doc, model), [doc, model]);
   const bridgePlots = useMemo(() => cableBridges(doc.cableBridges, doc.job.prefixCb), [doc.cableBridges, doc.job.prefixCb]);
-  const bridgeRows = useMemo(() => bridgeTable(bridgePlots), [bridgePlots]);
+  const bridgeRows = useMemo(() => bridgeTable(bridgePlots, doc.symbolValues), [bridgePlots, doc.symbolValues]);
   const bridgeWeights = useMemo(() => bridgeWeightTable(bridgePlots), [bridgePlots]);
   const showNotes = riggingNotes(doc.job);
   const statusLine = statusLineOf(doc);
   // Names too long for their column are cut with an ellipsis, by the same rule as the PDF.
   const rigMeasure = useMemo(() => canvasMeasurePt(), []);
   const cell = (text: string, column: number, widthsMm: number[], size = 8) => clipRiggingCell(text, widthsMm[column] ?? 0, false, rigMeasure, size);
+  // A Bridge cell with a note at its end, such as "mirror of Bridge A", sets the note smaller and in grey. The PDF cuts the two runs by the same rule.
+  const bridgeCell = (text: string, note: string, widthsMm: number[]) => {
+    const runs = bridgeCellRuns(text, note, widthsMm[1] ?? 0, rigMeasure);
+    return (
+      <>
+        {runs.main}
+        <span className="bridge-note">{runs.note}</span>
+      </>
+    );
+  };
   const cloudUrl = cloudUrlOf(doc.job);
   const cloud = useMemo(() => {
     if (!cloudUrl) return null;
@@ -317,9 +337,11 @@ export function PrintSheet({ doc, model, footer, cardFooter = footer, checks, on
       <div className="as-rigging-head">
         <div>
           <h2>Rigging summary</h2>
-          <p className="as-rigging-sub">
-            {riggingSubtitle(doc.job, statusWithApproval(header))}
-          </p>
+          {riggingHeadLines(doc.job, statusWithApproval(panelHeader(doc))).map((line, i) => (
+            <p key={i} className="as-rigging-sub">
+              {line}
+            </p>
+          ))}
           {statusLine ? (
             <p className="as-rigging-status" data-testid="print-status-line">
               {statusLine}
@@ -443,7 +465,7 @@ export function PrintSheet({ doc, model, footer, cardFooter = footer, checks, on
                 <tr key={i}>
                   {r.map((v, k) => (
                     <td key={k} className={bridgeRows.leftColumns.includes(k) ? undefined : 'n'}>
-                      {cell(v, k, bridgeRows.widthsMm, 7)}
+                      {k === 1 && bridgeRows.notes?.[i] ? bridgeCell(v, bridgeRows.notes[i], bridgeRows.widthsMm) : cell(v, k, bridgeRows.widthsMm, 7)}
                     </td>
                   ))}
                 </tr>

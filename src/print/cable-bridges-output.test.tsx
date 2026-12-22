@@ -1,8 +1,10 @@
 // Cable bridges on the rigging plot, in the DXF, on the rigging summary in all three outputs and in the plot controls.
 
+import { defaultSymbolValues } from '../engine/markers';
+import { PDFArray, PDFDocument, StandardFonts, decodePDFRawStream, type PDFRawStream } from 'pdf-lib';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cableBridgeChanges, withBridgeChanges, BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_TITLE, bridgeTable, bridgeWeightTable, cableBridges, newBridgePickup, newCableBridge, type CableBridge } from '../engine/cable-bridges';
+import { cableBridgeChanges, withBridgeChanges, BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_TITLE, bridgeTable, bridgeWeightTable, cableBridges, splitBridgeNote, newBridgePickup, newCableBridge, type CableBridge } from '../engine/cable-bridges';
 import { newCustomPoint } from '../engine/extra-points';
 import { parseFixture } from '../testing/fixtures';
 import { CableBridgesDialog } from '../ui/CableBridgesDialog';
@@ -14,8 +16,10 @@ import { estimateWidth, type DrawOp } from './array-image';
 import { clipRiggingCell, layoutRiggingPage, riggingFootnotes, typedValuesOnSummary } from './pdf-layout';
 import { PrintSheet } from './PrintSheet';
 import { plotDxf } from './plot-dxf';
+import { plotPageSvg } from './plot-image';
+import { drawPlotOps } from './plot-pdf';
 import { plotContent } from './plot-input';
-import { bridgesOffPage, firstPageRows, layoutPlotPages, placedBridgesOf, plotPageCount, plotRowCount, type PlotOp } from './plot-layout';
+import { BRIDGE_DOTS, bridgesOffPage, firstPageRows, layoutPlotPages, placedBridgesOf, plotPageCount, plotRowCount, PRINT_PALETTE, type PlotOp } from './plot-layout';
 import { qrMatrix } from './qr';
 import { BRIDGE_GUIDE_SENTENCE, PLOT_SMALL_PRINT, plotSmallPrint, SMALL_PRINT, smallPrintFor, TYPED_VALUES_SENTENCE } from './small-print';
 
@@ -67,13 +71,36 @@ describe('the rigging plot with cable bridges', () => {
     expect(t.filter((x) => x === '1.00*')).toHaveLength(2);
   });
 
-  it('draws a dark outline of four 0.3 mm solid lines for each placed bridge, darker than the grey lines, and names it in the key', () => {
-    const grey = (doc: Doc) => plotOf(doc).pages[0]!.ops.filter((o) => o.op === 'line' && o.color === 'ink' && o.width === 0.3 && o.dash === undefined).length;
+  it('draws a dark outline of four 0.3 mm dotted lines for each placed bridge, darker than the grey lines, and names it in the key', () => {
+    const outline = (doc: Doc) => plotOf(doc).pages[0]!.ops.filter((o) => o.op === 'line' && o.color === 'ink' && o.width === 0.3 && o.dash !== undefined && o.dash[0] === 0);
     const { pages } = plotOf(bridgeDoc());
-    // Four more for each of the two bridges, and four in the key.
-    expect(grey(bridgeDoc()) - grey(withCableBridges(bridgeDoc(), []))).toBe(12);
+    // Four more for each of the two bridges, and four in the key, every one of them round dots: a dash of no length with a round cap.
+    expect(outline(bridgeDoc()).length - outline(withCableBridges(bridgeDoc(), [])).length).toBe(12);
+    for (const o of outline(bridgeDoc())) expect(o).toMatchObject({ dash: BRIDGE_DOTS, cap: 'round' });
+    expect(BRIDGE_DOTS[0]).toBe(0);
+    // Nothing else of the bridge is dotted: the pickup marks, the centre of the plot and the labels carry no dash or cap.
+    const dotted = plotOf(bridgeDoc()).pages[0]!.ops.filter((o) => o.op === 'line' && o.cap === 'round');
+    expect(dotted).toHaveLength(12);
+    expect(plotOf(bridgeDoc()).pages[0]!.ops.filter((o) => o.op !== 'line' && 'cap' in o)).toEqual([]);
     expect(plotTexts(pages[0]!.ops)).toContain('Cable bridge outline');
     expect(plotTexts(plotOf(withCableBridges(bridgeDoc(), [])).pages[0]!.ops)).not.toContain('Cable bridge outline');
+  });
+
+  it('is dotted on the screen, in the print view and in the image (one SVG), and in the PDF, as round dots', async () => {
+    const page = plotOf(bridgeDoc()).pages[0]!;
+    const svg = plotPageSvg(page);
+    expect(svg.match(/stroke-linecap="round"/g)).toHaveLength(12);
+    expect(svg.match(/stroke-dasharray="0 0\.9"/g)).toHaveLength(12);
+    const pdf = await PDFDocument.create();
+    const sheet = pdf.addPage([595, 842]);
+    const fonts = { regular: await pdf.embedFont(StandardFonts.Helvetica), bold: await pdf.embedFont(StandardFonts.HelveticaBold) };
+    drawPlotOps(sheet, fonts, (t) => t, page.ops.filter((o) => o.op === 'line' && o.cap === 'round').slice(0, 1), PRINT_PALETTE);
+    const reloaded = await PDFDocument.load(await pdf.save());
+    const contents = reloaded.getPages()[0]!.node.Contents();
+    const parts = (contents instanceof PDFArray ? contents.asArray().map((r) => reloaded.context.lookup(r)) : [contents]) as PDFRawStream[];
+    const stream = parts.map((st) => new TextDecoder('latin1').decode(decodePDFRawStream(st).decode())).join('\n');
+    expect(stream).toMatch(/\n1 J\n/);
+    expect(stream).toMatch(/\[0 2\.55\d*\] 0 d/);
   });
 
   it('adds a row for each pickup to the plot table after the pickups, and the pages follow', () => {
@@ -164,6 +191,14 @@ describe('the rigging plot with cable bridges, when it does not fit', () => {
 describe('the DXF with cable bridges', () => {
   const dxf = () => plotDxf({ ...plotOf(bridgeDoc()).content, footer: () => '' }, estimateWidth)!;
 
+  it('draws the outline in a dotted line type, and the pickup symbols continuous', () => {
+    const text = dxf();
+    // The table of line types defines DOTTED as a dot and a gap, and the layer of the outline uses it.
+    expect(text).toMatch(/\r\n2\r\nDOTTED\r\n70\r\n0\r\n3\r\nDotted\r\n72\r\n65\r\n73\r\n2\r\n40\r\n250(\.0+)?\r\n49\r\n0(\.0+)?\r\n49\r\n-250(\.0+)?\r\n/);
+    expect(text).toMatch(/\r\n2\r\nCABLE_BRIDGES\r\n70\r\n0\r\n62\r\n8\r\n6\r\nDOTTED\r\n/);
+    expect(text).toMatch(/\r\n2\r\nCABLE_BRIDGE_PICKUPS\r\n70\r\n0\r\n62\r\n7\r\n6\r\nCONTINUOUS\r\n/);
+  });
+
   it('puts the outline and the pickup symbols on layers of their own', () => {
     const text = dxf();
     for (const layer of ['CABLE_BRIDGES', 'CABLE_BRIDGE_PICKUPS']) expect(text).toContain(`\r\n8\r\n${layer}\r\n`);
@@ -219,15 +254,14 @@ describe('Update from PDF with cable bridges', () => {
 });
 
 describe('the rigging summary with cable bridges', () => {
-  const table = bridgeTable(cableBridges(bridgeDoc().cableBridges));
-  const cells = table.rows.flat();
+  const table = bridgeTable(cableBridges(bridgeDoc().cableBridges), defaultSymbolValues());
 
   it('lists every pickup of every bridge with its bridge and its load, the one not placed with the reason', () => {
-    expect(table.columns).toEqual(['Point', 'Bridge', 'Load (kg*)']);
+    expect(table.columns).toEqual(['Point', 'Bridge', 'Load (kg*)', 'Rating (symbol, Settings)']);
     expect(table.rows.map((r) => r[0])).toEqual(['CB1', 'CB2', 'CB3', 'CB4', 'CB5', 'CB6', 'CB7', 'CB8', 'CB9', 'CB10']);
-    expect(table.rows[0]).toEqual(['CB1', 'Bridge A, plan 3.00* m, along 3.06* m, tilt 11.3*°', '50*']);
-    expect(table.rows[4]).toEqual(['CB5', 'Bridge B, mirror of Bridge A', expect.stringMatching(/^\d+\*$/)]);
-    expect(table.rows[8]).toEqual(['CB9', 'Bridge C, NOT ON PLOT: type X and Y', 'not typed']);
+    expect(table.rows[0]).toEqual(['CB1', 'Bridge A, along 3.06* m, tilt 11.3*°', '50*', '0.5 t']);
+    expect(table.rows[4]).toEqual(['CB5', 'Bridge B, mirror of Bridge A', expect.stringMatching(/^\d+\*$/), '0.5 t']);
+    expect(table.rows[8]).toEqual(['CB9', 'Bridge C, NOT ON PLOT: type X and Y', 'not typed', '0.5 t']);
     for (const gone of ['Share', 'Additional (kg)', 'X (m)', 'Y (m)', 'Z (m)', 'Guide load (kg*)']) expect(table.columns).not.toContain(gone);
   });
 
@@ -245,11 +279,39 @@ describe('the rigging summary with cable bridges', () => {
       expect(printed).toContain(`>${h}</th>`);
       expect(pdf).toContain(h);
     }
-    for (const c of cells) {
-      expect(screen).toContain(`>${c}</`);
-      expect(printed).toContain(`>${c}</td>`);
-      expect(pdf).toContain(c);
-    }
+    table.rows.forEach((r, i) => {
+      const note = table.notes?.[i];
+      for (const c of r) {
+        // A mirror's note is a run of its own, smaller and grey: the cell is its name and then the note.
+        const { main, note: tail } = splitBridgeNote(c, c === r[1] ? note : '');
+        if (!tail) {
+          expect(screen).toContain(`>${c}</`);
+          expect(printed).toContain(`>${c}</td>`);
+          expect(pdf).toContain(c);
+          continue;
+        }
+        expect(screen).toContain(`>${main}<span class="bridge-note">${tail}</span></td>`);
+        expect(printed).toContain(`>${main}<span class="bridge-note">${tail}</span></td>`);
+        expect(pdf).toContain(main);
+        expect(pdf).toContain(tail);
+      }
+    });
+  });
+
+  it('draws the words of a mirror in the PDF smaller and in grey, on the same row as the bridge name, and the name as usual', () => {
+    const ops = layoutRiggingPage({ rows: [], fixations: [], bridges: table, subtitle: '', notes: '', qr: qrMatrix('x'), qrUrl: 'x' }, estimateWidth).ops;
+    const texts = ops.filter((o): o is Extract<DrawOp, { op: 'text' }> => o.op === 'text');
+    const notes = texts.filter((o) => o.text === 'mirror of Bridge A');
+    expect(notes).toHaveLength(4);
+    expect(notes.every((o) => o.size === 6 && o.color === '#555555' && !o.bold)).toBe(true);
+    const names = texts.filter((o) => o.text === 'Bridge B, ');
+    expect(names).toHaveLength(4);
+    expect(names.every((o) => o.size === 7 && o.color === '#000')).toBe(true);
+    // Each note begins where its name ends, so the two read as one cell, and the note's baseline sits on the name's.
+    names.forEach((n, i) => {
+      expect(notes[i]!.x).toBeCloseTo(n.x + estimateWidth(n.text, 7, false), 5);
+      expect(notes[i]!.y + notes[i]!.size).toBeCloseTo(n.y + n.size, 0);
+    });
   });
 
   it('shows the same Bridge weights table under the Array weights on screen, in the print view and in the PDF, only when a bridge is listed', () => {
@@ -257,8 +319,9 @@ describe('the rigging summary with cable bridges', () => {
     const doc = bridgeDoc();
     const weights = bridgeWeightTable(cableBridges(doc.cableBridges));
     expect(weights.rows.map((r) => r[0])).toEqual(['Bridge A', 'Bridge B, mirror of Bridge A', 'Bridge C, NOT ON PLOT']);
-    expect(weights.columns).toEqual(['Bridge', 'Pickups', 'Bridge and cable run (kg)']);
-    expect(weights.rows[0]).toEqual(['Bridge A', '4', '300*']);
+    expect(weights.columns).toEqual(['Bridge', 'Pickups', 'Length (m)', 'Bridge and cable run (kg)']);
+    expect(weights.rows[0]).toEqual(['Bridge A', '4', '3.00*', '300*']);
+    expect(weights.rows[2]?.[2]).toBe('–');
     const screen = renderToStaticMarkup(<RiggingSummary rows={[]} bridges={table} bridgeWeights={weights} />);
     const print = renderToStaticMarkup(<PrintSheet doc={doc} model={sheetModel(doc, false)} footer="" checks={0} />);
     const printed = /<table class="as-table as-table-second" data-testid="print-bridge-weights">[\s\S]*?<\/table>/.exec(print)?.[0] ?? '';
@@ -307,7 +370,7 @@ describe('the rigging summary with cable bridges', () => {
     for (const extra of [false, true]) {
       for (const list of lists) {
         const typed = list.map((b) => ({ ...b, pickups: b.pickups.map((p, k) => (extra && k === 0 ? { ...p, extra: '99999.99' } : p)) }));
-        const t = bridgeTable(cableBridges(typed, 'Stg'));
+        const t = bridgeTable(cableBridges(typed, 'Stg'), defaultSymbolValues());
         for (const [k, h] of t.columns.entries()) expect(clipRiggingCell(h, t.widthsMm[k]!, true, estimateWidth, 7)).toBe(h);
         for (const r of t.rows) for (const [k, c] of r.entries()) expect(clipRiggingCell(c, t.widthsMm[k]!, false, estimateWidth, 7)).toBe(c);
       }
@@ -355,7 +418,7 @@ describe('the small print of the rigging summary', () => {
     expect(without).not.toContain('Cable bridge pickup loads use simple maths');
     expect(bridge.text).toContain('as a continuous beam over equal spans on rigid supports');
     const pdf = (bridges: typeof table | undefined) => drawTexts(layoutRiggingPage({ rows: [], fixations: [], ...(bridges ? { bridges } : {}), subtitle: '', notes: '', qr: qrMatrix('x'), qrUrl: 'x' }, estimateWidth).ops).join(' ');
-    const table = bridgeTable(cableBridges(bridgeDoc().cableBridges));
+    const table = bridgeTable(cableBridges(bridgeDoc().cableBridges), defaultSymbolValues());
     expect(pdf(table)).toContain('Cable bridge pickup loads use simple maths');
     expect(pdf(undefined)).not.toContain('Cable bridge pickup loads use simple maths');
   });

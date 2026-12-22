@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { parseFixture } from '../testing/fixtures';
-import { cleanPatch, cleanPatchRows, fitPatch, isPatchDigit, PATCH_COLOURS, PATCH_DIGITS, PATCH_LUMA_ORDER, PATCH_MAX, patchUsed, printerLuma, trackPatches, typedPatch, type PatchDigit, type PatchRow } from './patch';
+import { AMP_OUTPUTS, ampIpMessage, ampIpOf, ampUsed, checkAmpIp, cleanAmpIp, cleanPatch, cleanPatchRows, fitPatch, isAmpOutput, isNoteColumn, isPatchColumn, isPatchDigit, isValidAmpPrefix, typedAmpIp, typedPatchField, PATCH_COLOURS, PATCH_DIGITS, PATCH_LUMA_ORDER, PATCH_MAX, patchUsed, printerLuma, trackPatches, typedPatch, type PatchDigit, type PatchRow } from './patch';
 import type { Report } from './types';
+
+/** A row of the patch with nothing typed, with what a test sets. */
+const row = (set: Partial<PatchRow> = {}): PatchRow => ({ feeder: '', way: '', ip: '', output: '', ...set });
 
 /** Relative luminance as WCAG defines it, from a #rrggbb colour. */
 function luminance(hex: string): number {
@@ -52,9 +55,9 @@ describe('a feeder or a way as text', () => {
   });
 
   it('counts a row as used only when something is left after cleaning', () => {
-    expect(patchUsed([{ feeder: ' ', way: '' }])).toBe(false);
-    expect(patchUsed([{ feeder: ' A ', way: '' }])).toBe(true);
-    expect(cleanPatchRows([{ feeder: ' A ', way: 'B  ' }])).toEqual([{ feeder: 'A', way: 'B' }]);
+    expect(patchUsed([row({ feeder: ' ' })])).toBe(false);
+    expect(patchUsed([row({ feeder: ' A ' })])).toBe(true);
+    expect(cleanPatchRows([row({ feeder: ' A ', way: 'B  ' })])).toEqual([row({ feeder: 'A', way: 'B' })]);
   });
 });
 
@@ -90,18 +93,18 @@ describe('patch colours', () => {
 
 describe('fitPatch and patchUsed', () => {
   it('pads a short list with blanks and cuts a long one', () => {
-    const rows: PatchRow[] = [{ feeder: '1', way: '2' }];
-    expect(fitPatch(rows, 3)).toEqual([{ feeder: '1', way: '2' }, { feeder: '', way: '' }, { feeder: '', way: '' }]);
+    const rows: PatchRow[] = [row({ feeder: '1', way: '2' })];
+    expect(fitPatch(rows, 3)).toEqual([row({ feeder: '1', way: '2' }), row(), row()]);
     expect(fitPatch([...rows, ...rows], 1)).toHaveLength(1);
     expect(fitPatch(undefined, 2)).toHaveLength(2);
     expect(patchUsed(fitPatch(undefined, 2))).toBe(false);
-    expect(patchUsed([{ feeder: '', way: '0' }])).toBe(true);
+    expect(patchUsed([row({ way: '0' })])).toBe(true);
   });
 });
 
 describe('trackPatches (Update from PDF)', () => {
   const report = (): Report => parseFixture('a').report;
-  const mark = (rows: number, at: number): PatchRow[] => fitPatch([], rows).map((r, i) => (i === at ? { feeder: '2', way: '3' } : r));
+  const mark = (rows: number, at: number): PatchRow[] => fitPatch([], rows).map((r, i) => (i === at ? row({ feeder: '2', way: '3' }) : r));
 
   it('keeps a patch row for row when the array has the same name and the same number of enclosures', () => {
     const saved = report();
@@ -109,7 +112,7 @@ describe('trackPatches (Update from PDF)', () => {
     const n = saved.sources[0]?.cabinets.length ?? 0;
     const out = trackPatches(saved, next, { 0: mark(n, 1) });
     expect(out.reset).toEqual([]);
-    expect(out.kept[0]?.[1]).toEqual({ feeder: '2', way: '3' });
+    expect(out.kept[0]?.[1]).toEqual(row({ feeder: '2', way: '3' }));
     expect(out.kept[0]).toHaveLength(n);
   });
 
@@ -141,4 +144,105 @@ describe('trackPatches (Update from PDF)', () => {
     next.sources.shift();
     expect(trackPatches(saved, next, { 0: mark(n, 0) })).toEqual({ kept: {}, reset: [] });
   });
+});
+
+describe('an Amp IP', () => {
+  it.each(['1', '12', '254', '007', '012', '1.1', '1.12', '254.254', '007.010', '123.100', ' 12 '])('accepts %j', (text) => {
+    expect(checkAmpIp(text)).toBe('ok');
+    expect(ampIpOf(text)).toBe(text.trim());
+  });
+
+  it.each(['0', '255', '1.0', '0.1', '1.255', '1..2', '1.2.3', '192.168.1.12', '12 3', '1,2', 'a', '-1', '1e1', '+1', '0000', '1234', '12.5.', '.5', '1.', '٣'])(
+    'refuses or holds back %j',
+    (text) => {
+      expect(['refused', 'partial']).toContain(checkAmpIp(text));
+      if (checkAmpIp(text) === 'refused') expect(ampIpOf(text)).toBe('');
+    },
+  );
+
+  it('holds a start such as 12. back as partial, and refuses it when its first part is out of range', () => {
+    expect(checkAmpIp('12.')).toBe('partial');
+    expect(checkAmpIp('300.')).toBe('refused');
+    expect(ampIpOf('12.')).toBe('');
+  });
+
+  it('is blank for nothing or spaces, and a blank is used', () => {
+    expect(checkAmpIp('')).toBe('blank');
+    expect(checkAmpIp('   ')).toBe('blank');
+  });
+
+  it('keeps the text as typed while typing, up to 15 characters, with no control characters or leading space', () => {
+    expect(typedAmpIp(' 1\t2')).toBe('12');
+    expect(typedAmpIp('192.168.100.1234567')).toBe('192.168.100.123');
+    expect(cleanAmpIp(' 12 ')).toBe('12');
+  });
+
+  it('says what happened and what the sheet does', () => {
+    expect(ampIpMessage('Amp IP, enclosure 3', '300')).toBe('Amp IP, enclosure 3: "300" cannot be used. Type a number from 1 to 254, or two joined by a point, such as 12 or 1.12. This box counts as blank.');
+    expect(ampIpMessage('Amp IP', ' 192.168.1.12 ')).toContain('"192.168.1.12" cannot be used');
+  });
+});
+
+describe('an Output', () => {
+  it('lists A, B, C, D, AB, CD, ABC, BCD and ABCD, in that order', () => {
+    expect([...AMP_OUTPUTS]).toEqual(['A', 'B', 'C', 'D', 'AB', 'CD', 'ABC', 'BCD', 'ABCD']);
+  });
+
+  it('accepts blank and every one, and nothing else', () => {
+    for (const o of ['', ...AMP_OUTPUTS]) expect(isAmpOutput(o)).toBe(true);
+    for (const o of ['a', 'E', 'AC', 'BC', 'DCBA', ' A', 'A ', 'ABCDE']) expect(isAmpOutput(o)).toBe(false);
+  });
+
+  it('is kept as one of the list when it is typed, and blank when it is not', () => {
+    expect(typedPatchField('output', 'AB')).toBe('AB');
+    expect(typedPatchField('output', 'AC')).toBe('');
+    expect(typedPatchField('ip', ' 1.12 ')).toBe('1.12 ');
+    expect(typedPatchField('feeder', 'ABCDEFGH')).toBe('ABCDEF');
+  });
+});
+
+describe('the patch with an Amp IP and an Output', () => {
+  it('counts a row as used when only an Amp IP, or only an Output, is set, and not for a refused Amp IP', () => {
+    expect(patchUsed([row({ ip: '12' })])).toBe(true);
+    expect(patchUsed([row({ output: 'ABCD' })])).toBe(true);
+    expect(patchUsed([row({ ip: '300' })])).toBe(false);
+    expect(ampUsed([row({ feeder: '1', way: '2' })])).toBe(false);
+    expect(ampUsed([row({ ip: '1.12' })])).toBe(true);
+    expect(ampUsed([row({ output: 'A' })])).toBe(true);
+    expect(ampUsed([row({ ip: '300' })])).toBe(false);
+  });
+
+  it('keeps every field when it cleans the rows, and a refused Amp IP is blank', () => {
+    expect(cleanPatchRows([row({ feeder: ' F ', way: ' 3', ip: ' 1.12 ', output: 'CD' }), row({ ip: '300', output: 'BCD' })])).toEqual([
+      row({ feeder: 'F', way: '3', ip: '1.12', output: 'CD' }),
+      row({ output: 'BCD' }),
+    ]);
+  });
+
+  it('pads a short list with rows that have every field', () => {
+    expect(fitPatch([row({ ip: '5', output: 'A' })], 2)).toEqual([row({ ip: '5', output: 'A' }), row()]);
+  });
+
+  it('is told apart: Feeder and Way are patch columns, and all four are note columns', () => {
+    for (const c of ['Feeder', 'Way']) expect([isPatchColumn(c), isNoteColumn(c)]).toEqual([true, true]);
+    for (const c of ['Amp IP', 'Output']) expect([isPatchColumn(c), isNoteColumn(c)]).toEqual([false, true]);
+    for (const c of ['#', 'Type', 'Panflex', 'Angle']) expect(isNoteColumn(c)).toBe(false);
+  });
+
+  it('keeps an Amp IP and an Output through Update from PDF, row for row, and clears them with the rest when the count differs', () => {
+    const saved = parseFixture('a').report;
+    const n = saved.sources[0]?.cabinets.length ?? 0;
+    const rows = fitPatch([], n).map((r, i) => (i === 1 ? row({ ip: '1.12', output: 'AB' }) : r));
+    expect(trackPatches(saved, structuredClone(saved), { 0: rows }).kept[0]?.[1]).toEqual(row({ ip: '1.12', output: 'AB' }));
+    const next = structuredClone(saved);
+    next.sources[0]?.cabinets.pop();
+    const out = trackPatches(saved, next, { 0: rows });
+    expect(out.kept).toEqual({});
+    expect(out.reset).toEqual([{ array: saved.sources[0]?.name, rows: 1, wasRows: n, nowRows: n - 1 }]);
+  });
+});
+
+describe('the Amp IP prefix', () => {
+  it.each(['', '192.168.', '192.168.1.', '10.', 'AMP-', 'ab:12', '0123456789abcdef'])('accepts %j', (t) => expect(isValidAmpPrefix(t)).toBe(true));
+  it.each(['0123456789abcdefg', 'a b', 'a/b', '192,168.', 'é', 'a\n'])('refuses %j', (t) => expect(isValidAmpPrefix(t)).toBe(false));
 });

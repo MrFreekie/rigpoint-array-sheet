@@ -11,7 +11,7 @@ const NOW = new Date('2026-10-22T10:30:00.000Z');
 
 function sample(name: 'a' | 'b' | 'd' | 'e' = 'a'): Doc {
   const doc = newDoc(parseFixture(name), `report-${name}.pdf`);
-  doc.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme', zAxisZero: 'Arena floor', origin: 'Iron Line', sideLabels: false, gridM: 10, notes: '', showDate: '', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', logo: '' };
+  doc.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme', zAxisZero: 'Arena floor', origin: 'Iron Line', sideLabels: false, showCl: true, gridM: 10, notes: '', showDate: '', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', ampIpPrefixShow: false, ampIpPrefix: '192.168.', logo: '' };
   doc.offsets = { 0: '1.5', 4: '-0.2' };
   doc.revision = 'Rev B';
   doc.revisionDate = '2026-10-20';
@@ -64,7 +64,7 @@ describe('origin', () => {
 describe('show date', () => {
   it('is saved as YYYY-MM-DD and comes back', () => {
     const doc = sample();
-    doc.job = { ...doc.job, showDate: '2026-10-23', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', logo: '' };
+    doc.job = { ...doc.job, showDate: '2026-10-23', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', ampIpPrefixShow: false, ampIpPrefix: '192.168.', logo: '' };
     expect(JSON.parse(serialiseDoc(doc, '0.1.0', NOW)).job.show_date).toBe('2026-10-23');
     expect(roundTrip(doc).doc.job.showDate).toBe('2026-10-23');
     expect(roundTrip(sample()).doc.job.showDate).toBe('');
@@ -334,7 +334,7 @@ describe('saving and opening', () => {
   it('saving twice gives the same text apart from the time', () => {
     const doc = sample();
     expect(serialiseDoc(doc, '0.1.0', NOW)).toBe(serialiseDoc(doc, '0.1.0', NOW));
-    expect(docToFile(doc, '0.1.0', NOW).format).toBe('arraysheet/28');
+    expect(docToFile(doc, '0.1.0', NOW).format).toBe('arraysheet/29');
   });
 
   it('writes one offset per array, blank where none was typed', () => {
@@ -392,7 +392,7 @@ describe('opening a bad file', () => {
   });
 
   it('refuses a file from a newer version', () => {
-    expect(() => open(edited((f) => (f.format = 'arraysheet/29')))).toThrow(/newer version/);
+    expect(() => open(edited((f) => (f.format = 'arraysheet/30')))).toThrow(/newer version/);
   });
 
   it('opens a file with a revision date that is not a real date, leaving it blank and saying so', () => {
@@ -635,15 +635,15 @@ describe('cable patch', () => {
     const file = docToFile(doc, '0.1.0', NOW);
     expect(file.patch).toHaveLength(doc.result.report.sources.length);
     file.patch.forEach((rows, i) => expect(rows).toHaveLength(rowsOf(doc, i)));
-    expect(file.patch[1]?.[0]).toEqual({ feeder: '1', way: '' });
-    expect(file.patch[1]?.[2]).toEqual({ feeder: '', way: '0' });
+    expect(file.patch[1]?.[0]).toEqual({ feeder: '1', way: '', ip: '', output: '' });
+    expect(file.patch[1]?.[2]).toEqual({ feeder: '', way: '0', ip: '', output: '' });
     expect(file.patch[0]?.every((r) => r.feeder === '' && r.way === '')).toBe(true);
   });
 
   it('comes back when the file is opened, and an array with nothing set is not listed', () => {
     const doc = withPatch(withPatch(a(), 2, 1, 'feeder', '9'), 2, 1, 'way', '4');
     const back = roundTrip(doc).doc;
-    expect(back.patches).toEqual({ 2: expect.arrayContaining([{ feeder: '9', way: '4' }]) });
+    expect(back.patches).toEqual({ 2: expect.arrayContaining([{ feeder: '9', way: '4', ip: '', output: '' }]) });
     expect(Object.keys(back.patches)).toEqual(['2']);
     expect(roundTrip(a()).doc.patches).toEqual({});
   });
@@ -668,26 +668,26 @@ describe('cable patch', () => {
     const approved = roundTrip({ ...withPatch(a(), 0, 0, 'way', '5'), status: 'issued' }).doc;
     expect(approved.locked).toBe(true);
     expect(withPatch(approved, 0, 0, 'way', '6')).toBe(approved);
-    expect(patchOf(approved, 0)[0]).toEqual({ feeder: '', way: '5' });
+    expect(patchOf(approved, 0)[0]).toEqual({ feeder: '', way: '5', ip: '', output: '' });
   });
 
   it('holds short text as typed, saved with no space at either end, and shows it again when the file is opened', () => {
     const doc = withPatch(withPatch(withPatch(a(), 2, 0, 'feeder', 'L12-04'), 2, 0, 'way', 'A '), 2, 1, 'way', 'Loom 3');
     // The box keeps the space at the end while it is typed, so the unsaved mark does not move for it.
-    expect(patchOf(doc, 2)[0]).toEqual({ feeder: 'L12-04', way: 'A ' });
+    expect(patchOf(doc, 2)[0]).toEqual({ feeder: 'L12-04', way: 'A ', ip: '', output: '' });
     expect(editKey(withPatch(doc, 2, 0, 'way', 'A'))).toBe(editKey(doc));
     const file = docToFile(doc, '0.1.0', NOW);
-    expect(file.patch[2]?.[0]).toEqual({ feeder: 'L12-04', way: 'A' });
-    expect(file.patch[2]?.[1]).toEqual({ feeder: '', way: 'Loom 3' });
+    expect(file.patch[2]?.[0]).toEqual({ feeder: 'L12-04', way: 'A', ip: '', output: '' });
+    expect(file.patch[2]?.[1]).toEqual({ feeder: '', way: 'Loom 3', ip: '', output: '' });
     const back = roundTrip(doc).doc;
-    expect(patchOf(back, 2)[0]).toEqual({ feeder: 'L12-04', way: 'A' });
-    expect(patchOf(back, 2)[1]).toEqual({ feeder: '', way: 'Loom 3' });
+    expect(patchOf(back, 2)[0]).toEqual({ feeder: 'L12-04', way: 'A', ip: '', output: '' });
+    expect(patchOf(back, 2)[1]).toEqual({ feeder: '', way: 'Loom 3', ip: '', output: '' });
     expect(editKey(back)).toBe(back.savedKey);
   });
 
   it('cuts what is typed or pasted to six characters and drops control characters', () => {
     const doc = withPatch(withPatch(a(), 0, 0, 'feeder', 'ABCDEFGHIJ'), 0, 0, 'way', 'A\nB');
-    expect(patchOf(doc, 0)[0]).toEqual({ feeder: 'ABCDEF', way: 'AB' });
+    expect(patchOf(doc, 0)[0]).toEqual({ feeder: 'ABCDEF', way: 'AB', ip: '', output: '' });
   });
 
   it('is not counted, checked or warned about: the same feeder twice, a gap and a letter are all saved as typed', () => {
@@ -707,7 +707,7 @@ describe('cable patch', () => {
     };
     bad((f) => f.patch.pop(), /one cable patch for each array/);
     bad((f) => f.patch[0].pop(), /must have one feeder and way for each of its \d+ enclosures/);
-    bad((f) => f.patch[0].push({ feeder: '', way: '' }), /must have one feeder and way/);
+    bad((f) => f.patch[0].push({ feeder: '', way: '', ip: '', output: '' }), /must have one feeder and way/);
     bad((f) => (f.patch[0][0].feeder = 'ABCDEFG'), /at most 6 characters/);
     bad((f) => (f.patch[0][0].way = 'a\nb'), /cannot hold line breaks or control characters/);
     bad((f) => (f.patch[0][0].way = 4), /must be text/);

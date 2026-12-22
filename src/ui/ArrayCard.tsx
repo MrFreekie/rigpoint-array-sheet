@@ -5,7 +5,7 @@ import { checkDepth } from '../engine/depth';
 import { checkExtra, type ExtraText } from '../engine/extra-weight';
 import { ADDITIONAL_WEIGHT_LIMIT, DEPTH_LIMIT, OFFSET_LIMIT } from '../engine/typed-limits';
 import { SHAPE_NAME, SHAPES, symbolValue, type Marker, type MarkerPair, type PickupSide, type Shape, type SymbolValues } from '../engine/markers';
-import { cleanPatch, isPatchDigit, PATCH_COLOURS, PATCH_MAX, typedPatch, type PatchField, type PatchRow, type PatchValue } from '../engine/patch';
+import { AMP_IP_TYPING_MAX, AMP_OUTPUTS, ampIpMessage, checkAmpIp, cleanAmpIp, cleanPatch, isAmpOutput, isPatchDigit, PATCH_COLOURS, PATCH_MAX, typedAmpIp, typedPatch, type AmpOutput, type PatchField, type PatchRow, type PatchValue } from '../engine/patch';
 import { enclosureLabel, pickupWord } from '../engine/types';
 import type { CartsOf } from '../files/doc';
 import { zAxisZeroLine } from '../print/panel-header';
@@ -65,9 +65,11 @@ interface Props {
   onDepth: (text: string) => void;
   /** The value written for each symbol, set in Settings, for the names in the list of symbols. */
   symbolValues: Readonly<SymbolValues>;
-  /** The feeder and way of each enclosure row, and how to change one. Read-only files cannot change. */
+  /** The feeder, way, Amp IP and Output of each enclosure row, and how to change one. Read-only files cannot change. */
   patch: PatchRow[];
-  onPatch: (row: number, field: PatchField, value: PatchValue) => void;
+  onPatch: (row: number, field: PatchField, value: string) => void;
+  /** The Amp IP prefix the printed cards put before each Amp IP, or blank when Settings does not tick it. The screen says so under the table and in each box's tooltip. */
+  ampPrefix?: string;
   /** The carts of this array, and how to change them. A read-only file shows them but cannot change them. */
   carts: CartsOf;
   onCartBreak: (row: number) => void;
@@ -78,15 +80,22 @@ interface Props {
   startEditing?: boolean | undefined;
 }
 
-export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset, coversMirror, mirrorOf, pairedWith, zAxisZero, offsetInUse = false, locked, onImage, onShare, printed, onPrinted, onPlot, onOnPlot, onDelete, titleText, reportName, onTitle, note, onNote, markers, onMarker, extras, onExtra, depth, onDepth, symbolValues, patch, onPatch, carts, onCartBreak, onCartReset, startEditing }: Props) {
+export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset, coversMirror, mirrorOf, pairedWith, zAxisZero, offsetInUse = false, locked, onImage, onShare, printed, onPrinted, onPlot, onOnPlot, onDelete, titleText, reportName, onTitle, note, onNote, markers, onMarker, extras, onExtra, depth, onDepth, symbolValues, patch, onPatch, ampPrefix = '', carts, onCartBreak, onCartReset, startEditing }: Props) {
   const id = useId();
   const [editing, setEditing] = useState(startEditing === true);
+  // The row whose Amp IP box has the focus: a start such as 12. is not judged until the person leaves the box.
+  const [ampFocus, setAmpFocus] = useState<number | null>(null);
   const hasColumns = c.rows.some((r) => r.column !== null);
   const hasStackRows = c.rows.some((r) => r.row !== null);
   const hasAngles = c.rows.some((r) => r.angle !== null);
   const hasPanflex = c.rows.some((r) => r.panflexPrinted !== null);
   // Every other cart is banded on screen as it is shaded in print, counted from the top, the first one plain.
   const shade = cartShade(carts.breaks, c.rows.length);
+  // The refused Amp IPs, one line each, listed under the table. A start such as 12. waits until the person leaves its box.
+  const ampProblems = c.rows.flatMap((r, n) => {
+    const state = checkAmpIp(patch[n]?.ip ?? '');
+    return state === 'refused' || (state === 'partial' && ampFocus !== n) ? [{ row: n, message: ampIpMessage(`Amp IP, enclosure ${enclosureLabel(r)}`, patch[n]?.ip ?? '') }] : [];
+  });
 
   return (
     <article className="card" aria-labelledby={`${id}-name`}>
@@ -255,6 +264,8 @@ export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset,
                 {hasAngles ? <th scope="col">Angle</th> : null}
                 <th scope="col">Feeder</th>
                 <th scope="col">Way</th>
+                <th scope="col">Amp IP</th>
+                <th scope="col">Output</th>
               </tr>
             </thead>
             <tbody>
@@ -306,12 +317,41 @@ export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset,
                       />
                     </td>
                   ))}
+                  <td className="patch-cell">
+                    <AmpIpInput
+                      label={`Amp IP, enclosure ${enclosureLabel(r)} of ${c.name}`}
+                      value={patch[n]?.ip ?? ''}
+                      prefix={ampPrefix}
+                      focused={ampFocus === n}
+                      disabled={locked === true}
+                      onFocus={() => setAmpFocus(n)}
+                      onBlur={() => setAmpFocus((f) => (f === n ? null : f))}
+                      onChange={(v) => onPatch(n, 'ip', v)}
+                    />
+                  </td>
+                  <td className="patch-cell">
+                    <OutputSelect label={`Output, enclosure ${enclosureLabel(r)} of ${c.name}`} value={patch[n]?.output ?? ''} disabled={locked === true} onChange={(v) => onPatch(n, 'output', v)} />
+                  </td>
                 </tr>
                 );
               })}
             </tbody>
           </table>
         </div>
+        {ampProblems.length === 0 ? null : (
+          <ul className="amp-ip-errors" data-testid="amp-ip-errors">
+            {ampProblems.map((p) => (
+              <li key={p.row} className="field-error" role="alert">
+                {p.message}
+              </li>
+            ))}
+          </ul>
+        )}
+        {ampPrefix === '' ? null : (
+          <p className="field-hint" data-testid="amp-ip-prefix-note">
+            The printed cards put {ampPrefix} in small type before each Amp IP. Change it in Settings.
+          </p>
+        )}
         </>
       )}
       <p className="card-key muted" data-testid="card-key">
@@ -519,6 +559,51 @@ function PatchInput({ label, value, disabled, onChange }: { label: string; value
       style={colour ? { backgroundColor: colour.fill, color: colour.text, borderColor: colour.outline ?? colour.fill } : undefined}
       title={colour?.name}
     />
+  );
+}
+
+/**
+ * The Amp IP of one enclosure: a loose device number, 1 to 254 or two of them joined by a point, such as 12 or 1.12. It is notes only, so
+ * nothing is checked against a network. What is typed stays in the box. Text the sheet cannot use turns the box red and counts as blank; a
+ * start such as 12. is judged only when the box is left. The message is listed under the table, where a cell has no room for it.
+ */
+function AmpIpInput({ label, value, prefix, focused, disabled, onFocus, onBlur, onChange }: { label: string; value: string; prefix: string; focused: boolean; disabled: boolean; onFocus: () => void; onBlur: () => void; onChange: (v: string) => void }) {
+  const state = checkAmpIp(value);
+  const red = state === 'refused' || (state === 'partial' && !focused);
+  return (
+    <input
+      type="text"
+      className="patch-input amp-ip-input"
+      aria-label={label}
+      aria-invalid={red}
+      value={value}
+      disabled={disabled}
+      maxLength={AMP_IP_TYPING_MAX}
+      inputMode="decimal"
+      autoComplete="off"
+      spellCheck={false}
+      title={state === 'ok' ? `${prefix}${value.trim()}` : undefined}
+      onFocus={onFocus}
+      onChange={(e) => onChange(typedAmpIp(e.target.value))}
+      onBlur={() => {
+        onBlur();
+        if (cleanAmpIp(value) !== value) onChange(cleanAmpIp(value));
+      }}
+    />
+  );
+}
+
+/** The output of an amp for one enclosure: blank, or one of A, B, C, D, AB, CD, ABC, BCD and ABCD. A blank shows no text. */
+function OutputSelect({ label, value, disabled, onChange }: { label: string; value: AmpOutput; disabled: boolean; onChange: (v: AmpOutput) => void }) {
+  return (
+    <select className="patch-input amp-output" aria-label={label} value={value} disabled={disabled} onChange={(e) => isAmpOutput(e.target.value) && onChange(e.target.value)}>
+      <option value="" />
+      {AMP_OUTPUTS.map((o) => (
+        <option key={o} value={o}>
+          {o}
+        </option>
+      ))}
+    </select>
   );
 }
 

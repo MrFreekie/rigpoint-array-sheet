@@ -13,7 +13,7 @@ import { cardContent, cardContext } from './card-content';
 import { printFooter } from './footer';
 import { panelHeader, statusWithApproval } from './panel-header';
 import { renderPdf } from './pdf-export';
-import { riggingFootnotes, riggingSubtitle } from './pdf-layout';
+import { riggingFootnotes, riggingHeadLines } from './pdf-layout';
 import { plotDxf } from './plot-dxf';
 import { plotContent } from './plot-input';
 import { layoutPlotPages, type PlotOp } from './plot-layout';
@@ -70,7 +70,7 @@ describe('the card image and the rigging summary', () => {
     expect(content.context).toBe(`Issued Rev B · ${LINE}`);
     const layout = layoutCardImage(content, { footer: 'footer', draft: false }, estimateWidth) as ImageLayout;
     expect(texts(layout.ops)).toContain(`Issued Rev B · ${LINE}`);
-    expect(riggingSubtitle(doc.job, statusWithApproval(panelHeader(doc)))).toBe(`Issued Rev B · ${LINE} · Main stage · Venue: Grand Hall · Soundvision Z zero: Arena floor`);
+    expect(riggingHeadLines(doc.job, statusWithApproval(panelHeader(doc)))).toEqual([`Issued Rev B · ${LINE} · Main stage · Venue: Grand Hall`, 'Soundvision Z zero: Arena floor', 'System engineer: Sam · Acme Audio']);
   });
 });
 
@@ -147,7 +147,7 @@ describe('a Draft', () => {
     const plot = plotContent(doc, model)!;
     expect(plot.approval).toBe('');
     expect(plotDxf({ ...plot, footer: () => '' }, estimateWidth, { venue: false }) ?? '').not.toContain('Approved');
-    expect(riggingSubtitle(doc.job, statusWithApproval(header))).not.toContain('Approved');
+    expect(riggingHeadLines(doc.job, statusWithApproval(header)).join(' ')).not.toContain('Approved');
     const footer = printFooter({ appVersion: '0.1.0', soundvisionVersion: null, fileName: null, defaultName: 'a.arraysheet.json', dirty: false, printedAt: new Date(2026, 9, 22, 9, 5), verb: 'Exported' });
     const items = await readPdfItems((await renderPdf({ doc, model, footer, checks: 0 })).slice());
     expect(items.some((i) => i.text.includes('Approved'))).toBe(false);

@@ -210,11 +210,17 @@
   font-size: 6.5pt;
 }
 
+/* The notes under the table: the spacing is KEY_LEADING, KEY_GAP_ABOVE_MM and KEY_GAP_BETWEEN_MM in card-content.ts. */
 .pc-key {
   font-size: 6.5pt;
+  line-height: 1.5;
 }
 
 .pc-table + .pc-key {
+  margin-top: 2.5mm;
+}
+
+.pc-key + .pc-key {
   margin-top: 1mm;
 }
 
@@ -320,6 +326,12 @@
   text-overflow: ellipsis;
 }
 
+/* The Amp IP prefix, in smaller type before the typed value, which is never cut. */
+.pc-table .pc-prefix {
+  margin-right: 0.5pt;
+  font-size: 5pt;
+}
+
 /* The colour chip behind a feeder or way that is a single digit. Printed in colour on the pocket cards. */
 .pc-chip {
   display: block;
@@ -400,7 +412,13 @@
   line-height: 1.4;
 }
 
-.as-rigging-heading + .as-table-second {
+.as-rigging-heading + /* The words at the end of a cable bridge's name, such as "mirror of Bridge A": smaller and grey (BRIDGE_NOTE_PT and BRIDGE_NOTE_COLOUR in cable-bridges.ts), on the same baseline. */
+.as-table .bridge-note {
+  font-size: 6pt;
+  color: #555;
+}
+
+.as-table-second {
   margin-top: 0.5mm;
 }
 
@@ -562,7 +580,7 @@
 /* Who a panel is for: app, status, show and project. Repeated on every pocket panel. */
 .as-panel-head {
   flex: none;
-  height: 12mm;
+  height: 14mm;
   overflow: hidden;
   border-bottom: 0.3mm solid #000;
   padding-bottom: 0.8mm;

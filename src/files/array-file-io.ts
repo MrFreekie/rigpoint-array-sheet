@@ -8,8 +8,8 @@ import { canonicalDepth } from '../engine/depth';
 import { canonicalExtra, type ExtraText } from '../engine/extra-weight';
 import { canonicalCoord } from '../engine/extra-points';
 import { defaultPair, isDefaultPair, SHAPES, symbolValue, type MarkerPair, type SymbolValues } from '../engine/markers';
-import { cleanPatchRows, fitPatch, patchUsed, type PatchRow } from '../engine/patch';
-import { pickupWord } from '../engine/types';
+import { ampIpOf, cleanPatchRows, fitPatch, patchUsed, type PatchRow } from '../engine/patch';
+import { enclosureLabel, pickupWord } from '../engine/types';
 import { packEdges, unpackEdges, type Underlay } from '../engine/underlay';
 import { ArrayFileSchema, FORMAT, type ArrayFile } from '../schema/array-file';
 import { formatIssues } from '../schema/errors';
@@ -55,6 +55,9 @@ export function docToFile(doc: Doc, appVersion: string, now: Date): ArrayFile {
       prefix_cp: doc.job.prefixCp,
       prefix_cb: doc.job.prefixCb,
       prefix_custom: doc.job.prefixCustom,
+      amp_ip_prefix_show: doc.job.ampIpPrefixShow,
+      amp_ip_prefix: oneLine(doc.job.ampIpPrefix),
+      show_cl: doc.job.showCl,
       logo: doc.job.logo,
     },
     offsets: Array.from({ length: count }, (_, i) => oneLine(doc.offsets[i] ?? '')),
@@ -121,6 +124,12 @@ export function blankedOnSave(doc: Doc): string[] {
   }
   for (const [key, text] of Object.entries(doc.depths)) {
     if (lost(text, canonicalDepth)) out.push(`${sources[Number(key)]?.name ?? `Array ${Number(key) + 1}`}: pickup to max depth`);
+  }
+  for (const [key, rows] of Object.entries(doc.patches)) {
+    const i = Number(key);
+    rows.forEach((r, n) => {
+      if (lost(r.ip, ampIpOf)) out.push(`${sources[i]?.name ?? `Array ${i + 1}`}: Amp IP, enclosure ${sources[i]?.cabinets[n] ? enclosureLabel(sources[i].cabinets[n]) : n + 1}`);
+    });
   }
   if (doc.underlay && lost(doc.underlay.offsetY, canonicalCoord)) out.push('Venue: move along Y');
   doc.cablePicks.forEach((p, i) => {
@@ -296,6 +305,9 @@ export function openFileText(text: string, fileName: string | null, unsavedCopy 
       prefixCp: f.job.prefix_cp,
       prefixCb: f.job.prefix_cb,
       prefixCustom: f.job.prefix_custom,
+      ampIpPrefixShow: f.job.amp_ip_prefix_show,
+      ampIpPrefix: f.job.amp_ip_prefix,
+      showCl: f.job.show_cl,
       logo: f.job.logo,
     },
     offsets,

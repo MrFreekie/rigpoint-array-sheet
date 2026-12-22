@@ -279,13 +279,13 @@ describe('the rating on the rows of the pickup table', () => {
     const row = { ...riggingRows(c)[0]!, load: null };
     expect(pickupTableRows([row], '–')[0]).toEqual([row.point, row.source, row.location, String(row.pickupPosition), String(row.x), String(row.y), String(row.z), '–', '–']);
     expect(pickupTableRows([{ ...row, over: true, arrayKg: 1014.9, symbol: '1 t' }], '–')[0]!.slice(7)).toEqual(['–', `${OVER_RATING_SIGN} 1 t`]);
-    // A rating nobody typed says so, and the sign goes in front of it when it is flagged.
-    expect(pickupTableRows([{ ...row, symbol: '1 t', ratingDefault: true }], '–')[0]!.slice(7)).toEqual(['–', '1 t default']);
-    expect(pickupTableRows([{ ...row, symbol: '1 t', ratingDefault: true, over: true, arrayKg: 1200 }], '–')[0]!.slice(8)).toEqual([`${OVER_RATING_SIGN} 1 t default`]);
+    // A rating nobody typed prints as it is, with no word after it, and the sign goes in front of it when it is flagged.
+    expect(pickupTableRows([{ ...row, symbol: '1 t', ratingDefault: true }], '–')[0]!.slice(7)).toEqual(['–', '1 t']);
+    expect(pickupTableRows([{ ...row, symbol: '1 t', ratingDefault: true, over: true, arrayKg: 1200 }], '–')[0]!.slice(8)).toEqual([`${OVER_RATING_SIGN} 1 t`]);
   });
 
   it('splits the sign from the rating, and leaves a rating without one alone', () => {
-    expect(splitRatingSign(`${OVER_RATING_SIGN} 1 t default`)).toEqual({ over: true, text: '1 t default' });
+    expect(splitRatingSign(`${OVER_RATING_SIGN} 1 t`)).toEqual({ over: true, text: '1 t' });
     expect(splitRatingSign('1 t')).toEqual({ over: false, text: '1 t' });
     expect(splitRatingSign('–')).toEqual({ over: false, text: '–' });
   });

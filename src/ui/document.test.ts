@@ -218,11 +218,11 @@ describe('the cable patch of a document', () => {
 
   it('sets one field of one row and leaves everything else', () => {
     const doc = withPatch(withPatch(fresh(), 0, 1, 'feeder', '3'), 0, 1, 'way', '0');
-    expect(patchOf(doc, 0)[1]).toEqual({ feeder: '3', way: '0' });
-    expect(patchOf(doc, 0)[0]).toEqual({ feeder: '', way: '' });
+    expect(patchOf(doc, 0)[1]).toEqual({ feeder: '3', way: '0', ip: '', output: '' });
+    expect(patchOf(doc, 0)[0]).toEqual({ feeder: '', way: '', ip: '', output: '' });
     expect(patchOf(doc, 1).every((r) => r.feeder === '' && r.way === '')).toBe(true);
     expect(withPatch(doc, 0, 1, 'feeder', '')).toMatchObject({});
-    expect(patchOf(withPatch(doc, 0, 1, 'feeder', ''), 0)[1]).toEqual({ feeder: '', way: '0' });
+    expect(patchOf(withPatch(doc, 0, 1, 'feeder', ''), 0)[1]).toEqual({ feeder: '', way: '0', ip: '', output: '' });
   });
 
   it('ignores a row that does not exist', () => {
@@ -248,13 +248,13 @@ describe('the cable patch of a document', () => {
 
   it('stays with the array when it is deleted and restored', () => {
     const doc = withDeleted(withPatch(fresh(), 0, 0, 'way', '5'), 0, true);
-    expect(patchOf(withDeleted(doc, 0, false), 0)[0]).toEqual({ feeder: '', way: '5' });
+    expect(patchOf(withDeleted(doc, 0, false), 0)[0]).toEqual({ feeder: '', way: '5', ip: '', output: '' });
   });
 
   it('stays with the array of the same name when the PDF is updated', () => {
     const doc = withPatch(fresh(), 0, 0, 'way', '5');
     const same = updatedDoc(doc, parseFixture('a'), 'new.pdf');
-    expect(patchOf(same, 0)[0]).toEqual({ feeder: '', way: '5' });
+    expect(patchOf(same, 0)[0]).toEqual({ feeder: '', way: '5', ip: '', output: '' });
   });
 
   it('is cleared for an array whose enclosure count changed', () => {

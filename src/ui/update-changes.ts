@@ -72,7 +72,7 @@ function typedItemsOf(doc: Doc, i: number): string[] {
     note === '' ? '' : 'note',
     offset === '' ? '' : `build level offset ${offset} m`,
     weight === '' ? '' : `additional weight (${weight})`,
-    patchUsed(patchOf(doc, i)) ? 'cable patch' : '',
+    patchUsed(patchOf(doc, i)) ? 'cable patch (feeder, way, Amp IP and output)' : '',
     marker === undefined ? '' : 'plot symbols',
     depth === '' ? '' : `pickup depth ${depth} m`,
     doc.carts[i] === undefined ? '' : 'carts set by hand',

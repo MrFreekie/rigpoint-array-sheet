@@ -31,7 +31,7 @@ import {
   planPages,
 } from './layout';
 import { cardHeader, fitApproval, panelHeader, showName, statusWithApproval, type CardHeader } from './panel-header';
-import { PT_PER_MM, layoutPocketCard, layoutRiggingPage, ptToPx, riggingNotes, riggingSubtitle, typedValuesOnSummary, type Laid } from './pdf-layout';
+import { PT_PER_MM, layoutPocketCard, layoutRiggingPage, ptToPx, riggingHeadLines, riggingNotes, typedValuesOnSummary, type Laid } from './pdf-layout';
 import { plotForPrint, pointLabelOf, pointRowsOf } from './plot-input';
 import { bridgeTable, bridgeWeightTable, cableBridges } from '../engine/cable-bridges';
 import { drawPlotOps, plotRect } from './plot-pdf';
@@ -155,7 +155,7 @@ function drawPanelHead(page: PDFPage, fonts: Fonts, safe: (t: string) => string,
   // The identity, bold and large, in whole lines. The status shares its first line, baseline to baseline, as the print view sets it.
   const identity = headerIdentity(header, width, measure);
   const lineH = identity.size * IDENTITY_LEADING;
-  const ops: DrawOp[] = [{ op: 'text', x: width, y: 0.92 * identity.size - 0.8 * 6, text: status, size: 6, bold: true, align: 'right', color: '#000000' }];
+  const ops: DrawOp[] = status ? [{ op: 'text', x: width, y: 0.92 * identity.size - 0.8 * 6, text: status, size: 6, bold: true, align: 'right', color: '#000000' }] : [];
   identity.lines.forEach((line, i) => ops.push({ op: 'text', x: 0, y: i * lineH + 0.12 * identity.size, text: line, size: identity.size, bold: true, align: 'left', color: '#000000' }));
   const detailsY = identity.lines.length * lineH + IDENTITY_GAP_PT + 0.12 * 6;
   // The approval stands at the right of the details line, and the details are cut to the room it leaves.
@@ -282,8 +282,9 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
   const summaryRows = riggingRows(model.sources, model.printedSources, extraKgFor(doc, model), pointLabelOf(model, doc.job.prefixPa), extraFromFor(model), ratingOfFor(doc, model));
   const summaryPoints = pointRowsOf(doc, model);
   const summaryBridgePlots = cableBridges(doc.cableBridges, doc.job.prefixCb);
-  const summaryBridges = bridgeTable(summaryBridgePlots);
+  const summaryBridges = bridgeTable(summaryBridgePlots, doc.symbolValues);
   const summaryBridgeWeights = bridgeWeightTable(summaryBridgePlots);
+  const summaryHead = riggingHeadLines(doc.job, statusWithApproval(panelHeader(doc)));
   const rigging = layoutRiggingPage(
     {
       rows: summaryRows,
@@ -292,7 +293,8 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
       points: summaryPoints,
       bridges: summaryBridges,
       bridgeWeights: summaryBridgeWeights,
-      subtitle: riggingSubtitle(doc.job, statusWithApproval(header)),
+      subtitle: summaryHead[0] ?? '',
+      subtitleMore: summaryHead.slice(1),
       typedValues: typedValuesOnSummary(summaryRows, summaryPoints, summaryBridges.rows),
       statusLine: statusLineOf(doc),
       notes: riggingNotes(doc.job),
@@ -303,9 +305,10 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
     measure,
   );
   const last = pdf.addPage([A4.w, A4.h]);
-  if (draft) drawWatermark(last, fonts.bold, margin, margin, pageW, mm(PAGE_H_MM), 90);
   const fit = fitScale(ptToPx(rigging.height), FULL_H_MM, MIN_FULL_SCALE);
   drawOps(last, fonts, safe, rigging.ops, margin + pad, margin + pad, fit.scale);
+  // The mark goes on last, see-through, so the grey of the table headings does not hide it and no figure is hidden by it.
+  if (draft) drawWatermark(last, fonts.bold, margin, margin, pageW, mm(PAGE_H_MM), 90, A4.h, true);
   // The cloud link is clickable: the QR code and the address each open it.
   for (const l of rigging.links ?? []) {
     const x = margin + pad + l.x * fit.scale;

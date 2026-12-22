@@ -13,7 +13,7 @@ import { canonicalCoord, checkCoord, checkCoordZ, parseCoord } from './extra-poi
 import { BRIDGE_WEIGHT_LIMIT } from './typed-limits';
 import { judgeFigure, readFigure, type FigureShape, type TypedState } from './typed-number';
 import { kgText, parseExtra, sumKg, TYPED_MARK, weightChecker } from './extra-weight';
-import type { Shape } from './markers';
+import { symbolValue, type Shape, type SymbolValues } from './markers';
 import type { Pt2 } from './plot';
 import { PREFIXES_DEFAULT } from './prefixes';
 
@@ -485,12 +485,34 @@ export function bridgeSizeText(b: Pick<BridgePlot, 'length' | 'length3d' | 'rise
   return `${plan}, along bridge ${along}${star} m, tilt ${tilt}${star} degrees from horizontal, ${b.rise > 0 ? 'up' : 'down'} towards point 2`;
 }
 
+/**
+ * What the table of cable bridges and pickups says of a tilted bridge, without its plan length, which the Bridge weights table has in a
+ * column of its own: "along 3.06* m, tilt 11.3*°". Blank for a level bridge and one with no length.
+ */
+export function bridgeTiltText(b: Pick<BridgePlot, 'length' | 'length3d' | 'rise' | 'tilt'>, star = ''): string {
+  if (b.length === null || b.rise === 0) return '';
+  const along = (b.length3d ?? Math.round(Math.hypot(b.length, b.rise) * 100) / 100).toFixed(2);
+  return `along ${along}${star} m, tilt ${Math.abs(b.tilt).toFixed(1)}${star}°`;
+}
+
 /** The share as a percentage to one decimal, with a star: it is worked out from the typed weight. */
 export const shareText = (share: number): string => `${(share * 100).toFixed(1)}%${TYPED_MARK}`;
+
+/** What the Length cell of a bridge with no length, or not placed, says: the same dash as a figure the report does not state. */
+export const NO_LENGTH_TEXT = '–';
 
 /** What a cell says when the bridge weight, or its height, is not typed, so the cell is never just a dash. */
 export const NO_WEIGHT_TEXT = 'not typed';
 export const NOT_TYPED_TEXT = 'not typed';
+
+/** The size and the grey of the words of a row of the table of cable bridges that are set smaller, such as "mirror of Bridge A". */
+export const BRIDGE_NOTE_PT = 6;
+export const BRIDGE_NOTE_COLOUR = '#555555';
+
+/** A Bridge cell cut into the part set normally and the note at its end that is set smaller and in grey (blank when there is none). */
+export function splitBridgeNote(cell: string, note: string | undefined): { main: string; note: string } {
+  return note && cell.endsWith(note) ? { main: cell.slice(0, cell.length - note.length), note } : { main: cell, note: '' };
+}
 
 /** The heading of the rigging summary's table of cable bridges. */
 export const BRIDGE_TABLE_TITLE = 'Cable bridges and pickups';
@@ -502,23 +524,33 @@ export interface BridgeTable {
   /** The left aligned columns: Bridge. Every other column is centred. */
   leftColumns: number[];
   rows: string[][];
+  /**
+   * For a table whose Bridge cell ends in words that are set smaller and in grey, the words of each row (blank for none), as the end of
+   * the cell's text: "mirror of Bridge A" in "Bridge B, mirror of Bridge A". The screen, the print view and the PDF all split the cell there.
+   */
+  notes?: string[];
 }
 
 /**
  * The table of the rigging summary: one row for each pickup, in the order of the plot, with the bridge it is on and its load. The load
  * ends in a star, as it is worked out from what was typed. A bridge that is not placed says why in its Bridge cell. The positions,
- * shares and additional weights of the pickups are in the cable bridge box and on the plot, not here. Screen, print and PDF all use this.
+ * shares and additional weights of the pickups are in the cable bridge box and on the plot, not here. The Rating column is the value
+ * Settings has for the bridge's own symbol, as the table of pickups prints it, with no default word and no warning sign: a bridge load is a
+ * guide and is never compared with a rating. Screen, print and PDF all use this.
  */
-export function bridgeTable(bridges: readonly BridgePlot[]): BridgeTable {
-  const columns = ['Point', 'Bridge', 'Load (kg*)'];
-  const widthsMm = [13, 152, 27];
+export function bridgeTable(bridges: readonly BridgePlot[], symbolValues: Readonly<SymbolValues>): BridgeTable {
+  const columns = ['Point', 'Bridge', 'Load (kg*)', 'Rating (symbol, Settings)'];
+  const widthsMm = [13, 111, 27, 41];
   const rows = bridges.flatMap((b) => {
     // A mirror says what it is the mirror of and leaves the size to the bridge it copies. One that is not on the plot says so in capitals.
-    const what = b.notPlaced ? bridgeOffPlotText(b.notPlaced) : b.mirrorOf ? `mirror of ${b.mirrorOf}` : bridgeSizeText(b, TYPED_MARK);
+    // The plan length is in the Bridge weights table, so only the tilt of a tilted bridge is left here.
+    const mirror = !b.notPlaced && b.mirrorOf ? `mirror of ${b.mirrorOf}` : '';
+    const what = b.notPlaced ? bridgeOffPlotText(b.notPlaced) : mirror || bridgeTiltText(b, TYPED_MARK);
     const cell = [b.label, what].filter(Boolean).join(', ');
-    return b.pickups.map((p) => [p.label, cell, p.load === null ? NO_WEIGHT_TEXT : `${bridgeLoadText(p.load)}${TYPED_MARK}`]);
+    const rating = symbolValue(symbolValues, b.shape);
+    return b.pickups.map((p) => ({ cells: [p.label, cell, p.load === null ? NO_WEIGHT_TEXT : `${bridgeLoadText(p.load)}${TYPED_MARK}`, rating], note: mirror }));
   });
-  return { columns, widthsMm, leftColumns: [1], rows };
+  return { columns, widthsMm, leftColumns: [1], rows: rows.map((r) => r.cells), notes: rows.map((r) => r.note) };
 }
 
 /** The heading of the table of what each bridge weighs, which sits under the Array weights table. */
@@ -531,7 +563,9 @@ export const BRIDGE_WEIGHTS_TITLE = 'Bridge weights';
 export function bridgeWeightTable(bridges: readonly BridgePlot[]): BridgeTable {
   const rows = bridges.map((b) => {
     const name = [b.label, b.mirrorOf ? `mirror of ${b.mirrorOf}` : '', b.notPlaced ? 'NOT ON PLOT' : ''].filter(Boolean).join(', ');
-    return [name, String(b.pickups.length), b.weight === null ? NO_WEIGHT_TEXT : `${kgText(b.weight)}${TYPED_MARK}`];
+    // The plan length, as the bridge box shows it, in metres to two decimals with its star: a dash for a bridge with none or not placed.
+    const length = b.notPlaced || b.length === null ? NO_LENGTH_TEXT : `${b.length.toFixed(2)}${TYPED_MARK}`;
+    return [name, String(b.pickups.length), length, b.weight === null ? NO_WEIGHT_TEXT : `${kgText(b.weight)}${TYPED_MARK}`];
   });
-  return { columns: ['Bridge', 'Pickups', 'Bridge and cable run (kg)'], widthsMm: [100, 30, 62], leftColumns: [0], rows };
+  return { columns: ['Bridge', 'Pickups', 'Length (m)', 'Bridge and cable run (kg)'], widthsMm: [78, 24, 28, 62], leftColumns: [0], rows };
 }

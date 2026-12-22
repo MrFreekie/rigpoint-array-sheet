@@ -32,7 +32,7 @@ const CARD_FOOTER = printFooter({
 
 function sampleDoc(name: 'a' | 'b' | 'c' | 'e' = 'a'): Doc {
   const doc = newDoc(parseFixture(name), `${name}.pdf`);
-  doc.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme Audio', zAxisZero: 'Arena floor', origin: 'DSE', sideLabels: true, gridM: 10, notes: '', showDate: '', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', logo: '' };
+  doc.job = { show: 'Main stage', venue: 'Grand Hall', engineer: 'Sam', company: 'Acme Audio', zAxisZero: 'Arena floor', origin: 'DSE', sideLabels: true, showCl: true, gridM: 10, notes: '', showDate: '', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', ampIpPrefixShow: false, ampIpPrefix: '192.168.', logo: '' };
   return doc;
 }
 
@@ -124,7 +124,7 @@ describe('renderPdf', () => {
 
   it('prints the show date, UK style, on every panel, the plot and the rigging page, and nothing when there is none', async () => {
     const doc = sampleDoc();
-    doc.job = { ...doc.job, showDate: '2026-10-23', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', logo: '' };
+    doc.job = { ...doc.job, showDate: '2026-10-23', cloudUrl: '', prefixPa: 'PA', prefixCp: 'CP', prefixCb: 'CB', prefixCustom: 'C', ampIpPrefixShow: false, ampIpPrefix: '192.168.', logo: '' };
     const withDate = await make(doc);
     for (let p = 1; p <= withDate.pages; p++) expect(withDate.text(p), `page ${p}`).toContain('23/10/2026');
     const without = await make(sampleDoc());
@@ -211,7 +211,17 @@ describe('renderPdf', () => {
     const page1 = text(1);
     expect(page1).not.toContain('RIGPOINT ARRAY');
     expect(page1.match(/Created with RigPoint Array Sheet/g)).toHaveLength(4);
-    expect(page1.match(/Main stage · Venue: Grand Hall/g)).toHaveLength(4);
+    // The show, the venue and the date each stand on a row of their own, the date third.
+    for (const part of ['Main stage', 'Venue: Grand Hall']) expect(page1.match(new RegExp(part, 'g'))?.length).toBeGreaterThanOrEqual(4);
+    const heads = (await make(sampleDoc())).items.filter((i) => i.page === 1 && /^(Main stage|Venue: Grand Hall|Date not typed)$/.test(i.text));
+    const row = (text: string) => heads.filter((i) => i.text === text).map((i) => i.y);
+    expect(row('Main stage')).toHaveLength(4);
+    expect(row('Venue: Grand Hall')).toHaveLength(4);
+    expect(row('Date not typed')).toHaveLength(4);
+    row('Main stage').forEach((y, i) => {
+      expect(row('Venue: Grand Hall')[i]!).not.toBe(y);
+      expect(row('Date not typed')[i]!).not.toBe(row('Venue: Grand Hall')[i]!);
+    });
     // No offset is in use, so the key under each table names the Soundvision origin and the Z zero typed, and there is no line of its own.
     expect(page1.match(/Heights are from the Soundvision origin: Arena floor/g)).toHaveLength(4);
     expect(page1).not.toContain('Soundvision Z zero:');
@@ -260,6 +270,23 @@ describe('renderPdf', () => {
     expect(ops).toMatch(/\/GS\S* gs\nBT/);
   });
 
+  it('draws the DRAFT mark of the rigging summary over the grey of its table headings, see-through so no figure is hidden', async () => {
+    const doc = sampleDoc();
+    const bytes = await renderPdf({ doc, model: sheetModel(doc, false), footer: FOOTER, cardFooter: CARD_FOOTER, checks: 0 });
+    const pdf = await PDFDocument.load(bytes);
+    const page = pdf.getPages()[pdf.getPageCount() - 1]!;
+    const contents = page.node.Contents();
+    const streams = (contents instanceof PDFArray ? contents.asArray().map((r) => pdf.context.lookup(r)) : [contents]) as PDFRawStream[];
+    const ops = streams.map((st) => new TextDecoder('latin1').decode(decodePDFRawStream(st).decode())).join('\n');
+    // Each table heading is a #e4e4e4 fill. The mark sets its see-through graphics state once, after the last of them, and then draws.
+    const fills = [...ops.matchAll(/0\.8941\d* 0\.8941\d* 0\.8941\d* rg/g)].map((m) => m.index!);
+    const marks = [...ops.matchAll(/\/GS\S* gs/g)].map((m) => m.index!);
+    expect(fills.length).toBeGreaterThan(1);
+    expect(marks).toHaveLength(1);
+    for (const at of fills) expect(marks[0]).toBeGreaterThan(at);
+    expect(ops.slice(marks[0]!)).toMatch(/^\/GS\S* gs\nBT/);
+  });
+
   it('marks a draft on every panel, and only a draft', async () => {
     const draft = await make(sampleDoc());
     expect(draft.items.filter((i) => i.text === 'DRAFT').length).toBeGreaterThanOrEqual(11); // 9 panel watermarks, the plot and the rigging page
@@ -273,6 +300,19 @@ describe('renderPdf', () => {
     expect(done.items.some((i) => i.text === 'DRAFT')).toBe(false);
     expect(done.all).toContain('ISSUED REV B');
     expect(done.items.filter((i) => i.page === done.pages - 1 && i.text === 'DRAFT')).toHaveLength(0);
+  });
+
+  it('leaves the word Draft out of a card header, keeps its revision, and keeps the status of an Issued card', async () => {
+    const draftDoc = sampleDoc();
+    draftDoc.revision = 'Rev B';
+    const draft = await make(draftDoc);
+    expect(draft.items.filter((i) => i.page === 1 && i.text === 'REV B').length).toBeGreaterThan(0);
+    expect(draft.items.some((i) => i.page === 1 && i.text === 'DRAFT REV B')).toBe(false);
+    const issuedDoc = sampleDoc();
+    issuedDoc.status = 'issued';
+    issuedDoc.revision = 'Rev B';
+    const done = await make(issuedDoc);
+    expect(done.items.filter((i) => i.page === 1 && i.text === 'ISSUED REV B').length).toBeGreaterThan(0);
   });
 
   it('prints only the arrays that are chosen, and only their pickups', async () => {

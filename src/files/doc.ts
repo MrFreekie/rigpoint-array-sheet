@@ -13,7 +13,7 @@ import { EMPTY_EXTRA, trackExtras, type ExtraText } from '../engine/extra-weight
 import type { CableBridge } from '../engine/cable-bridges';
 import { trackCablePicks, type CablePick, type CustomPoint } from '../engine/extra-points';
 import { cleanSymbolValue, defaultPair, defaultSymbolValues, isDefaultPair, SHAPES, sameSymbolValues, symbolValue, trackMarkers, type Marker, type MarkerPair, type PickupSide, type Shape, type SymbolValues } from '../engine/markers';
-import { cleanPatchRows, fitPatch, patchUsed, trackPatches, typedPatch, type PatchField, type PatchRow, type PatchValue } from '../engine/patch';
+import { AMP_PREFIX_DEFAULT, cleanPatchRows, fitPatch, patchUsed, trackPatches, typedPatchField, type PatchField, type PatchRow } from '../engine/patch';
 import type { ParseResult, Problem } from '../engine/types';
 import type { Underlay } from '../engine/underlay';
 
@@ -50,6 +50,12 @@ export interface Job {
   prefixCp: string;
   prefixCb: string;
   prefixCustom: string;
+  /** True when the printed cards put the Amp IP prefix, in small type, before each Amp IP. Off unless ticked in Settings. */
+  /** Whether the rigging plot marks the line X = 0 with CL, and the key says so. */
+  showCl: boolean;
+  ampIpPrefixShow: boolean;
+  /** The prefix of the Amp IPs, typed in Settings and saved in the file: 192.168. unless changed. It prints only when shown and not blank. */
+  ampIpPrefix: string;
   /** The custom logo as a PNG data address, or blank. */
   logo: string;
 }
@@ -150,7 +156,7 @@ export interface PlotShow {
 /** What a new document's rigging plot shows: the array outlines, without the Position dots. */
 const SHOW_NEW: PlotShow = { position: false, outlines: true };
 
-export const EMPTY_JOB: Job = { show: '', venue: '', engineer: '', company: '', zAxisZero: '', origin: '', sideLabels: true, gridM: GRID_DEFAULT_M, notes: '', showDate: '', cloudUrl: '', prefixPa: PREFIXES_DEFAULT.pa, prefixCp: PREFIXES_DEFAULT.cp, prefixCb: PREFIXES_DEFAULT.cb, prefixCustom: PREFIXES_DEFAULT.custom, logo: '' };
+export const EMPTY_JOB: Job = { show: '', venue: '', engineer: '', company: '', zAxisZero: '', origin: '', sideLabels: true, gridM: GRID_DEFAULT_M, notes: '', showDate: '', cloudUrl: '', prefixPa: PREFIXES_DEFAULT.pa, prefixCp: PREFIXES_DEFAULT.cp, prefixCb: PREFIXES_DEFAULT.cb, prefixCustom: PREFIXES_DEFAULT.custom, showCl: true, ampIpPrefixShow: false, ampIpPrefix: AMP_PREFIX_DEFAULT, logo: '' };
 
 export function newDoc(result: ParseResult, sourceName: string): Doc {
   return {
@@ -341,12 +347,12 @@ export function patchOf(doc: Doc, index: number): PatchRow[] {
   return fitPatch(doc.patches[index], doc.result.report.sources[index]?.cabinets.length ?? 0);
 }
 
-/** Set the feeder or the way of one enclosure row, as typed: a space at the end stays until the file is saved, and the text is cut to the limit. A read-only file cannot change, so it comes back as it was. */
-export function withPatch(doc: Doc, index: number, row: number, field: PatchField, value: PatchValue): Doc {
+/** Set the feeder, the way, the Amp IP or the output of one enclosure row, as typed: a space at the end stays until the file is saved, and the text is cut to the limit of its field. A read-only file cannot change, so it comes back as it was. */
+export function withPatch(doc: Doc, index: number, row: number, field: PatchField, value: string): Doc {
   const rows = doc.result.report.sources[index]?.cabinets.length ?? 0;
   if (doc.locked || row < 0 || row >= rows) return doc;
   const next = fitPatch(doc.patches[index], rows);
-  next[row] = { ...(next[row] as PatchRow), [field]: typedPatch(value) };
+  next[row] = { ...(next[row] as PatchRow), [field]: typedPatchField(field, value) };
   return { ...doc, patches: { ...doc.patches, [index]: next } };
 }
 

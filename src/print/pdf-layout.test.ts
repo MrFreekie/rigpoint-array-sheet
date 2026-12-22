@@ -4,9 +4,9 @@ import { parseFixture } from '../testing/fixtures';
 import { newDoc, withExtra } from '../ui/document';
 import { sheetModel } from '../ui/sheet-model';
 import { canvasMeasurePt, estimateWidth, type DrawOp } from './array-image';
-import { cardContent } from './card-content';
+import { cardContent, KEY_GAP_ABOVE_MM, KEY_GAP_BETWEEN_MM, KEY_LEADING } from './card-content';
 import { CELL_H_MM, FULL_H_MM, LONG_H_MM, MIN_FULL_SCALE, PX_PER_MM, fitScale, planPages } from './layout';
-import { OVER_RATING_COLOUR, PT_PER_MM, RIGGING_CELL_PAD_PT, RIGGING_FIXATION_WIDTHS_MM, RIGGING_PICKUP_ARRAY_COLUMN, RIGGING_PICKUP_COLUMNS, RIGGING_PICKUP_WIDTHS_MM, clipRiggingCell, layoutPocketCard, layoutRiggingPage, ptToPx, riggingFootnotes, riggingNotes, riggingSubtitle } from './pdf-layout';
+import { OVER_RATING_COLOUR, PT_PER_MM, RIGGING_CELL_PAD_PT, RIGGING_FIXATION_WIDTHS_MM, RIGGING_PICKUP_ARRAY_COLUMN, RIGGING_PICKUP_COLUMNS, RIGGING_PICKUP_WIDTHS_MM, clipRiggingCell, layoutPocketCard, layoutRiggingPage, ptToPx, riggingFootnotes, riggingHeadLines, riggingNotes, riggingSubtitle } from './pdf-layout';
 import { qrMatrix } from './qr';
 import { OVER_RATING_SIGN, riggingFixations, riggingRows } from '../engine/sheet';
 import { ratingFlags, ratingLookup } from '../engine/markers';
@@ -337,6 +337,37 @@ describe('layoutRiggingPage', () => {
     });
   });
 
+  describe('riggingHeadLines', () => {
+    const job = { show: ' Main stage ', venue: 'Grand Hall', zAxisZero: 'Arena Floor', engineer: 'Sam', company: 'Acme Audio', showDate: '2026-10-23' };
+
+    it('puts the status, show, venue and show date on the first row, the Soundvision Z zero alone on the second, and the engineer and company on the third', () => {
+      expect(riggingHeadLines(job, 'Draft Rev B')).toEqual([
+        'Draft Rev B · Main stage · Venue: Grand Hall · 23/10/2026',
+        'Soundvision Z zero: Arena Floor',
+        'System engineer: Sam · Acme Audio',
+      ]);
+    });
+
+    it('leaves out what is not typed, keeps the company alone without the engineer label, and prints no third row when neither is typed', () => {
+      expect(riggingHeadLines({ ...job, zAxisZero: ' ', company: '' }, '')).toEqual(['Main stage · Venue: Grand Hall · 23/10/2026', 'System engineer: Sam']);
+      expect(riggingHeadLines({ ...job, engineer: '' })[2]).toBe('Acme Audio');
+      expect(riggingHeadLines({ ...job, engineer: ' ', company: ' ', showDate: '' })).toEqual(['Main stage · Venue: Grand Hall', 'Soundvision Z zero: Arena Floor']);
+      expect(riggingHeadLines({ show: '', venue: '', zAxisZero: '', engineer: '', company: '' })).toEqual(['Venue not typed']);
+    });
+
+    it('is drawn as three rows in the PDF, each at 8 pt, one under the other, and a long one still wraps', () => {
+      const lines = riggingHeadLines(job, 'Draft Rev B');
+      const laid = layoutRiggingPage({ rows: [], fixations: [], subtitle: lines[0]!, subtitleMore: lines.slice(1), notes: '', qr: qrMatrix('x'), qrUrl: 'x' }, estimateWidth);
+      const ops = laid.ops.filter((o): o is Extract<DrawOp, { op: 'text' }> => o.op === 'text' && lines.includes(o.text));
+      expect(ops.map((o) => o.text)).toEqual(lines);
+      expect(ops.every((o) => o.size === 8)).toBe(true);
+      expect(ops[1]!.y - ops[0]!.y).toBeCloseTo(10, 5);
+      expect(ops[2]!.y - ops[1]!.y).toBeCloseTo(10, 5);
+      const one = layoutRiggingPage({ rows: [], fixations: [], subtitle: lines[0]!, notes: '', qr: qrMatrix('x'), qrUrl: 'x' }, estimateWidth);
+      expect(laid.height - one.height).toBeCloseTo(20, 5);
+    });
+  });
+
   describe('riggingNotes', () => {
     it('keeps line breaks, drops trailing space, and is blank when there is nothing to print', () => {
       expect(riggingNotes({ notes: 'Load in at 08:00.\nCall Sam first.\n\n' })).toBe('Load in at 08:00.\nCall Sam first.');
@@ -430,25 +461,26 @@ describe('which panel a typical mirrored main goes in', () => {
     return planPages([{ item: 0, heightPx: ptToPx(layoutPocketCard(c, estimateWidth).height) }])[0]?.kind;
   };
 
-  // The printed card has no mirror line, no subtitle and no line about stars, the facts stand two halves to a row, and the header is
-  // 4 mm taller for the identity, so a panel holds 19 rows. The Panflex line of the key is in this count, as the sample has On and Off.
-  it('keeps 15 rows (the real sample) and 19 rows, with the motor fact and the carts row, in a pocket panel', () => {
+  // The printed card has no mirror line, no subtitle and no line about stars, the facts stand two halves to a row, the header is 14 mm
+  // for the identity in three rows, and the notes under the table are spaced out, so a panel holds 18 rows. The Panflex line of the key is
+  // in this count, as the sample has On and Off.
+  it('keeps 15 rows (the real sample) and 18 rows, with the motor fact and the carts row, in a pocket panel', () => {
     expect(kindOf(docA)).toBe('grid');
-    expect(kindOf(docWithMainRows(19))).toBe('grid');
+    expect(kindOf(docWithMainRows(18))).toBe('grid');
   });
 
-  it('puts 20 rows, and so 21, in a long column', () => {
+  it('puts 19 rows, and so 20, in a long column', () => {
+    expect(kindOf(docWithMainRows(19))).toBe('long');
     expect(kindOf(docWithMainRows(20))).toBe('long');
-    expect(kindOf(docWithMainRows(21))).toBe('long');
   });
 
-  it('gains the row of the carts line when no model of the array has a size, so 20 rows fit a pocket panel and 21 do not, or 19 and 20 with a build level offset', () => {
+  it('gains the row of the carts line when no model of the array has a size, so 19 rows fit a pocket panel and 20 do not, or 18 and 19 with a build level offset', () => {
     const unsized = (n: number) => ({ ...docWithMainRows(n), cartSizes: [] });
+    expect(kindOf(unsized(18))).toBe('grid');
     expect(kindOf(unsized(19))).toBe('grid');
-    expect(kindOf(unsized(20))).toBe('grid');
-    expect(kindOf(unsized(21))).toBe('long');
-    expect(kindOf(unsized(19), true)).toBe('grid');
-    expect(kindOf(unsized(20), true)).toBe('long');
+    expect(kindOf(unsized(20))).toBe('long');
+    expect(kindOf(unsized(18), true)).toBe('grid');
+    expect(kindOf(unsized(19), true)).toBe('long');
   });
 
   it('does not charge a typed weight a row: the card says the report weight only, and has no mirror line to wrap', () => {
@@ -460,17 +492,40 @@ describe('which panel a typical mirrored main goes in', () => {
       expect(c.facts[0]?.[1]).not.toContain('additional');
       return planPages([{ item: 0, heightPx: ptToPx(layoutPocketCard(c, estimateWidth).height) }])[0]?.kind;
     };
-    expect(typed(19, false)).toBe('grid');
-    expect(typed(20, false)).toBe('long');
-    expect(typed(18, true)).toBe('grid');
-    expect(typed(19, true)).toBe('long');
+    expect(typed(18, false)).toBe('grid');
+    expect(typed(19, false)).toBe('long');
+    expect(typed(17, true)).toBe('grid');
+    expect(typed(18, true)).toBe('long');
   });
 
-  it('gives the Soundvision Z zero a line of the card only when a build level offset is in use, which the panel has room for up to 18 rows', () => {
+  it('gives the Soundvision Z zero a line of the card only when a build level offset is in use, which the panel has room for up to 17 rows', () => {
     expect(content(docA, 'KARA II L Main').zAxisZero).toBeNull();
     expect(content(withOffset(docA), 'KARA II L Main').zAxisZero).toBe('Soundvision Z zero: Arena floor');
-    expect(kindOf(docWithMainRows(18), true)).toBe('grid');
-    expect(kindOf(docWithMainRows(19), true)).toBe('long');
+    expect(kindOf(docWithMainRows(17), true)).toBe('grid');
+    expect(kindOf(docWithMainRows(18), true)).toBe('long');
+  });
+});
+
+describe('the notes under the table of a pocket card', () => {
+  const laid = layoutPocketCard(content(docA, 'KARA II L Main'), estimateWidth);
+  const notes = laid.ops.filter((o): o is Extract<DrawOp, { op: 'text' }> => o.op === 'text' && o.size === 6.5 && /^(Heights are|Panflex:)/.test(o.text));
+
+  it('stand 1.5 lines apart, with 1 mm more between the Heights line and the Panflex line', () => {
+    expect(notes.map((o) => o.text.slice(0, 7))).toEqual(['Heights', 'Panflex']);
+    const heights = laid.ops.filter((o): o is Extract<DrawOp, { op: 'text' }> => o.op === 'text' && o.size === 6.5 && o.y >= notes[0]!.y && o.y < notes[1]!.y);
+    const lineH = 6.5 * KEY_LEADING;
+    expect(notes[1]!.y - notes[0]!.y).toBeCloseTo(heights.length * lineH + KEY_GAP_BETWEEN_MM * PT_PER_MM, 6);
+    expect(KEY_LEADING).toBe(1.5);
+  });
+
+  it('start 2.5 mm under the last row of the table', () => {
+    const rule = laid.ops.filter((o): o is Extract<DrawOp, { op: 'line' }> => o.op === 'line' && o.y1 < notes[0]!.y).map((o) => o.y1);
+    expect(notes[0]!.y - Math.max(...rule)).toBeCloseTo(KEY_GAP_ABOVE_MM * PT_PER_MM, 6);
+    expect(KEY_GAP_ABOVE_MM).toBe(2.5);
+  });
+
+  it('end the card, so its height is the last note plus its lines', () => {
+    expect(laid.height).toBeCloseTo(notes[1]!.y + 6.5 * KEY_LEADING, 6);
   });
 });
 
@@ -581,8 +636,9 @@ describe('the rating on the rigging summary', () => {
     const { rows, laid } = page('1 t');
     const t = texts(laid.ops);
     expect(t.some((x) => x.startsWith('Rating'))).toBe(true);
-    // The rating is the one Settings starts with, so the cell says so.
-    expect(t.filter((x) => x === '1 t default')).toHaveLength(rows.length);
+    // The rating is the one Settings starts with, and it prints as it is: no word says nobody typed it.
+    expect(t.filter((x) => x === '1 t')).toHaveLength(rows.length);
+    expect(t.some((x) => x.includes('default'))).toBe(false);
     const over = rows.filter((r) => r.over);
     expect(over.length).toBeGreaterThan(0);
     expect(over.length).toBeLessThan(rows.length);
@@ -591,7 +647,7 @@ describe('the rating on the rigging summary', () => {
     expect(t.some((x) => x.includes('OVER') || x.includes('(array'))).toBe(false);
     expect(t.some((x) => x.includes(OVER_RATING_SIGN))).toBe(false);
     const red = laid.ops.filter((o) => o.op === 'text' && o.color === OVER_RATING_COLOUR);
-    expect(red.map((o) => (o.op === 'text' ? o.text : ''))).toEqual(over.map(() => '1 t default'));
+    expect(red.map((o) => (o.op === 'text' ? o.text : ''))).toEqual(over.map(() => '1 t'));
     // One sign for each, a triangle of three lines, the stroke of the mark, and a dot.
     const sign = laid.ops.filter((o) => o.op === 'line' && o.color === OVER_RATING_COLOUR);
     expect(sign).toHaveLength(over.length * 4);
@@ -671,16 +727,16 @@ describe('the status line on a pocket card', () => {
     expect(texts(layoutPocketCard(cardContent(entry('KARA II L Main'), issued), estimateWidth).ops).join(' ')).toContain('This is an admin note that the design is good to build');
   });
 
-  it('costs an Issued pocket panel two rows: it holds 17 where a Draft holds 19, so the sample of 15 still fits a pocket panel', () => {
+  it('costs an Issued pocket panel three rows: it holds 15 where a Draft holds 18, so the sample of 15 still fits a pocket panel', () => {
     const kind = (n: number, state: typeof ctx | typeof issued) => {
       const result = structuredClone(parseFixture('a'));
       for (const s of result.report.sources) if (s.name === 'KARA II L Main' || s.name === 'KARA II R Main') s.cabinets = Array.from({ length: n }, (_, i) => s.cabinets[i % s.cabinets.length]!);
       const e = sheetModel(newDoc(result, 'a.pdf'), false).entries.find((x) => x.column.name === 'KARA II L Main')!;
       return planPages([{ item: 0, heightPx: ptToPx(layoutPocketCard({ ...cardContent(e, state), zAxisZero: null }, estimateWidth).height) }])[0]?.kind;
     };
-    expect(kind(19, ctx)).toBe('grid');
-    expect(kind(20, ctx)).toBe('long');
-    expect(kind(17, issued)).toBe('grid');
-    expect(kind(18, issued)).toBe('long');
+    expect(kind(18, ctx)).toBe('grid');
+    expect(kind(19, ctx)).toBe('long');
+    expect(kind(15, issued)).toBe('grid');
+    expect(kind(16, issued)).toBe('long');
   });
 });

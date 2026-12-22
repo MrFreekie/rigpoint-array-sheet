@@ -5,6 +5,7 @@
 import { useId, useState } from 'react';
 import { checkCartSize, defaultCartSizes, parseCartSize, sizeFor, type CartSize } from '../engine/carts';
 import { checkGrid, GRID_DEFAULT_M, GRID_MAX_M, GRID_MIN_M, gridText, parseGridM } from '../engine/grid';
+import { AMP_PREFIX_DEFAULT, AMP_PREFIX_MAX, isValidAmpPrefix } from '../engine/patch';
 import { isTypingPrefix, isValidPrefix, PREFIX_MAX, PREFIXES_DEFAULT, prefixesOf, sharedPrefixes } from '../engine/prefixes';
 import { cleanSymbolValue, DEFAULT_SYMBOL_VALUES, SHAPE_NAME, SHAPES, SYMBOL_VALUE_MAX, symbolValue, type Shape } from '../engine/markers';
 import { CART_SIZE_LIMIT, GRID_LIMIT } from '../engine/typed-limits';
@@ -169,6 +170,35 @@ function PrefixField({ label, value, usual, disabled, onValue }: { label: string
   );
 }
 
+/**
+ * The text printed in small type before each Amp IP on the cards. Up to 16 letters, digits, points, hyphens and colons, or blank; a key
+ * that is not one of them is not taken, so the box is never red. A subnet such as 192.168.1. is fine. It is kept in the file.
+ */
+function AmpPrefixField({ value, disabled, onValue }: { value: string; disabled: boolean; onValue: (prefix: string) => void }) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>Amp IP prefix</label>
+      <input
+        id={id}
+        type="text"
+        value={value}
+        disabled={disabled}
+        maxLength={AMP_PREFIX_MAX}
+        aria-describedby={`${id}-hint`}
+        autoComplete="off"
+        spellCheck={false}
+        onChange={(e) => {
+          if (isValidAmpPrefix(e.target.value)) onValue(e.target.value);
+        }}
+      />
+      <span id={`${id}-hint`} className="field-hint">
+        {`Up to ${AMP_PREFIX_MAX} letters, digits, points, hyphens and colons, such as ${AMP_PREFIX_DEFAULT} or the subnet 192.168.1.`}
+      </span>
+    </div>
+  );
+}
+
 function GridField({ value, disabled, onValue }: { value: number; disabled: boolean; onValue: (m: number) => void }) {
   const id = useId();
   const [text, setText] = useState(gridText(value));
@@ -237,6 +267,21 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
           </p>
         </section>
 
+        <section aria-labelledby="settings-amp">
+          <h3 id="settings-amp">Amp IP prefix</h3>
+          <p className="field-hint">
+            The Amp IP of an enclosure is a short number typed on its card, such as 12 or 1.12. This text can print in small type before it, so a card reads 192.168.1.12 and the box
+            keeps the short form. It is kept in the file. Where a row has no room for it, it is left off that row and the typed number stays whole.
+          </p>
+          <div className="field">
+            <label className="check-field">
+              <input type="checkbox" checked={doc.job.ampIpPrefixShow} disabled={locked} onChange={(e) => onJob({ ampIpPrefixShow: e.target.checked })} />
+              <span>Show the Amp IP prefix on the cards</span>
+            </label>
+          </div>
+          <AmpPrefixField value={doc.job.ampIpPrefix} disabled={locked} onValue={(ampIpPrefix) => onJob({ ampIpPrefix })} />
+        </section>
+
         <section aria-labelledby="settings-plot">
           <h3 id="settings-plot">Rigging plot</h3>
           <div className="field">
@@ -245,6 +290,13 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
               <span>Show side labels on the rigging plot</span>
             </label>
             <span className="field-hint">Names House left, House right, Stage and Audience. Turn off for a show in the round.</span>
+          </div>
+          <div className="field">
+            <label className="check-field">
+              <input type="checkbox" checked={doc.job.showCl} disabled={locked} onChange={(e) => onJob({ showCl: e.target.checked })} />
+              <span>Show CL on the plot</span>
+            </label>
+            <span className="field-hint">Marks the Soundvision Y axis (X = 0) with CL at both ends and names it in the key.</span>
           </div>
           <GridField value={doc.job.gridM} disabled={locked} onValue={(gridM) => onJob({ gridM })} />
           <div className="field" role="group" aria-labelledby="settings-prefixes">
@@ -269,7 +321,7 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
               Symbols
             </h4>
             <span className="field-hint">
-              The rating written for each pickup symbol, for example 1.5 t or 500 kg. It is printed beside the load, and these values drive the OVER mark: a pickup is flagged when the report's total array weight is over its rating. The starting values print as default until you type one. A blank field goes back to the starting value.
+              The rating written for each pickup symbol, for example 1.5 t or 500 kg. It is printed beside the load, and these values drive the OVER mark: a pickup is flagged when the report's total array weight is over its rating. A blank field goes back to the starting value.
             </span>
             <div className="settings-sizes">
               {SHAPES.map((shape) => (

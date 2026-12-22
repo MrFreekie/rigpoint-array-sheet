@@ -31,6 +31,7 @@ export function PlotSvg({ page, palette, rotated = false, testId, label = 'Riggi
           stroke={palette[o.color]}
           strokeWidth={o.width}
           strokeDasharray={o.dash?.join(' ')}
+          strokeLinecap={o.cap}
         />
       );
     }

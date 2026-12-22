@@ -100,6 +100,7 @@ export function plotContent(doc: Doc, model: SheetModel): PlotContent | null {
     notDrawn,
     origin: doc.job.origin,
     sideLabels: doc.job.sideLabels,
+    showCl: doc.job.showCl,
     gridM: doc.job.gridM,
     showPosition: plotShown(doc).position,
     showOutlines: plotShown(doc).outlines,

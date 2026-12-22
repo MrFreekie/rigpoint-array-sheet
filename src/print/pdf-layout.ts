@@ -2,7 +2,7 @@
 // browser): one pocket card, and the rigging summary page. pdf-export.ts draws them with pdf-lib.
 // Sizes match the print stylesheet, so the downloaded PDF and the printed sheet look alike.
 
-import { BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_TITLE, type BridgeTable } from '../engine/cable-bridges';
+import { BRIDGE_NOTE_COLOUR, BRIDGE_NOTE_PT, BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_TITLE, splitBridgeNote, type BridgeTable } from '../engine/cable-bridges';
 import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE, POINT_TABLE_WIDTHS_MM } from '../engine/extra-points';
 import { splitRatingSign, EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, EXTRA_TABLE_WIDTHS_MM, extraTableRows, extrasUsed, mirrorWeightNotes, pickupTableRows, weightTableColumns, weightTableRows, weightTableWidthsMm, type FixationRow, type RiggingRow, type RiggingWeight } from '../engine/sheet';
 import { CLOUD_LINK_HEADING, CLOUD_LINK_LABEL } from '../files/cloud-url';
@@ -10,8 +10,8 @@ import { showDateText } from '../files/show-date';
 import { NOT_STATED } from '../ui/format';
 import { clipMiddle, clipToWidth, noteLines, wrap, wrapAfterLead, type DrawOp, type Measure } from './array-image';
 import { CART_SHADE } from '../engine/carts';
-import { isPatchColumn } from '../engine/patch';
-import { CARD_TABLE_WIDTHS_MM, FACT_HALF_GAP_MM, factColumns, FIXATION_COLUMNS, FIXATION_NUMBER_MM, isLeftColumn, PATCH_CHIP, patchChip, warningText, type CardContent, type Fact } from './card-content';
+import { isNoteColumn, isPatchColumn } from '../engine/patch';
+import { ampIpParts, FACT_HALF_GAP_MM, factColumns, FIXATION_COLUMNS, FIXATION_NUMBER_MM, isLeftColumn, KEY_GAP_ABOVE_MM, KEY_GAP_BETWEEN_MM, KEY_LEADING, PATCH_CHIP, patchChip, warningText, type CardContent, type Fact } from './card-content';
 import { CARD_W_MM, PX_PER_MM } from './layout';
 import { venueText, zAxisZeroLine } from './panel-header';
 import { BRIDGE_GUIDE_SENTENCE, smallPrintFor, summaryRatingNotes, TYPED_MARK, TYPED_VALUES_SENTENCE } from './small-print';
@@ -189,8 +189,19 @@ export function layoutPocketCard(content: CardContent, measure: Measure): Laid {
           if (text !== '') ops.push(textOp(cx, y + TABLE_TEXT_Y, text, FONT_SIZES.body, { bold: true, align: 'center', color: chip.text }));
           return;
         }
-        // Type is cut with an ellipsis so it stays on one line in its column and the row keeps its height, and so is a feeder or way typed as text.
-        const shown = isLeft || (!header && isPatchColumn(columns[i] ?? '')) ? clipToWidth(text, FONT_SIZES.body, bold, x1 - x0 - 4, measure) : text;
+        // An Amp IP with the prefix in small type before it, when both fit the column. The prefix is the first thing to go, so the typed value is never cut.
+        if (!header && columns[i] === 'Amp IP' && content.ampPrefix !== '' && text !== '') {
+          const parts = ampIpParts(text, content.ampPrefix, x1 - x0, FONT_SIZES.body, measure);
+          if (parts.prefix !== '') {
+            const left0 = (x0 + x1) / 2 - (parts.prefixWidth + parts.gap + parts.valueWidth) / 2;
+            // The two share a baseline: the smaller text starts lower by 0.8 em of the difference in size.
+            ops.push(textOp(left0, y + TABLE_TEXT_Y + 0.8 * (FONT_SIZES.body - parts.prefixSize), parts.prefix, parts.prefixSize));
+            ops.push(textOp(left0 + parts.prefixWidth + parts.gap, y + TABLE_TEXT_Y, text, FONT_SIZES.body));
+            return;
+          }
+        }
+        // Type is cut with an ellipsis so it stays on one line in its column and the row keeps its height, and so is a feeder, way, Amp IP or Output typed as text.
+        const shown = isLeft || (!header && isNoteColumn(columns[i] ?? '')) ? clipToWidth(text, FONT_SIZES.body, bold, x1 - x0 - 4, measure) : text;
         ops.push(textOp(isLeft ? x0 + 2 : (x0 + x1) / 2, y + TABLE_TEXT_Y, shown, FONT_SIZES.body, { bold, align: isLeft ? 'left' : 'center' }));
       });
       ops.push({ op: 'line', x1: 0, y1: y + tableRowH, x2: W, y2: y + tableRowH, width: 0.4, color: '#777777' });
@@ -207,11 +218,14 @@ export function layoutPocketCard(content: CardContent, measure: Measure): Laid {
     table(FIXATION_COLUMNS, content.fixations, 0, { 'X (m)': FIXATION_NUMBER_MM, 'Y (m)': FIXATION_NUMBER_MM, 'Z (m)': FIXATION_NUMBER_MM });
     y += mm(1);
   }
-  table(content.columns, content.rows, content.columns.findIndex(isLeftColumn), CARD_TABLE_WIDTHS_MM, content.cartShade);
-  // The key under the table, with a 1 mm gap above (.pc-key in print.css).
-  y += mm(1);
-  paragraph(content.key, FONT_SIZES.note, 1.2);
-  if (content.panflexNote) paragraph(content.panflexNote, FONT_SIZES.note, 1.2);
+  table(content.columns, content.rows, content.columns.findIndex(isLeftColumn), content.widthsMm, content.cartShade);
+  // The key under the table, with the gap above and the line height of .pc-key in print.css.
+  y += mm(KEY_GAP_ABOVE_MM);
+  paragraph(content.key, FONT_SIZES.note, KEY_LEADING);
+  if (content.panflexNote) {
+    y += mm(KEY_GAP_BETWEEN_MM);
+    paragraph(content.panflexNote, FONT_SIZES.note, KEY_LEADING);
+  }
 
   return { width: W, height: y, ops };
 }
@@ -235,9 +249,33 @@ export function clipRiggingCell(text: string, columnMm: number, bold: boolean, m
   return clipMiddle(text, size, bold, mm(columnMm) - RIGGING_CELL_PAD_PT, measure);
 }
 
+/**
+ * A Bridge cell of the table of cable bridges that ends in a note, such as "mirror of Bridge A", as the two runs it is drawn in: the
+ * name and size cut to the room the note leaves, and the note whole, smaller and in grey. The print view and the PDF both use it.
+ */
+export function bridgeCellRuns(cell: string, note: string | undefined, columnMm: number, measure: Measure, size = 7): { main: string; note: string } {
+  const parts = splitBridgeNote(cell, note);
+  if (!parts.note) return { main: clipRiggingCell(cell, columnMm, false, measure, size), note: '' };
+  return { main: clipRiggingCell(parts.main, columnMm - measure(parts.note, BRIDGE_NOTE_PT, false) / PT_PER_MM, false, measure, size), note: parts.note };
+}
+
 /** The line under the rigging heading: status, show, venue, show date and Soundvision Z zero. The print preview and the PDF both use it. */
 export function riggingSubtitle(job: { show: string; venue: string; zAxisZero: string; showDate?: string }, status = ''): string {
   return [status, job.show.trim(), venueText(job.venue), showDateText(job.showDate ?? ''), zAxisZeroLine(job.zAxisZero)].filter(Boolean).join(' · ');
+}
+
+/**
+ * The lines under the rigging summary's heading, each on a row of its own: status, show, venue and show date; then the Soundvision Z zero
+ * alone; then the system engineer and company (the company alone when no engineer is typed), with what is empty left out. The print view
+ * and the PDF both use it. The plot keeps the single line of riggingSubtitle.
+ */
+export function riggingHeadLines(job: { show: string; venue: string; zAxisZero: string; engineer: string; company: string; showDate?: string }, status = ''): string[] {
+  const who = [job.engineer.trim(), job.company.trim()].filter(Boolean).join(' · ');
+  return [
+    [status, job.show.trim(), venueText(job.venue), showDateText(job.showDate ?? '')].filter(Boolean).join(' · '),
+    zAxisZeroLine(job.zAxisZero),
+    job.engineer.trim() ? `System engineer: ${who}` : who,
+  ].filter(Boolean);
 }
 
 /** True when a value typed or changed in the app, which ends in a star, is on the rigging summary. */
@@ -276,8 +314,10 @@ interface RiggingInput {
   bridges?: BridgeTable;
   /** What each cable bridge weighs, under the Array weights table. */
   bridgeWeights?: BridgeTable;
-  /** Show and venue line under the heading. */
+  /** Show and venue line under the heading: status, show, venue and show date. */
   subtitle: string;
+  /** The lines under it, each on a row of its own: the Soundvision Z zero, then the system engineer and company. */
+  subtitleMore?: readonly string[];
   /** Notes for the whole show, or blank. Printed at the end of the page content, above the small print. */
   notes: string;
   /** True when a value ending in a star is on the page, so the footnotes say what the star means. */
@@ -334,7 +374,7 @@ export function layoutRiggingPage(input: RiggingInput, measure: Measure, widthMm
   ops.push(textOp(0, y, 'Rigging summary', 14, { bold: true }));
   y += 14 * 1.3;
   // The line under the heading holds the status, the approval, the show, the venue and the Soundvision Z zero, so it wraps instead of running off the page.
-  const subtitleLines = input.subtitle ? wrap(input.subtitle, 8, false, W, measure) : [];
+  const subtitleLines = [input.subtitle, ...(input.subtitleMore ?? [])].filter(Boolean).flatMap((l) => wrap(l, 8, false, W, measure));
   subtitleLines.forEach((line, i) => ops.push(textOp(0, y + i * 8 * 1.25, line, 8)));
 
   y += Math.max(subtitleLines.length, 1) * 8 * 1.25;
@@ -348,13 +388,13 @@ export function layoutRiggingPage(input: RiggingInput, measure: Measure, widthMm
   y += 8 * 0.25 + mm(3);
 
   /** A table whose first columns are text (left) and the rest numbers (centred in their column). Text that does not fit its column is cut with an ellipsis. */
-  const table = (heads: string[], widthsMm: number[], body: string[][], compact = false, leftCols: number | readonly number[] = 2) => {
+  const table = (heads: string[], widthsMm: number[], body: string[][], compact = false, leftCols: number | readonly number[] = 2, notes: readonly string[] = []) => {
     const isLeft = (i: number) => (typeof leftCols === 'number' ? i < leftCols : leftCols.includes(i));
     const xs = widthsMm.reduce<number[]>((acc, w, i) => [...acc, (acc[i] ?? 0) + mm((w * widthMm) / 192)], [0]);
     // The fixation table uses a pocket card's rows (7 pt text, 10.5 pt high) so the long list costs the page little scale.
     const size = compact ? FONT_SIZES.body : 8;
     const rowH = compact ? ROW_PT : 8 * 1.2 + mm(1.2);
-    const row = (cells: string[], header: boolean) => {
+    const row = (cells: string[], header: boolean, note = '') => {
       if (header) ops.push({ op: 'rect', x: 0, y, w: W, h: rowH, fill: '#e4e4e4', stroke: null, lineWidth: 0 });
       cells.forEach((cellText, i) => {
         const left = isLeft(i);
@@ -372,6 +412,14 @@ export function layoutRiggingPage(input: RiggingInput, measure: Measure, widthMm
           ops.push(textOp(x0 + sign + gap, textY, shown, size, { bold: true, color: OVER_RATING_COLOUR }));
           return;
         }
+        if (!header && note && i === 1) {
+          // The Bridge cell with a note at its end: the note smaller and in grey, on the same baseline.
+          const runs = bridgeCellRuns(text, note, room, measure, size);
+          const x = (xs[i] ?? 0) + 3;
+          ops.push(textOp(x, textY, runs.main, size, { align: 'left' }));
+          ops.push(textOp(x + measure(runs.main, size, false), textY + 0.8 * (size - BRIDGE_NOTE_PT), runs.note, BRIDGE_NOTE_PT, { align: 'left', color: BRIDGE_NOTE_COLOUR }));
+          return;
+        }
         const shown = clipRiggingCell(text, room, header, measure, size);
         ops.push(textOp(left ? (xs[i] ?? 0) + 3 : ((xs[i] ?? 0) + (xs[i + 1] ?? W)) / 2, textY, shown, size, { bold: header, align: left ? 'left' : 'center' }));
       });
@@ -382,7 +430,7 @@ export function layoutRiggingPage(input: RiggingInput, measure: Measure, widthMm
     ops.push({ op: 'line', x1: 0, y1: y, x2: W, y2: y, width: 0.4, color: '#777777' });
     if (compact) y += TABLE_EDGE_PT;
     row(heads, true);
-    for (const r of body) row(r, false);
+    body.forEach((r, i) => row(r, false, notes[i] ?? ''));
   };
 
   if (input.rows.length === 0) {
@@ -417,7 +465,7 @@ export function layoutRiggingPage(input: RiggingInput, measure: Measure, widthMm
   const bridges = input.bridges;
   if (bridges && bridges.rows.length > 0) {
     heading(BRIDGE_TABLE_TITLE);
-    table(bridges.columns, bridges.widthsMm, bridges.rows.map((r) => [...r]), true, bridges.leftColumns);
+    table(bridges.columns, bridges.widthsMm, bridges.rows.map((r) => [...r]), true, bridges.leftColumns, bridges.notes ?? []);
   }
   const weights = input.weights ?? [];
   if (weights.length > 0) {

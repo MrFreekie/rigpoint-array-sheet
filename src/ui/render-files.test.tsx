@@ -70,7 +70,7 @@ describe('CompareDialog', () => {
   });
 
   it('says it keeps what was typed', () => {
-    expect(html).toContain('Your show details, build level offsets, titles, notes, plot symbols, additional weights and cable patches are kept');
+    expect(html).toContain('Your show details, build level offsets, titles, notes, plot symbols, additional weights and cable patches (feeder, way, Amp IP and output) are kept');
     expect(html).toContain('An array you deleted comes back if the new PDF has it');
   });
 

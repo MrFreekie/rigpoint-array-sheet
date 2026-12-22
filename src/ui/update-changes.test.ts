@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newCablePick } from '../engine/extra-points';
-import { withCablePicks, withExtra, withNote, withDeleted, withTitle } from '../files/doc';
+import { withCablePicks, withExtra, withNote, withDeleted, withPatch, withTitle } from '../files/doc';
 import { parseFixture } from '../testing/fixtures';
 import type { ParseResult } from '../engine/types';
 import { newDoc, type Doc } from './document';
@@ -38,6 +38,14 @@ describe('what Update from PDF lists', () => {
         now: 'lost, because the new PDF has no array of this name',
       },
     ]);
+  });
+
+  it('names an Amp IP or an Output typed for an array the new PDF does not have as part of its cable patch', () => {
+    const doc = withPatch(docA(), 0, 0, 'ip', '1.12');
+    const fresh = newer('a', (r) => {
+      r.report.sources = r.report.sources.filter((s) => s.name !== 'KARA II L Main');
+    });
+    expect(updateChanges(doc, fresh, 'new.pdf').filter((c) => c.what === 'Typed items').map((c) => c.saved)).toEqual(['cable patch (feeder, way, Amp IP and output)']);
   });
 
   it('adds how far a position or an azimuth moved to the was and now line', () => {
