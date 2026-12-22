@@ -272,19 +272,24 @@ describe('bridgeTable', () => {
     return cableBridges([b]);
   };
 
-  it('has a row for each pickup with its bridge and its load, which ends in a star, and no share, additional weight or position', () => {
+  it('has a row for each pickup with its bridge and its load, which ends in a star, and its position in stars, with no share or additional weight', () => {
     const t = bridgeTable(plots(), defaultSymbolValues());
-    expect(t.columns).toEqual(['Point', 'Bridge', 'Load (kg*)', 'Rating (symbol, Settings)']);
+    expect(t.columns).toEqual(['Point', 'Bridge', 'X (m*)', 'Y (m*)', 'Z (m*)', 'Load (kg*)', 'Rating (symbol, Settings)']);
     expect(t.widthsMm.reduce((a, b) => a + b, 0)).toBe(192);
-    expect(t.rows[0]).toEqual(['CB1', 'Bridge A, along 3.06* m, tilt 11.3*°', '40*', '0.5 t']);
-    expect(t.rows[1]).toEqual(['CB2', 'Bridge A, along 3.06* m, tilt 11.3*°', '110*', '0.5 t']);
+    const at = expect.stringMatching(/^-?\d+\.\d\d\*$/);
+    expect(t.rows[0]).toEqual(['CB1', 'Bridge A, along 3.06* m, tilt 11.3*°', at, at, at, '40*', '0.5 t']);
+    expect(t.rows[1]).toEqual(['CB2', 'Bridge A, along 3.06* m, tilt 11.3*°', at, at, at, '110*', '0.5 t']);
+    // Y is counted from the added X axis when that is the origin; X and Z stay.
+    const moved = bridgeTable(plots(), defaultSymbolValues(), 2);
+    expect(Number(moved.rows[0]?.[3]?.replace('*', ''))).toBeCloseTo(Number(t.rows[0]?.[3]?.replace('*', '')) - 2);
+    expect([moved.rows[0]?.[2], moved.rows[0]?.[4]]).toEqual([t.rows[0]?.[2], t.rows[0]?.[4]]);
   });
 
   it('keeps the same columns when an additional weight is typed, and says why a bridge is not placed', () => {
     const b = bridge({ weight: '100', length: '', pickups: [{ extra: '12' }, newBridgePickup()] });
     const t = bridgeTable(cableBridges([b]), defaultSymbolValues());
-    expect(t.columns).toEqual(['Point', 'Bridge', 'Load (kg*)', 'Rating (symbol, Settings)']);
-    expect(t.rows[0]).toEqual(['CB1', 'Bridge A, NOT ON PLOT: type the length', '62*', '0.5 t']);
+    expect(t.columns).toEqual(['Point', 'Bridge', 'X (m*)', 'Y (m*)', 'Z (m*)', 'Load (kg*)', 'Rating (symbol, Settings)']);
+    expect(t.rows[0]).toEqual(['CB1', 'Bridge A, NOT ON PLOT: type the length', '–', '–', '–', '62*', '0.5 t']);
   });
 
   it('says what a mirror is the mirror of, and marks a bridge that is not on the plot in capitals', () => {
@@ -300,9 +305,9 @@ describe('bridgeTable', () => {
 
   it('says not typed, and never just a dash, for a load with no bridge weight', () => {
     const none = bridgeTable(cableBridges([withPickups(2, { pickups: [{ extra: '5' }, newBridgePickup()] })]), defaultSymbolValues());
-    expect(none.rows[0]).toEqual(['CB1', 'Bridge A', 'not typed', '0.5 t']);
+    expect(none.rows[0]?.slice(4)).toEqual(['not typed', 'not typed', '0.5 t']);
     const typed = bridgeTable(cableBridges([withPickups(2, { weight: '100', z1: '8' })]), defaultSymbolValues());
-    expect(typed.rows[0]?.slice(2)).toEqual(['50*', '0.5 t']);
+    expect(typed.rows[0]?.slice(4)).toEqual(['8.00*', '50*', '0.5 t']);
     expect(cableBridges([withPickups(2, { z2: '1' })])[0]?.heightTyped).toBe(true);
     expect(cableBridges([withPickups(2)])[0]?.heightTyped).toBe(false);
   });
@@ -354,8 +359,8 @@ describe('bridgeTable', () => {
 
   it('prints the value Settings has for the bridge symbol in the Rating column, as typed, with no default word, sign or comparison', () => {
     const typed = { ...defaultSymbolValues(), half: '250 kg' };
-    expect(bridgeTable(plots(), typed).rows.map((r) => r[3])).toEqual(['250 kg', '250 kg', '250 kg', '250 kg']);
-    expect(bridgeTable(plots(), defaultSymbolValues()).rows.every((r) => r[3] === '0.5 t')).toBe(true);
+    expect(bridgeTable(plots(), typed).rows.map((r) => r[6])).toEqual(['250 kg', '250 kg', '250 kg', '250 kg']);
+    expect(bridgeTable(plots(), defaultSymbolValues()).rows.every((r) => r[6] === '0.5 t')).toBe(true);
   });
 
   it('leaves the length to the Bridge weights table: a level bridge is its name alone, a tilted one adds only how it tilts', () => {

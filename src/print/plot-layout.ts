@@ -12,7 +12,7 @@ import { markerPrims, SHAPES, symbolValue, type Shape, type SymbolValues } from 
 import { type PlotArray, type PlotPoint, type Pt2 } from '../engine/plot';
 import { comparePoints, loadWithMark, OVER_RATING_MARK } from '../engine/sheet';
 import { pickupName } from '../engine/types';
-import { axisWhere, originShift, shiftY, type XAxis } from '../engine/x-axis';
+import { originShift, shiftY, type XAxis } from '../engine/x-axis';
 import { UNDERLAY_STEPS, type UnderlayLayer } from '../engine/underlay';
 import { NOT_STATED } from '../ui/format';
 import { clipMiddle, clipToWidth, wrap, type Measure } from './array-image';
@@ -48,9 +48,9 @@ export type PlotPalette = Record<PlotColor, string>;
  */
 const SHARE_COLOUR = '#a000a0';
 /** On screen the axes are red and green and the array Position is red. */
-export const SCREEN_PALETTE: PlotPalette = { mark: DRAFT_GREY, ink: '#000000', grey: '#555555', share: SHARE_COLOUR, grid: '#d6d6d6', dot: '#d00000', axisX: '#d00000', axisY: '#0a8a0a', under0: '#8c8c8c', under1: '#a6a6a6', under2: '#c0c0c0', under3: '#d8d8d8' };
+export const SCREEN_PALETTE: PlotPalette = { mark: DRAFT_GREY, ink: '#000000', grey: '#555555', share: SHARE_COLOUR, grid: '#a8a8a8', dot: '#d00000', axisX: '#d00000', axisY: '#0a8a0a', under0: '#8c8c8c', under1: '#a6a6a6', under2: '#c0c0c0', under3: '#d8d8d8' };
 /** On paper the axes are black and grey and the dot is black. */
-export const PRINT_PALETTE: PlotPalette = { mark: DRAFT_GREY, ink: '#000000', grey: '#555555', share: SHARE_COLOUR, grid: '#d0d0d0', dot: '#000000', axisX: '#000000', axisY: '#555555', under0: '#8c8c8c', under1: '#a6a6a6', under2: '#c0c0c0', under3: '#d8d8d8' };
+export const PRINT_PALETTE: PlotPalette = { mark: DRAFT_GREY, ink: '#000000', grey: '#555555', share: SHARE_COLOUR, grid: '#a0a0a0', dot: '#000000', axisX: '#000000', axisY: '#555555', under0: '#8c8c8c', under1: '#a6a6a6', under2: '#c0c0c0', under3: '#d8d8d8' };
 
 /** The standard ratios, 1:n, the plot may use. The largest drawing that fits is chosen. */
 const STANDARD_RATIOS = [50, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 2500];
@@ -62,6 +62,9 @@ export const PLOT_TABLE_ROWS = 24;
 const CONTINUED_ROWS = 40;
 /** The closest the grid lines are drawn on paper. */
 const GRID_MIN_MM = 1.5;
+/** The grid is grey round dots, so it is not read as a venue line, which is solid grey. */
+const GRID_LINE_MM = 0.25;
+const GRID_DASH = [0, 1.1];
 /** More grid lines than this across the frame means the figures are absurd, and no grid is drawn. */
 const GRID_STEPS_MAX = 10_000;
 
@@ -83,6 +86,8 @@ const COLUMN_HEADS: readonly (readonly string[])[] = [['Point'], ['Array'], ['Pi
 const ROW_MM = 4;
 /** The dash-dot of the origin lines across the plan, and of the CL entry of the key that names the one along Y. */
 const ORIGIN_DASH = [4, 1, 0.8, 1];
+/** The dash-dot-dot of the added X axis, on the plan and in the key, so it is never read as CL or an origin line. */
+const AXIS_DASH = [4, 1, 0.8, 1, 0.8, 1];
 /** The mark at the ends of the line X = 0, and what the key says it is: only the Soundvision Y axis, never the venue's centre line. */
 export const CL_TEXT = 'CL';
 export const CL_KEY = 'CL: the Soundvision Y axis (X = 0)';
@@ -566,7 +571,7 @@ const SMALL_LINE_MM = (5 / PT_PER_MM) * 1.2;
  * typed for the plot, as the label at the origin names it. With no note typed it ends there.
  */
 export function originNoteText(origin: string, axis?: XAxis | null): string {
-  if (axis?.origin) return `X/Y are measured from ${axisWhere(axis)}.`;
+  if (axis?.origin) return `X/Y are measured from ${axis.label}.`;
   const typed = origin.trim();
   return typed ? `The X/Y values are measured from Soundvision origin: ${typed}` : 'The X/Y values are measured from Soundvision origin.';
 }
@@ -644,10 +649,13 @@ const KEY_HEAD_MM = 4.2;
 const KEY_HELD = '\uE000';
 const KEY_SYMBOLS_MM = KEY_ROW_MM * (1 + SHAPES.length);
 
-export type KeyId = 'outline' | 'noPickup' | 'position' | 'stack' | 'share' | 'guides' | 'bridge' | 'cl' | 'xaxis';
+export type KeyId = 'outline' | 'noPickup' | 'position' | 'stack' | 'share' | 'guides' | 'bridge' | 'cl' | 'xaxis' | 'grid';
 
 /** What the key says of the added axis: its name, and that it is where Y is 0 when it is the origin. */
 export const axisKey = (axis: XAxis): string => (axis.origin ? `${axis.label}: Y = 0` : axis.label);
+
+/** The title over the column of pickup symbol counts in the key. */
+export const KEY_COUNT_TITLE = 'Qty';
 
 /** The entries of the key, in order, with what each says. One list for the page and for the room the table leaves for the key. */
 export function keyEntries(input: Omit<PlotInput, 'footer'>): { id: KeyId; label: string }[] {
@@ -661,6 +669,7 @@ export function keyEntries(input: Omit<PlotInput, 'footer'>): { id: KeyId; label
     ...(placedBridgesOf(input).length > 0 ? ([{ id: 'bridge', label: 'Cable bridge outline' }] as const) : []),
     ...(input.showCl !== false ? ([{ id: 'cl', label: CL_KEY }] as const) : []),
     ...(input.xAxis ? [{ id: 'xaxis' as const, label: axisKey(input.xAxis) }] : []),
+    { id: 'grid', label: `Grid (${gridText(gridStepAt(input, fitOf(input).s))} m)` } as const,
   ];
 }
 
@@ -856,6 +865,14 @@ function venueOps(layers: readonly UnderlayLayer[] | undefined, X: (x: number) =
   return out;
 }
 
+/** The grid step drawn at `s` millimetres a metre: the one asked for, doubled up until the lines are not too close on paper. */
+function gridStepAt(input: Pick<PlotInput, 'gridM'>, s: number): number {
+  const base = input.gridM ?? GRID_DEFAULT_M;
+  let grid = base;
+  while (grid * s < GRID_MIN_MM) grid += base;
+  return grid;
+}
+
 /** The scale and place of the plan on the page, and whether a point of the world lies inside the frame. */
 function fitOf(input: Omit<PlotInput, 'footer'>) {
   const e = extent(input);
@@ -901,9 +918,7 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
 
   // Grid every gridM metres in world coordinates, counted from the origin, then the frame. Whole steps keep the sums exact.
   // A grid closer than 1.5 mm on paper turns the plan grey, so the step doubles up until it is not; the note names the step drawn.
-  let grid = input.gridM ?? GRID_DEFAULT_M;
-  const base = grid;
-  while (grid * s < GRID_MIN_MM) grid += base;
+  const grid = gridStepAt(input, s);
   const shift = originShift(input.xAxis);
   const originMoved = input.xAxis?.origin === true;
   const gridSteps = (lo: number, hi: number): number[] => {
@@ -914,8 +929,8 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
     for (let k = Math.ceil(lo / grid); k * grid <= hi; k++) if (k !== 0) out.push(k * grid);
     return out;
   };
-  for (const gx of gridSteps((FRAME.x0 - ox) / s, (FRAME.x1 - ox) / s)) ops.push(line(X(gx), FRAME.y0, X(gx), FRAME.y1, 0.12, 'grid'));
-  for (const gy of gridSteps((oy - FRAME.y1) / s - shift, (oy - FRAME.y0) / s - shift)) ops.push(line(FRAME.x0, Y(shift + gy), FRAME.x1, Y(shift + gy), 0.12, 'grid'));
+  for (const gx of gridSteps((FRAME.x0 - ox) / s, (FRAME.x1 - ox) / s)) ops.push(line(X(gx), FRAME.y0, X(gx), FRAME.y1, GRID_LINE_MM, 'grid', GRID_DASH, 'round'));
+  for (const gy of gridSteps((oy - FRAME.y1) / s - shift, (oy - FRAME.y0) / s - shift)) ops.push(line(FRAME.x0, Y(shift + gy), FRAME.x1, Y(shift + gy), GRID_LINE_MM, 'grid', GRID_DASH, 'round'));
   const edge = 0.2;
   ops.push(
     line(FRAME.x0 + edge, FRAME.y0, FRAME.x1, FRAME.y0, 0.4),
@@ -998,7 +1013,7 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
   // The added X axis: a line across the plan, named above its right hand end.
   const axisY = input.xAxis ? Y(input.xAxis.y) : 0;
   if (input.xAxis && axisY >= bounds.y0 && axisY <= bounds.y1) {
-    ops.push(line(FRAME.x0, axisY, FRAME.x1, axisY, 0.25, 'ink', ORIGIN_DASH));
+    ops.push(line(FRAME.x0, axisY, FRAME.x1, axisY, 0.25, 'ink', AXIS_DASH));
     segments.push({ x1: FRAME.x0, y1: axisY, x2: FRAME.x1, y2: axisY, kind: 'origin' });
     const nameW = measure(input.xAxis.label, sideSize, true) / PT_PER_MM;
     const nameY = axisY - sideH - 0.6;
@@ -1163,12 +1178,12 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
     if (t === 0) break;
   }
   const arrayLabels = placeLabels(bestOrder.map(arrayRequest), occupied, softRects, segments, bounds, measure);
-  // A cable bridge is named under its pickups' labels: its letter, (mirror) for a twin, and which way a tilt runs. Its weight is in the
+  // A cable bridge is named under its pickups' labels: its letter, and which way a tilt runs. A twin is named by its letter alone. Its weight is in the
   // table and the box, not on the plot.
   const bridgeLabels = placeLabels(
     bridges.map((b, i): LabelRequest => {
       const own = bridgeRects[i] as Rect;
-      const lines = [{ text: b.mirrorOf ? `${b.label} (mirror)` : b.label, bold: true }];
+      const lines = [{ text: b.label, bold: true }];
       if (b.rise !== 0) lines.push({ text: `Tilt ${Math.abs(b.tilt).toFixed(1)}${TYPED_MARK} deg, ${b.rise > 0 ? 'up' : 'down'} towards ${b.pickups[b.pickups.length - 1]?.label ?? 'the far end'}`, bold: false });
       return { anchor: own, ignore: [own], lines, gap: 1.2 };
     }),
@@ -1237,7 +1252,8 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
     guides: () => swatchLine(0.12, 'grey', GUIDE_DASH),
     bridge: () => bridgeBox(ops, swatch()),
     cl: () => swatchLine(0.25, 'ink', ORIGIN_DASH),
-    xaxis: () => swatchLine(0.25, 'ink', ORIGIN_DASH),
+    xaxis: () => swatchLine(0.25, 'ink', AXIS_DASH),
+    grid: () => ops.push(line(kx, y + 1.2, kx + sw, y + 1.2, GRID_LINE_MM, 'grid', GRID_DASH, 'round')),
   };
   const keyTop = y;
   ops.push(text(COLUMN.x0, y, 'Key', 5.5, { bold: true }));
@@ -1252,14 +1268,17 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
     y = keyTop + KEY_HEAD_MM + block.y;
     if (block.kind === 'symbols') {
       ops.push(text(kx, y + 0.2, 'Pickup symbols', 5));
+      // The counts sit in their own column just past the heading, near the symbols, under a title of their own.
+      const countX = kx + measure('Pickup symbols', 5, false) / PT_PER_MM + 1.5 + measure(KEY_COUNT_TITLE, 5, false) / PT_PER_MM / 2;
       SHAPES.forEach((shape, k) => {
         const rowY = y + KEY_ROW_MM * (k + 1);
         marker(ops, shape, kx + 1.4, rowY + 1.2, 2.4);
         const count = `x ${drawn.filter((s) => s === shape).length}`;
         const countW = measure(count, 5, false) / PT_PER_MM;
-        ops.push(text(kx + 3.4, rowY + 0.2, clipToWidth(symbolValue(input.symbolValues, shape), 5, false, (KEY_COLUMN_W_MM - 4 - countW - 0.8) * PT_PER_MM, measure), 5));
-        ops.push(text(kx + KEY_COLUMN_W_MM - 0.6, rowY + 0.2, count, 5, { align: 'right' }));
+        ops.push(text(kx + 3.4, rowY + 0.2, clipToWidth(symbolValue(input.symbolValues, shape), 5, false, (countX - countW / 2 - 0.8 - (kx + 3.4)) * PT_PER_MM, measure), 5));
+        ops.push(text(countX, rowY + 0.2, count, 5, { align: 'center' }));
       });
+      ops.push(text(countX, y + 0.2, KEY_COUNT_TITLE, 5, { align: 'center' }));
       continue;
     }
     draw[block.id]();

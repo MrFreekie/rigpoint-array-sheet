@@ -1,4 +1,4 @@
-import { axisWhere, type XAxis } from '../engine/x-axis';
+import type { XAxis } from '../engine/x-axis';
 import { EXTRA_TABLE_COLUMNS, EXTRA_TABLE_LEFT_COLUMNS, EXTRA_TABLE_TITLE, extraTableRows, extrasUsed, mirrorWeightNotes, pickupTableRows, weightTableColumns, weightTableRows, type FixationRow, type RiggingRow, type RiggingWeight } from '../engine/sheet';
 import { POINT_TABLE_COLUMNS, POINT_TABLE_LEFT_COLUMNS, POINT_TABLE_TITLE } from '../engine/extra-points';
 import { BRIDGE_TABLE_TITLE, BRIDGE_WEIGHTS_TITLE, splitBridgeNote, type BridgeTable } from '../engine/cable-bridges';
@@ -16,7 +16,7 @@ export function RiggingSummary({ rows, weights = [], fixations = [], points = []
       <h2 id="rigging-heading">Rigging summary</h2>
       {xAxis?.origin ? (
         <p className="muted" data-testid="rigging-origin-note">
-          X and Y are measured from {axisWhere(xAxis)}. Z is from the Soundvision origin.
+          X and Y are measured from {xAxis.label}. Z is from the Soundvision origin.
         </p>
       ) : null}
       {rows.length === 0 ? (

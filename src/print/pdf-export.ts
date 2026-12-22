@@ -284,7 +284,7 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
     const summaryRows = shiftRows(riggingRows(model.sources, model.printedSources, extraKgFor(doc, model), pointLabelOf(model, doc.job.prefixPa), extraFromFor(model), ratingOfFor(doc, model)), originShift(xAxis));
   const summaryPoints = pointRowsOf(doc, model);
   const summaryBridgePlots = cableBridges(doc.cableBridges, doc.job.prefixCb);
-  const summaryBridges = bridgeTable(summaryBridgePlots, doc.symbolValues);
+  const summaryBridges = bridgeTable(summaryBridgePlots, doc.symbolValues, originShift(xAxisOf(doc.job)));
   const summaryBridgeWeights = bridgeWeightTable(summaryBridgePlots);
   const summaryHead = riggingHeadLines(doc.job, statusWithApproval(panelHeader(doc)));
   const rigging = layoutRiggingPage(

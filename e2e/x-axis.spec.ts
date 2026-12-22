@@ -1,13 +1,20 @@
-// The optional X axis of the plot: the Settings controls, and the Y boxes and tables when it is the origin.
+// The optional X axis of the plot: its box under the plot, and the Y boxes and tables when it is the origin.
 
-import { expect, test } from '@playwright/test';
-import { inSettings, openPdf, samplePdf, save, start } from './helpers';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { openPdf, samplePdf, save, start } from './helpers';
+
+async function inXAxis(page: Page, fn: (box: Locator) => Promise<void>): Promise<void> {
+  await page.getByTestId('x-axis-button').click();
+  const box = page.getByRole('dialog', { name: 'X axis' });
+  await fn(box);
+  await box.getByRole('button', { name: 'Close' }).click();
+}
 
 test('an X axis used as the origin moves the printed Y and the Y boxes, and saves Soundvision figures', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));
   const preview = page.getByTestId('plot-svg').first();
-  await inSettings(page, async (settings) => {
+  await inXAxis(page, async (settings) => {
     const y = settings.getByLabel('Y from the Soundvision origin (m)');
     await expect(y).toBeDisabled();
     await settings.getByLabel('Show an X axis').check();
@@ -15,8 +22,9 @@ test('an X axis used as the origin moves the printed Y and the Y boxes, and save
     await settings.getByLabel('X axis label').fill('DSE');
     await settings.getByLabel('Use it as the origin for X and Y').check();
   });
-  await expect(preview).toContainText('X/Y are measured from DSE (Soundvision Y = 4.50 m).');
-  await expect(page.getByTestId('rigging-origin-note')).toContainText('measured from DSE (Soundvision Y = 4.50 m)');
+  await expect(page.getByTestId('x-axis-button')).toHaveText('X axis: origin');
+  await expect(preview).toContainText('X/Y are measured from DSE.');
+  await expect(page.getByTestId('rigging-origin-note')).toContainText('measured from DSE.');
 
   await page.getByTestId('custom-points-button').click();
   const dialog = page.getByRole('dialog', { name: 'Custom points' });
@@ -35,7 +43,7 @@ test('an X axis used as the origin moves the printed Y and the Y boxes, and save
   expect(saved.json['job']).toMatchObject({ x_axis_show: true, x_axis_y: '4.5', x_axis_label: 'DSE', x_axis_origin: true });
 
   // Switching it off moves nothing that was stored.
-  await inSettings(page, async (settings) => {
+  await inXAxis(page, async (settings) => {
     await settings.getByLabel('Use it as the origin for X and Y').uncheck();
   });
   await page.getByTestId('custom-points-button').click();

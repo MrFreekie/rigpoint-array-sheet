@@ -11,7 +11,7 @@ import { NOT_STATED } from '../ui/format';
 import { clipMiddle, clipToWidth, noteLines, wrap, wrapAfterLead, type DrawOp, type Measure } from './array-image';
 import { CART_SHADE } from '../engine/carts';
 import { isNoteColumn } from '../engine/patch';
-import { axisWhere, type XAxis } from '../engine/x-axis';
+import type { XAxis } from '../engine/x-axis';
 import { ampIpParts, FACT_HALF_GAP_MM, factColumns, FIXATION_NUMBER_MM, isLeftColumn, KEY_GAP_ABOVE_MM, KEY_GAP_BETWEEN_MM, KEY_LEADING, PATCH_CHIP, patchChip, warningText, type CardContent, type Fact } from './card-content';
 import { CARD_W_MM, PX_PER_MM } from './layout';
 import { venueText, zAxisZeroLine } from './panel-header';
@@ -284,7 +284,7 @@ export const typedValuesOnSummary = (rows: readonly Pick<RiggingRow, 'extra'>[],
 export function riggingFootnotes(typedValues: boolean, bridges = false, mirrorWeights: readonly string[] = [], ratings: readonly string[] = [], axis?: XAxis | null): string[] {
   return [
     axis?.origin
-      ? `X and Y are measured from ${axisWhere(axis)}. Z is from the Soundvision origin, with no build level offset taken off. In the pickup table Z is the pickup Z.`
+      ? `X and Y are measured from ${axis.label}. Z is from the Soundvision origin, with no build level offset taken off. In the pickup table Z is the pickup Z.`
       : 'X, Y and Z are measured from the Soundvision origin, as the report prints them, with no build level offset taken off. In the pickup table Z is the pickup Z.',
     ...(typedValues ? [TYPED_VALUES_SENTENCE] : []),
     ...mirrorWeights,

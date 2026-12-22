@@ -31,7 +31,7 @@ test('a cable bridge with four pickups lands on the plot with its loads, mirrors
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId('cable-bridges-button')).toHaveText('Cable bridges: 2');
-  for (const label of ['CB1  40* kg', 'CB2  110* kg', 'CB3  110* kg', 'CB4  40* kg', 'CB5  40* kg', 'CB8  40* kg', 'Bridge A', 'Bridge B (mirror)', 'Cable bridge outline']) {
+  for (const label of ['CB1  40* kg', 'CB2  110* kg', 'CB3  110* kg', 'CB4  40* kg', 'CB5  40* kg', 'CB8  40* kg', 'Bridge A', 'Bridge B', 'Cable bridge outline']) {
     await expect(preview(page)).toContainText(label);
   }
   // The plot does not print the weight of a bridge: the rigging summary has it, under Array weights.
@@ -82,7 +82,7 @@ test('the prefix of the bridge labels is set in Settings, and an additional weig
   await expect(preview(page)).toContainText('Stag2  188* kg');
   await expect(preview(page)).toContainText('Stag3  56* kg');
   const table = page.getByTestId('rigging-cable-bridges');
-  await expect(table.getByRole('columnheader')).toHaveText(['Point', 'Bridge', 'Load (kg*)', 'Rating (symbol, Settings)']);
+  await expect(table.getByRole('columnheader')).toHaveText(['Point', 'Bridge', 'X (m*)', 'Y (m*)', 'Z (m*)', 'Load (kg*)', 'Rating (symbol, Settings)']);
   await expect(table.getByRole('row', { name: /Stag1/ })).toContainText('66*');
   await expect(table).toContainText('Stag3');
   const saved = await save(page);

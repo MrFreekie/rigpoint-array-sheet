@@ -231,7 +231,7 @@ export function PrintSheet({ doc, model, footer, cardFooter = footer, checks, on
   const fixations = useMemo(() => shiftRows(riggingFixations(model.sources, model.printedSources), originShift(xAxis)), [model.sources, model.printedSources, xAxis]);
   const pointRows = useMemo(() => pointRowsOf(doc, model), [doc, model]);
   const bridgePlots = useMemo(() => cableBridges(doc.cableBridges, doc.job.prefixCb), [doc.cableBridges, doc.job.prefixCb]);
-  const bridgeRows = useMemo(() => bridgeTable(bridgePlots, doc.symbolValues), [bridgePlots, doc.symbolValues]);
+  const bridgeRows = useMemo(() => bridgeTable(bridgePlots, doc.symbolValues, originShift(xAxisOf(doc.job))), [bridgePlots, doc.symbolValues, doc.job]);
   const bridgeWeights = useMemo(() => bridgeWeightTable(bridgePlots), [bridgePlots]);
   const showNotes = riggingNotes(doc.job);
   const statusLine = statusLineOf(doc);

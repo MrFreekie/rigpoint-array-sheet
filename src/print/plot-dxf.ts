@@ -22,7 +22,7 @@ const SYMBOL_WORDS: readonly (readonly [Shape, string])[] = [['two', 'square'], 
 interface Layer {
   name: string;
   colour: number;
-  linetype: 'CONTINUOUS' | 'DASHED' | 'DASHDOT' | 'DOTTED';
+  linetype: 'CONTINUOUS' | 'DASHED' | 'DASHDOT' | 'DASHDOTDOT' | 'DOTTED';
 }
 
 /** AutoCAD colour index: 7 is white on a dark screen and black on paper, 8 grey, 1 red, 3 green. */
@@ -49,7 +49,7 @@ const LAYERS: Layer[] = [
 ];
 
 /** The added X axis, only in the file of a show that has one. */
-const AXIS_LAYER: Layer = { name: 'TYPED_X_AXIS', colour: 1, linetype: 'DASHDOT' };
+const AXIS_LAYER: Layer = { name: 'TYPED_X_AXIS', colour: 1, linetype: 'DASHDOTDOT' };
 
 /** The greys of the venue lines, darkest for the lowest part: AutoCAD colours 251 to 254. */
 const VENUE_ACI = [251, 252, 253, 254] as const;
@@ -148,7 +148,7 @@ class Writer {
 }
 
 /** The long dashes of an array box, in millimetres. */
-const DASH = { dashed: [300, 150], dashDot: [600, 200, 0, 200], dotted: [0, 250] } as const;
+const DASH = { dashed: [300, 150], dashDot: [600, 200, 0, 200], dashDotDot: [600, 200, 0, 200, 0, 200], dotted: [0, 250] } as const;
 
 function header(ext: { minX: number; minY: number; maxX: number; maxY: number; minZ: number; maxZ: number }, note: string, layers: readonly Layer[]): string[] {
   const h: string[] = [];
@@ -183,7 +183,7 @@ function header(ext: { minX: number; minY: number; maxX: number; maxY: number; m
   g(2, 'TABLES');
   g(0, 'TABLE');
   g(2, 'LTYPE');
-  g(70, 3);
+  g(70, 4);
   const ltype = (name: string, description: string, pattern: readonly number[]) => {
     g(0, 'LTYPE');
     g(2, name);
@@ -197,6 +197,7 @@ function header(ext: { minX: number; minY: number; maxX: number; maxY: number; m
   ltype('CONTINUOUS', 'Solid line', []);
   ltype('DASHED', 'Dashed', DASH.dashed);
   ltype('DASHDOT', 'Dash dot', DASH.dashDot);
+  ltype('DASHDOTDOT', 'Dash dot dot', DASH.dashDotDot);
   ltype('DOTTED', 'Dotted', DASH.dotted);
   g(0, 'ENDTAB');
   g(0, 'TABLE');

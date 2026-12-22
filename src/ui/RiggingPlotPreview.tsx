@@ -12,6 +12,7 @@ import type { Underlay } from '../engine/underlay';
 import { fileTitle, plotShown, type Doc, type Job, type PlotShow } from './document';
 import type { SheetModel } from './sheet-model';
 import { VenueDialog, venueButtonLabel } from './VenueDialog';
+import { XAxisDialog, xAxisButtonLabel } from './XAxisDialog';
 import { CablePicksDialog, CustomPointsDialog, pointsButtonLabel } from './PointsDialogs';
 import type { CablePick, CustomPoint } from '../engine/extra-points';
 import { cableBridges, type CableBridge } from '../engine/cable-bridges';
@@ -54,7 +55,7 @@ export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, o
   // Whether the DXF carries the venue. A choice for this download, not saved.
   const [venueInDxf, setVenueInDxf] = useState(false);
   const [venueOpen, setVenueOpen] = useState(false);
-  const [open, setOpen] = useState<'cable' | 'custom' | 'bridge' | null>(null);
+  const [open, setOpen] = useState<'cable' | 'custom' | 'bridge' | 'xaxis' | null>(null);
   const content = useMemo(() => plotContent(doc, model), [doc, model]);
   const pages = useMemo(() => (content ? layoutPlotPages({ ...content, footer: () => '' }, measure()) : []), [content]);
   const placed = content?.extras ?? [];
@@ -128,6 +129,9 @@ export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, o
           <button type="button" className="button" data-testid="venue-button" onClick={() => setVenueOpen(true)}>
             {venueButtonLabel(doc.underlay)}
           </button>
+          <button type="button" className="button" data-testid="x-axis-button" onClick={() => setOpen('xaxis')}>
+            {xAxisButtonLabel(doc.job)}
+          </button>
           <button type="button" className="button" data-testid="cable-picks-button" onClick={() => setOpen('cable')}>
             {pointsButtonLabel('Auto cable picks', doc.cablePicks.length + doc.cablePicks.filter((p) => p.mirror).length)}
           </button>
@@ -200,6 +204,7 @@ export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, o
       {open === 'bridge' ? (
         <CableBridgesDialog xAxis={xAxisOf(doc.job)} bridges={doc.cableBridges} placed={bridgePlots} symbolValues={doc.symbolValues} otherLabels={otherLabels} locked={locked} onChange={onCableBridges} onClose={() => setOpen(null)} />
       ) : null}
+      {open === 'xaxis' ? <XAxisDialog job={doc.job} locked={locked} onJob={onJob} onClose={() => setOpen(null)} /> : null}
       {venueOpen ? <VenueDialog underlay={doc.underlay} locked={locked} onUnderlay={onUnderlay} onLayer={onLayer} onClose={() => setVenueOpen(false)} /> : null}
     </section>
   );

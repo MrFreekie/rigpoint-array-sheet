@@ -120,14 +120,15 @@ describe('every output agrees', () => {
 
   it('says where the figures are measured from on the plot, key and summary', () => {
     const plot = texts(on).join(' ');
-    expect(plot).toContain('X/Y are measured from DSE (Soundvision Y = 4.50 m).');
+    expect(plot).toContain('X/Y are measured from DSE.');
+    expect(plot).not.toContain('Soundvision Y =');
     expect(plot).toContain('DSE: Y = 0');
     expect(plot).toContain('Soundvision origin: centre of the stage edge');
     expect(texts(off).join(' ')).not.toContain('DSE');
     const shown = texts(docWith({ ...AXIS, xAxisOrigin: false })).join(' ');
     expect(shown).toContain('The X/Y values are measured from Soundvision origin');
     expect(shown).not.toContain('Y = 0');
-    expect(riggingFootnotes(false, false, [], [], xAxisOf(on.job))[0]).toBe('X and Y are measured from DSE (Soundvision Y = 4.50 m). Z is from the Soundvision origin, with no build level offset taken off. In the pickup table Z is the pickup Z.');
+    expect(riggingFootnotes(false, false, [], [], xAxisOf(on.job))[0]).toBe('X and Y are measured from DSE. Z is from the Soundvision origin, with no build level offset taken off. In the pickup table Z is the pickup Z.');
     expect(riggingFootnotes(false)[0]).toContain('X, Y and Z are measured from the Soundvision origin');
   });
 

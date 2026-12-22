@@ -8,6 +8,7 @@
 // array's load or total, and the person checks it. Z is geometry only: a height at the first end and a rise to the second
 // end, so a tilt can be shown. It never changes a load.
 
+import { shiftY } from './x-axis';
 import type { Change } from './compare';
 import { canonicalCoord, checkCoord, checkCoordZ, parseCoord } from './extra-points';
 import { BRIDGE_WEIGHT_LIMIT } from './typed-limits';
@@ -534,13 +535,15 @@ export interface BridgeTable {
 /**
  * The table of the rigging summary: one row for each pickup, in the order of the plot, with the bridge it is on and its load. The load
  * ends in a star, as it is worked out from what was typed. A bridge that is not placed says why in its Bridge cell. The positions,
- * shares and additional weights of the pickups are in the cable bridge box and on the plot, not here. The Rating column is the value
+ * shares and additional weights of the pickups are in the cable bridge box and on the plot, not here. X, Y and Z are
+ * where each pickup is, worked out from what was typed, so each ends in a star; Y is counted from the added X axis when `shiftM`
+ * says so, a bridge that is not placed shows a dash, and a height nobody typed says so. The Rating column is the value
  * Settings has for the bridge's own symbol, as the table of pickups prints it, with no default word and no warning sign: a bridge load is a
  * guide and is never compared with a rating. Screen, print and PDF all use this.
  */
-export function bridgeTable(bridges: readonly BridgePlot[], symbolValues: Readonly<SymbolValues>): BridgeTable {
-  const columns = ['Point', 'Bridge', 'Load (kg*)', 'Rating (symbol, Settings)'];
-  const widthsMm = [13, 111, 27, 41];
+export function bridgeTable(bridges: readonly BridgePlot[], symbolValues: Readonly<SymbolValues>, shiftM = 0): BridgeTable {
+  const columns = ['Point', 'Bridge', 'X (m*)', 'Y (m*)', 'Z (m*)', 'Load (kg*)', 'Rating (symbol, Settings)'];
+  const widthsMm = [13, 66, 16, 16, 16, 24, 41];
   const rows = bridges.flatMap((b) => {
     // A mirror says what it is the mirror of and leaves the size to the bridge it copies. One that is not on the plot says so in capitals.
     // The plan length is in the Bridge weights table, so only the tilt of a tilted bridge is left here.
@@ -548,7 +551,9 @@ export function bridgeTable(bridges: readonly BridgePlot[], symbolValues: Readon
     const what = b.notPlaced ? bridgeOffPlotText(b.notPlaced) : mirror || bridgeTiltText(b, TYPED_MARK);
     const cell = [b.label, what].filter(Boolean).join(', ');
     const rating = symbolValue(symbolValues, b.shape);
-    return b.pickups.map((p) => ({ cells: [p.label, cell, p.load === null ? NO_WEIGHT_TEXT : `${bridgeLoadText(p.load)}${TYPED_MARK}`, rating], note: mirror }));
+    const figure = (n: number) => `${n.toFixed(2)}${TYPED_MARK}`;
+    const where = (p: BridgePickupPlot) => (p.at === null ? [NO_LENGTH_TEXT, NO_LENGTH_TEXT, NO_LENGTH_TEXT] : [figure(p.at.x), figure(shiftY(p.at.y, shiftM)), b.heightTyped && p.z !== null ? figure(p.z) : NOT_TYPED_TEXT]);
+    return b.pickups.map((p) => ({ cells: [p.label, cell, ...where(p), p.load === null ? NO_WEIGHT_TEXT : `${bridgeLoadText(p.load)}${TYPED_MARK}`, rating], note: mirror }));
   });
   return { columns, widthsMm, leftColumns: [1], rows: rows.map((r) => r.cells), notes: rows.map((r) => r.note) };
 }

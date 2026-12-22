@@ -187,13 +187,16 @@ describe('the key of the plot, in two columns', () => {
     expect(firstPageRows(content, estimateWidth)).toBeGreaterThanOrEqual(1);
   });
 
-  it('draws the pickup symbols block as the heading and four rows in the first column, each with its value and a right-aligned count', () => {
+  it('draws the pickup symbols block as the heading and four rows in the first column, each with its value and a count beside it, under Qty', () => {
     const { inKey, layout } = keyTexts('e');
     const symbols = inKey.find((o) => o.text === 'Pickup symbols')!;
     expect(symbols.x).toBe(213);
     const counts = inKey.filter((o) => /^x \d+$/.test(o.text));
     expect(counts).toHaveLength(4);
-    expect(counts.every((o) => o.align === 'right' && o.x <= 213 + 34.5)).toBe(true);
+    // One column, under its title, well short of the end of the key column.
+    const title = inKey.find((o) => o.text === 'Qty')!;
+    expect(title.y).toBeCloseTo(symbols.y);
+    expect(counts.every((o) => o.align === 'center' && o.x === title.x && o.x < 213 + 24)).toBe(true);
     expect(layout.blocks[0]).toMatchObject({ kind: 'symbols', col: 0 });
   });
 });
