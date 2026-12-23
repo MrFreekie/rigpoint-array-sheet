@@ -5,8 +5,8 @@
 import { useId, useState } from 'react';
 import { checkCartSize, defaultCartSizes, parseCartSize, sizeFor, type CartSize } from '../engine/carts';
 import { checkGrid, GRID_DEFAULT_M, GRID_MAX_M, GRID_MIN_M, gridText, parseGridM } from '../engine/grid';
-import { AMP_PREFIX_DEFAULT, AMP_PREFIX_MAX, isValidAmpPrefix } from '../engine/patch';
-import { isTypingPrefix, isValidPrefix, PREFIX_MAX, PREFIXES_DEFAULT, prefixesOf, sharedPrefixes } from '../engine/prefixes';
+import { AMP_PREFIX_MAX, isValidAmpPrefix } from '../engine/patch';
+import { isTypingPrefix, isValidPrefix, PREFIX_MAX, prefixesOf, sharedPrefixes } from '../engine/prefixes';
 import { cleanSymbolValue, DEFAULT_SYMBOL_VALUES, SHAPE_NAME, SHAPES, SYMBOL_VALUE_MAX, symbolValue, type Shape } from '../engine/markers';
 import { CART_SIZE_LIMIT, GRID_LIMIT } from '../engine/typed-limits';
 import { Dialog } from './Dialog';
@@ -132,7 +132,7 @@ function SymbolRow({ shape, value, disabled, onValue }: { shape: Shape; value: s
  * back to 10 m when the person leaves it.
  */
 /** One label prefix. A prefix is never blank: a box left blank goes back to the value it had. */
-function PrefixField({ label, value, usual, disabled, onValue }: { label: string; value: string; usual: string; disabled: boolean; onValue: (prefix: string) => void }) {
+function PrefixField({ label, value, disabled, onValue }: { label: string; value: string; disabled: boolean; onValue: (prefix: string) => void }) {
   const id = useId();
   const [text, setText] = useState(value);
   const [seen, setSeen] = useState(value);
@@ -151,7 +151,7 @@ function PrefixField({ label, value, usual, disabled, onValue }: { label: string
         disabled={disabled}
         maxLength={PREFIX_MAX}
         aria-invalid={bad}
-        aria-describedby={`${id}-hint`}
+        aria-describedby={bad ? `${id}-hint` : undefined}
         autoComplete="off"
         spellCheck={false}
         onChange={(e) => {
@@ -163,9 +163,11 @@ function PrefixField({ label, value, usual, disabled, onValue }: { label: string
           if (bad) setText(value);
         }}
       />
-      <span id={`${id}-hint`} className={bad ? 'field-error' : 'field-hint'}>
-        {bad ? `Type 1 to ${PREFIX_MAX} letters or digits.` : `Usually ${usual}. Up to ${PREFIX_MAX} letters or digits, kept as typed.`}
-      </span>
+      {bad ? (
+        <span id={`${id}-hint`} className="field-error">
+          {`Type 1 to ${PREFIX_MAX} letters or digits.`}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -185,16 +187,12 @@ function AmpPrefixField({ value, disabled, onValue }: { value: string; disabled:
         value={value}
         disabled={disabled}
         maxLength={AMP_PREFIX_MAX}
-        aria-describedby={`${id}-hint`}
         autoComplete="off"
         spellCheck={false}
         onChange={(e) => {
           if (isValidAmpPrefix(e.target.value)) onValue(e.target.value);
         }}
       />
-      <span id={`${id}-hint`} className="field-hint">
-        {`Up to ${AMP_PREFIX_MAX} letters, digits, points, hyphens and colons, such as ${AMP_PREFIX_DEFAULT} or the subnet 192.168.1.`}
-      </span>
     </div>
   );
 }
@@ -252,8 +250,7 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
         <section aria-labelledby="settings-cards">
           <h3 id="settings-cards">Cards</h3>
           <p className="field-hint">
-            Carts: how many enclosures of each type make a cart. Arrays are cut into carts of this size, from the top for a flown array and from the bottom for a stack, and a
-            new cart always starts where the type changes. Leave a type blank to keep it as one block. The cards print every other cart shaded.
+            Carts: how many enclosures of each type make a cart.
           </p>
           <div className="settings-sizes" role="group" aria-label="Boxes per cart, for each type of enclosure">
             {types.map((t) => (
@@ -274,9 +271,6 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
               <input type="checkbox" checked={doc.job.mirrorAuto} disabled={locked} onChange={(e) => onJob({ mirrorAuto: e.target.checked })} />
               <span>Copy changes to the mirror as I type</span>
             </label>
-            <span className="field-hint">
-              Feeder, way, output, plot symbols, pickup to max depth and build level offset. It replaces what the mirror has. The feeder and way of an array pickup, or of a mirrored cable pick or bridge pickup, in the motor patch are copied too, as you type them, but not its control channel. Ticking it copies nothing by itself: use Copy to mirror on a card for what is already typed.
-            </span>
           </div>
         </section>
 
@@ -287,7 +281,6 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
               <input type="checkbox" checked={doc.job.motorShow} disabled={locked} onChange={(e) => onJob({ motorShow: e.target.checked })} />
               <span>Motor patching in the rigging summary</span>
             </label>
-            <span className="field-hint">Adds a control channel (Ch), a Feeder and a Way to each pickup in the rigging summary, on screen, in print and in the PDF, and a motor patch card listing them by channel. Turning this off hides them and keeps what was typed.</span>
           </div>
         </section>
 
@@ -298,12 +291,7 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
               <input type="checkbox" checked={doc.job.ampShow} disabled={locked} onChange={(e) => onJob({ ampShow: e.target.checked })} />
               <span>Show Amp IP and Output on the cards</span>
             </label>
-            <span className="field-hint">Adds the two columns to the cards on screen. They print once something is typed in either. Turning this off hides them and keeps what was typed.</span>
           </div>
-          <p className="field-hint">
-            The Amp IP of an enclosure is a short number typed on its card, such as 12 or 1.12. This text can print in small type before it, so a card reads 192.168.1.12 and the box
-            keeps the short form. It is kept in the file. Where a row has no room for it, it is left off that row and the typed number stays whole.
-          </p>
           <div className="field">
             <label className="check-field">
               <input type="checkbox" checked={doc.job.ampIpPrefixShow} disabled={locked || !doc.job.ampShow} onChange={(e) => onJob({ ampIpPrefixShow: e.target.checked })} />
@@ -320,14 +308,12 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
               <input type="checkbox" checked={doc.job.sideLabels} disabled={locked} onChange={(e) => onJob({ sideLabels: e.target.checked })} />
               <span>Show side labels on the rigging plot</span>
             </label>
-            <span className="field-hint">Names House left, House right, Stage and Audience. Turn off for a show in the round.</span>
           </div>
           <div className="field">
             <label className="check-field">
               <input type="checkbox" checked={doc.job.showCl} disabled={locked} onChange={(e) => onJob({ showCl: e.target.checked })} />
               <span>Show CL on the plot</span>
             </label>
-            <span className="field-hint">Marks the Soundvision Y axis (X = 0) with CL at both ends and names it in the key.</span>
           </div>
           <GridField value={doc.job.gridM} disabled={locked} onValue={(gridM) => onJob({ gridM })} />
           <div className="field" role="group" aria-labelledby="settings-prefixes">
@@ -336,10 +322,10 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
             </h4>
             <span className="field-hint">The letters in front of the number of each point, on the plot, in the tables, in the DXF and in the PDF.</span>
             <div className="settings-sizes">
-              <PrefixField label="Array pickups" value={doc.job.prefixPa} usual={PREFIXES_DEFAULT.pa} disabled={locked} onValue={(prefixPa) => onJob({ prefixPa })} />
-              <PrefixField label="Auto cable picks" value={doc.job.prefixCp} usual={PREFIXES_DEFAULT.cp} disabled={locked} onValue={(prefixCp) => onJob({ prefixCp })} />
-              <PrefixField label="Cable bridges" value={doc.job.prefixCb} usual={PREFIXES_DEFAULT.cb} disabled={locked} onValue={(prefixCb) => onJob({ prefixCb })} />
-              <PrefixField label="Custom points" value={doc.job.prefixCustom} usual={PREFIXES_DEFAULT.custom} disabled={locked} onValue={(prefixCustom) => onJob({ prefixCustom })} />
+              <PrefixField label="Array pickups" value={doc.job.prefixPa} disabled={locked} onValue={(prefixPa) => onJob({ prefixPa })} />
+              <PrefixField label="Auto cable picks" value={doc.job.prefixCp} disabled={locked} onValue={(prefixCp) => onJob({ prefixCp })} />
+              <PrefixField label="Cable bridges" value={doc.job.prefixCb} disabled={locked} onValue={(prefixCb) => onJob({ prefixCb })} />
+              <PrefixField label="Custom points" value={doc.job.prefixCustom} disabled={locked} onValue={(prefixCustom) => onJob({ prefixCustom })} />
             </div>
             {sharedPrefixes(prefixesOf(doc.job)).map((s) => (
               <span key={s} className="field-error" role="status" data-testid="prefix-warning">

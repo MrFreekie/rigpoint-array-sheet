@@ -800,26 +800,35 @@ th.n {
   flex: none;
 }
 
+/* Cart sizes, label prefixes and symbols sit two to a row, each box under its name. */
 .settings-sizes {
   display: grid;
-  gap: 0.4rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 0.6rem 1rem;
   margin: 0.5rem 0;
+}
+
+/* A prefix is four characters at most: its box is the size of the others, so two fit on a phone. */
+.settings-sizes .field {
+  min-width: 0;
+}
+
+.settings-sizes .field input {
+  align-self: flex-start;
+  width: 5.5rem;
+  min-width: 0;
+  text-align: center;
 }
 
 .settings-size {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 0.75rem;
-}
-
-.settings-size label {
-  flex: 0 1 12rem;
-  min-width: 7rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
 }
 
 .settings-size input {
-  flex: 0 0 5.5rem;
   width: 5.5rem;
   min-height: var(--touch);
   padding: 0 0.5rem;

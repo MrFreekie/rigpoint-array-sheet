@@ -33,7 +33,7 @@ describe('Settings', () => {
     const out = html(d);
     for (const name of ['Array pickups', 'Auto cable picks', 'Cable bridges', 'Custom points']) expect(out).toContain(`>${name}</label>`);
     for (const v of ['PA', 'CP', 'CB', 'C']) expect(out).toContain(`value="${v}"`);
-    expect(out).toContain('Usually CB. Up to 4 letters or digits, kept as typed.');
+    expect(out).not.toContain('kept as typed');
     expect(out).not.toContain('prefix-warning');
     const same = html({ ...d, job: { ...d.job, prefixCp: 'pa' } });
     expect(same).toContain('data-testid="prefix-warning"');
@@ -44,7 +44,7 @@ describe('Settings', () => {
   it('has a Show CL on the plot tick in the plot group, ticked for a new file and cleared when the file says off', () => {
     const out = html(docOf('a'));
     expect(out).toMatch(/<input type="checkbox"[^>]*checked=""[^>]*><span>Show CL on the plot/);
-    expect(out).toContain('Marks the Soundvision Y axis (X = 0) with CL at both ends and names it in the key.');
+    expect(out).not.toContain('with CL at both ends');
     expect(out.indexOf('Show CL on the plot')).toBeGreaterThan(out.indexOf('>Rigging plot</h3>'));
     const d = docOf('a');
     expect(html({ ...d, job: { ...d.job, showCl: false } })).toMatch(/<input type="checkbox"(?![^>]*checked)[^>]*><span>Show CL on the plot/);
