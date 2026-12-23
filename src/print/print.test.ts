@@ -344,9 +344,9 @@ describe('factColumns', () => {
 describe('the Panflex line of the key', () => {
   it('is one more key line when a Panflex figure says On or Off, and not otherwise', () => {
     expect(PANFLEX_NOTE).toBe('Panflex: On = On Stage, Off = Off Stage.');
-    expect(panflexNoteFor([{ panflex: { side: 'on' } }, { panflex: null }])).toBe(PANFLEX_NOTE);
-    expect(panflexNoteFor([{ panflex: { side: 'off' } }])).toBe(PANFLEX_NOTE);
-    expect(panflexNoteFor([{ panflex: { side: null } }, { panflex: null }])).toBeNull();
+    expect(panflexNoteFor([{ panflex: [{ side: 'on' }] }, { panflex: [] }])).toBe(PANFLEX_NOTE);
+    expect(panflexNoteFor([{ panflex: [null, { side: 'off' }] }])).toBe(PANFLEX_NOTE);
+    expect(panflexNoteFor([{ panflex: [{ side: null }] }, { panflex: [null] }])).toBeNull();
     expect(panflexNoteFor([])).toBeNull();
   });
 

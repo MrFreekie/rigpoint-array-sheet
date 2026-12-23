@@ -166,6 +166,12 @@ function CardView({ content }: { content: CardContent }) {
                         <span className="pc-prefix">{parts.prefix}</span>
                         {cell}
                       </>
+                    ) : cell.includes('\n') ? (
+                      cell.split('\n').map((line, k) => (
+                        <span key={k} className="pc-line">
+                          {line}
+                        </span>
+                      ))
                     ) : (
                       cell
                     )}

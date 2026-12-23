@@ -168,20 +168,31 @@ export function layoutPocketCard(content: CardContent, measure: Measure): Laid {
     widths[left] = W - widths.reduce((a, b) => a + b, 0);
     const xs = widths.reduce<number[]>((acc, w, i) => [...acc, (acc[i] ?? 0) + w], [0]);
     const cell = (cells: string[], header: boolean, shaded = false) => {
-      if (header) ops.push({ op: 'rect', x: 0, y, w: W, h: tableRowH, fill: '#e4e4e4', stroke: null, lineWidth: 0 });
-      else if (shaded) ops.push({ op: 'rect', x: 0, y: y + 0.2, w: W, h: tableRowH - 0.2, fill: CART_SHADE, stroke: null, lineWidth: 0 });
+      // A row is as many lines high as its tallest cell, the Panflex cell of an enclosure with more than one pair. Every other cell sits in the middle.
+      const h = tableRowH * Math.max(...cells.map((c) => c.split('\n').length));
+      const middle = y + (h - tableRowH) / 2;
+      if (header) ops.push({ op: 'rect', x: 0, y, w: W, h, fill: '#e4e4e4', stroke: null, lineWidth: 0 });
+      else if (shaded) ops.push({ op: 'rect', x: 0, y: y + 0.2, w: W, h: h - 0.2, fill: CART_SHADE, stroke: null, lineWidth: 0 });
       cells.forEach((text, i) => {
         const isLeft = i === left;
         const bold = header || i === 0;
         const x0 = xs[i] ?? 0;
         const x1 = xs[i + 1] ?? W;
         const chip = header ? null : patchChip(columns[i] ?? '', text);
+        const lines = text.split('\n');
+        if (lines.length > 1) {
+          lines.forEach((line, k) => {
+            if (k > 0) ops.push({ op: 'line', x1: x0, y1: y + k * tableRowH, x2: x1, y2: y + k * tableRowH, width: 0.4, color: '#777777' });
+            ops.push(textOp((x0 + x1) / 2, y + k * tableRowH + TABLE_TEXT_Y, line, FONT_SIZES.body, { align: 'center' }));
+          });
+          return;
+        }
         if (chip) {
           const cw = mm(PATCH_CHIP.widthMm);
           const cx = (x0 + x1) / 2;
-          const top = y + (tableRowH - PATCH_CHIP.heightPt) / 2;
+          const top = y + (h - PATCH_CHIP.heightPt) / 2;
           ops.push({ op: 'rect', x: cx - cw / 2, y: top, w: cw, h: PATCH_CHIP.heightPt, fill: chip.fill, stroke: chip.outline, lineWidth: chip.outline ? mm(PATCH_CHIP.outlineMm) : 0 });
-          if (text !== '') ops.push(textOp(cx, y + TABLE_TEXT_Y, text, FONT_SIZES.body, { bold: true, align: 'center', color: chip.text }));
+          if (text !== '') ops.push(textOp(cx, middle + TABLE_TEXT_Y, text, FONT_SIZES.body, { bold: true, align: 'center', color: chip.text }));
           return;
         }
         // An Amp IP with the prefix in small type before it, when both fit the column. The prefix is the first thing to go, so the typed value is never cut.
@@ -190,18 +201,18 @@ export function layoutPocketCard(content: CardContent, measure: Measure): Laid {
           if (parts.prefix !== '') {
             const left0 = (x0 + x1) / 2 - (parts.prefixWidth + parts.gap + parts.valueWidth) / 2;
             // The two share a baseline: the smaller text starts lower by 0.8 em of the difference in size.
-            ops.push(textOp(left0, y + TABLE_TEXT_Y + 0.8 * (FONT_SIZES.body - parts.prefixSize), parts.prefix, parts.prefixSize));
-            ops.push(textOp(left0 + parts.prefixWidth + parts.gap, y + TABLE_TEXT_Y, text, FONT_SIZES.body));
+            ops.push(textOp(left0, middle + TABLE_TEXT_Y + 0.8 * (FONT_SIZES.body - parts.prefixSize), parts.prefix, parts.prefixSize));
+            ops.push(textOp(left0 + parts.prefixWidth + parts.gap, middle + TABLE_TEXT_Y, text, FONT_SIZES.body));
             return;
           }
         }
         // Type is cut with an ellipsis so it stays on one line in its column and the row keeps its height, and so is a feeder, way, Amp IP or Output typed as text.
         const shown = isLeft || (!header && isNoteColumn(columns[i] ?? '')) ? clipToWidth(text, FONT_SIZES.body, bold, x1 - x0 - 4, measure) : text;
-        ops.push(textOp(isLeft ? x0 + 2 : (x0 + x1) / 2, y + TABLE_TEXT_Y, shown, FONT_SIZES.body, { bold, align: isLeft ? 'left' : 'center' }));
+        ops.push(textOp(isLeft ? x0 + 2 : (x0 + x1) / 2, middle + TABLE_TEXT_Y, shown, FONT_SIZES.body, { bold, align: isLeft ? 'left' : 'center' }));
       });
-      ops.push({ op: 'line', x1: 0, y1: y + tableRowH, x2: W, y2: y + tableRowH, width: 0.4, color: '#777777' });
-      xs.forEach((x) => ops.push({ op: 'line', x1: x, y1: y, x2: x, y2: y + tableRowH, width: 0.4, color: '#777777' }));
-      y += tableRowH;
+      ops.push({ op: 'line', x1: 0, y1: y + h, x2: W, y2: y + h, width: 0.4, color: '#777777' });
+      xs.forEach((x) => ops.push({ op: 'line', x1: x, y1: y, x2: x, y2: y + h, width: 0.4, color: '#777777' }));
+      y += h;
     };
     ops.push({ op: 'line', x1: 0, y1: y, x2: W, y2: y, width: 0.4, color: '#777777' });
     y += TABLE_EDGE_PT;

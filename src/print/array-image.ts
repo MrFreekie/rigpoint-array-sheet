@@ -264,18 +264,29 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
   // A shaded cart fills its rows right across, Feeder and Way included, as an image has no pencil boxes to keep clear.
   const shadeTo = IMAGE_W - PAD;
   const tableRow = (cells: string[], header: boolean, shaded = false) => {
-    if (header) ops.push({ op: 'rect', x: PAD, y, w: inner, h: rowH, fill: '#e4e4e4', stroke: null, lineWidth: 0 });
-    else if (shaded) ops.push({ op: 'rect', x: PAD, y: y + 1, w: shadeTo - PAD, h: rowH - 1, fill: CART_SHADE, stroke: null, lineWidth: 0 });
+    // As many lines high as the tallest cell, the Panflex cell of an enclosure with more than one pair. Every other cell sits in the middle.
+    const height = rowH * Math.max(...cells.map((c) => c.split('\n').length));
+    const middle = y + (height - rowH) / 2;
+    if (header) ops.push({ op: 'rect', x: PAD, y, w: inner, h: height, fill: '#e4e4e4', stroke: null, lineWidth: 0 });
+    else if (shaded) ops.push({ op: 'rect', x: PAD, y: y + 1, w: shadeTo - PAD, h: height - 1, fill: CART_SHADE, stroke: null, lineWidth: 0 });
     cells.forEach((cell, i) => {
       const left = i === typeIndex;
       const x0 = xs[i] ?? PAD;
       const x1 = xs[i + 1] ?? IMAGE_W - PAD;
       const chip = header ? null : patchChip(content.columns[i] ?? '', cell);
+      const lines = cell.split('\n');
+      if (lines.length > 1) {
+        lines.forEach((line, k) => {
+          if (k > 0) ops.push({ op: 'line', x1: x0, y1: y + k * rowH, x2: x1, y2: y + k * rowH, width: 1, color: '#777' });
+          text(line, 14, { x: (x0 + x1) / 2, align: 'center', yy: y + k * rowH + tableTextY });
+        });
+        return;
+      }
       if (chip) {
         const w = Math.round(PATCH_CHIP.widthMm * pxPerMm);
         const h = Math.round((PATCH_CHIP.heightPt / 10.546875) * rowH);
-        ops.push({ op: 'rect', x: (x0 + x1) / 2 - w / 2, y: y + (rowH - h) / 2, w, h, fill: chip.fill, stroke: chip.outline, lineWidth: chip.outline ? 1.5 : 0 });
-        if (cell !== '') text(cell, 14, { bold: true, color: chip.text, x: (x0 + x1) / 2, align: 'center', yy: y + tableTextY });
+        ops.push({ op: 'rect', x: (x0 + x1) / 2 - w / 2, y: y + (height - h) / 2, w, h, fill: chip.fill, stroke: chip.outline, lineWidth: chip.outline ? 1.5 : 0 });
+        if (cell !== '') text(cell, 14, { bold: true, color: chip.text, x: (x0 + x1) / 2, align: 'center', yy: middle + tableTextY });
         return;
       }
       const bold = header || i === 0;
@@ -284,15 +295,15 @@ export function layoutCardImage(content: CardContent, options: ImageOptions, mea
         const parts = ampIpParts(cell, content.ampPrefix, x1 - x0, 14, measure);
         if (parts.prefix !== '') {
           const left0 = (x0 + x1) / 2 - (parts.prefixWidth + parts.gap + parts.valueWidth) / 2;
-          text(parts.prefix, parts.prefixSize, { x: left0, align: 'left', yy: y + tableTextY + 0.8 * (14 - parts.prefixSize) });
-          text(cell, 14, { x: left0 + parts.prefixWidth + parts.gap, align: 'left', yy: y + tableTextY });
+          text(parts.prefix, parts.prefixSize, { x: left0, align: 'left', yy: middle + tableTextY + 0.8 * (14 - parts.prefixSize) });
+          text(cell, 14, { x: left0 + parts.prefixWidth + parts.gap, align: 'left', yy: middle + tableTextY });
           return;
         }
       }
-      text(left || (!header && isNoteColumn(content.columns[i] ?? '')) ? clipToWidth(cell, 14, bold, x1 - x0 - 16, measure) : cell, 14, { bold, x: left ? x0 + 8 : (x0 + x1) / 2, align: left ? 'left' : 'center', yy: y + tableTextY });
+      text(left || (!header && isNoteColumn(content.columns[i] ?? '')) ? clipToWidth(cell, 14, bold, x1 - x0 - 16, measure) : cell, 14, { bold, x: left ? x0 + 8 : (x0 + x1) / 2, align: left ? 'left' : 'center', yy: middle + tableTextY });
     });
-    ops.push({ op: 'line', x1: PAD, y1: y + rowH, x2: IMAGE_W - PAD, y2: y + rowH, width: header ? 2 : 1, color: header ? '#000' : '#777' });
-    y += rowH;
+    ops.push({ op: 'line', x1: PAD, y1: y + height, x2: IMAGE_W - PAD, y2: y + height, width: header ? 2 : 1, color: header ? '#000' : '#777' });
+    y += height;
   };
   tableRow(content.columns, true);
   content.rows.forEach((row, i) => tableRow(row, false, content.cartShade[i] === true));

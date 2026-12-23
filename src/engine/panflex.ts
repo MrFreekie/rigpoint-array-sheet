@@ -27,9 +27,7 @@ const PANFLEX = /^(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/;
 /** @param arrayX the array's X position as printed in the report, or null when it has none. */
 export function panflexLabel(panflex: string | null, arrayX: number | null): PanflexLabel | null {
   if (panflex === null) return null;
-  const [pair = '', ...others] = panflex.split(' | ');
-  if (others.some((other) => other !== pair)) return null;
-  const m = PANFLEX.exec(pair);
+  const m = PANFLEX.exec(panflex);
   if (!m) return null;
   const first = Number(m[1]);
   const second = Number(m[2]);

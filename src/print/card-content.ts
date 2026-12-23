@@ -4,7 +4,7 @@
 import { cartsShort, cartsText, systemCarts, type CartCount } from '../engine/carts';
 import { pickupSpacing, type Pt2 } from '../engine/plot';
 import { AMP_COLUMNS, ampIpOf, cleanPatch, isPatchColumn, isPatchDigit, PATCH_COLOURS, PATCH_COLUMNS, type PatchColour } from '../engine/patch';
-import type { ArrayWeights } from '../engine/sheet';
+import type { ArrayWeights, FlySheetColumn } from '../engine/sheet';
 import { enclosureLabel, pickupName } from '../engine/types';
 import { approvalOf } from '../files/approval';
 import { type Doc, type Status } from '../files/doc';
@@ -110,8 +110,18 @@ export const KEY_GAP_BETWEEN_MM = 1;
 export const PANFLEX_NOTE = 'Panflex: On = On Stage, Off = Off Stage.';
 
 /** The Panflex line of the key, one more key line: only when a Panflex figure of the table says On or Off. The screen card and every printed card use it. */
-export const panflexNoteFor = (rows: readonly { panflex: { side: 'on' | 'off' | null } | null }[]): string | null =>
-  rows.some((r) => r.panflex?.side) ? PANFLEX_NOTE : null;
+export const panflexNoteFor = (rows: readonly { panflex: readonly ({ side: 'on' | 'off' | null } | null)[] }[]): string | null =>
+  rows.some((r) => r.panflex.some((p) => p?.side)) ? PANFLEX_NOTE : null;
+
+/** The lines of the Panflex cell of one enclosure, one for each pair: its figure, or the pair as printed when no figure can be made. `unknown` follows a figure whose side cannot be told. */
+export function panflexLines(row: Pick<FlySheetColumn['rows'][number], 'panflex' | 'panflexPrinted'>, unknown: string): string[] {
+  const printed = row.panflexPrinted?.split(' | ') ?? [];
+  if (printed.length === 0) return [NOT_STATED];
+  return printed.map((pair, i) => {
+    const label = row.panflex[i];
+    return label ? `${label.text}${label.sideUnknown ? unknown : ''}` : pair;
+  });
+}
 
 /**
  * The weight row of a card: the total array weight as the Soundvision report states it, and nothing else, a dash when the report does
@@ -234,9 +244,6 @@ const FIXATION_NAME_MAX = 12;
  */
 export const CARD_TABLE_WIDTHS_MM: Readonly<Record<string, number>> = { '#': 6, 'Col #': 12, 'Row #': 12, Panflex: 11, Angle: 9, Feeder: 12, Way: 12, 'Amp IP': 11, Output: 10 };
 
-/** The Panflex column when it holds two pairs that differ, printed as the report states them, such as 35/45 | 55/35. It takes its extra room from Type, which in the very widest table (Col #, Amp IP and Output) is left 11 mm. */
-const PANFLEX_PAIRS_MM = 16;
-
 /** The size of the Amp IP prefix, in points, against 7 pt for the typed Amp IP, and the gap between the two. The PNG scales both. */
 export const AMP_PREFIX_PT = 5;
 const AMP_PREFIX_GAP_PT = 0.5;
@@ -251,12 +258,11 @@ function prefixWidthMm(prefix: string): number {
 }
 
 /**
- * The column widths of one table. Panflex is wider when a row prints two pairs that differ. The Amp IP column is wider by the width of the prefix when the table has room to spare: Type is never
+ * The column widths of one table. The Amp IP column is wider by the width of the prefix when the table has room to spare: Type is never
  * taken below TYPE_KEEP_MM, so a table that is already full keeps the base width and the prefix is left off the rows it does not fit.
  */
-export function cardTableWidthsMm(columns: readonly string[], prefix: string, rows: readonly (readonly string[])[] = []): Readonly<Record<string, number>> {
-  const panflex = columns.indexOf('Panflex');
-  const base = panflex >= 0 && rows.some((r) => r[panflex]?.includes(' | ')) ? { ...CARD_TABLE_WIDTHS_MM, Panflex: PANFLEX_PAIRS_MM } : CARD_TABLE_WIDTHS_MM;
+export function cardTableWidthsMm(columns: readonly string[], prefix: string): Readonly<Record<string, number>> {
+  const base = CARD_TABLE_WIDTHS_MM;
   if (prefix === '' || !columns.includes('Amp IP')) return base;
   const others = columns.reduce((n, c) => n + (base[c] ?? 0), 0);
   const spare = Math.max(0, CARD_W_MM - others - TYPE_KEEP_MM);
@@ -378,7 +384,7 @@ export function cardContent(entry: SheetEntry, ctx: CardContext): CardContent {
   const rows = c.rows.map((r, i) => [
     enclosureLabel(r),
     r.type,
-    ...(hasPanflex ? [r.panflex ? `${r.panflex.text}${r.panflex.sideUnknown ? '?' : ''}` : (r.panflexPrinted ?? NOT_STATED)] : []),
+    ...(hasPanflex ? [panflexLines(r, '?').join('\n')] : []),
     ...(hasAngles ? [num(r.angle)] : []),
     cleanPatch(entry.patch[i]?.feeder ?? ''),
     cleanPatch(entry.patch[i]?.way ?? ''),
@@ -398,7 +404,7 @@ export function cardContent(entry: SheetEntry, ctx: CardContext): CardContent {
     warnings: c.warnings.map((w) => ({ ...w })),
     columns,
     rows,
-    widthsMm: cardTableWidthsMm(columns, entry.ampColumns ? entry.ampPrefix : '', rows),
+    widthsMm: cardTableWidthsMm(columns, entry.ampColumns ? entry.ampPrefix : ''),
     ampPrefix: entry.ampColumns ? entry.ampPrefix : '',
     cartShade: c.rows.map((_, i) => entry.carts.shade[i] === true),
     key: cardKey(entry.offset.value !== 0, ctx.zAxisZero, c.fixations.length > 0),

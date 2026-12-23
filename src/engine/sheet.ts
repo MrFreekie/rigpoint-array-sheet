@@ -19,7 +19,7 @@ interface SheetRow {
   type: string;
   angle: number | null;
   site: number | null;
-  panflex: PanflexLabel | null;
+  panflex: (PanflexLabel | null)[];
   /** The Panflex value as the PDF prints it, for when no label could be made. */
   panflexPrinted: string | null;
 }
@@ -85,7 +85,8 @@ export function flySheetColumn(source: ArraySource, groundOffset = 0): FlySheetC
       type: c.type,
       angle: c.angle,
       site: c.site,
-      panflex: panflexLabel(c.panflex, x),
+      // One label for each pair the report prints: an enclosure with two or four Panflex sections takes that many lines.
+      panflex: c.panflex === null ? [] : c.panflex.split(' | ').map((pair) => panflexLabel(pair, x)),
       panflexPrinted: c.panflex,
     })),
     warnings: source.warnings,

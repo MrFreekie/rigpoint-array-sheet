@@ -1,10 +1,10 @@
 // Some enclosures print two Panflex pairs, "45/45 | 45/45". The text is wide enough to start left of its
-// column heading, and it must still read as Panflex, give one label when the pairs match, and pair up
+// column heading, and it must still read as Panflex and pair up
 // with its mirror image.
 
 import { describe, expect, it } from 'vitest';
 import { renderReport, type RenderedSource } from '../testing/render-report';
-import { panflexLabel } from './panflex';
+
 import { parseSoundvision } from './parse';
 import { findMirrors } from './symmetry';
 import type { ReportDocument } from './types';
@@ -51,17 +51,6 @@ describe('two Panflex pairs on one enclosure', () => {
     const r = parseSoundvision(wideCells([source(1, 1, '45/45 | 45/45')]));
     expect(r.problems).toEqual([]);
     expect(r.report.sources[0]?.cabinets[0]).toMatchObject({ bottomZ: 8.99, panflex: '45/45 | 45/45' });
-  });
-
-  it('gives one figure when the pairs match', () => {
-    expect(panflexLabel('45/45 | 45/45', 1)?.text).toBe('90');
-    expect(panflexLabel('35/45 | 35/45', 1)?.text).toBe('80 Off');
-    expect(panflexLabel('45/35 | 45/35', 1)?.text).toBe('80 On');
-  });
-
-  it('gives no label when the pairs differ, so the card prints what the report states', () => {
-    expect(panflexLabel('35/45 | 55/35', 1)).toBeNull();
-    expect(panflexLabel('35/45 | wide', 1)).toBeNull();
   });
 
   it('pairs an array with its mirror image', () => {

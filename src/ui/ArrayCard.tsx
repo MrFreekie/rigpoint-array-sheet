@@ -10,12 +10,12 @@ import { enclosureLabel, pickupWord } from '../engine/types';
 import type { CartsOf } from '../files/doc';
 import { zAxisZeroLine } from '../print/panel-header';
 import { originShift, shiftY, type XAxis } from '../engine/x-axis';
-import { cardKey, panflexNoteFor, fixationColumns, cartFacts, fixationName, frameFacts, mirrorNoteText, motorLoadLabels, warningText, weightFacts } from '../print/card-content';
+import { cardKey, panflexLines, panflexNoteFor, fixationColumns, cartFacts, fixationName, frameFacts, mirrorNoteText, motorLoadLabels, warningText, weightFacts } from '../print/card-content';
 import { NOTES_MAX, TITLE_MAX } from '../schema/array-file';
 import { Dialog } from './Dialog';
 import { TypedInput } from './TypedInput';
 import { plain } from './plain';
-import { degrees, kg, metres, NOT_STATED, num } from './format';
+import { degrees, kg, metres, num } from './format';
 
 interface Props {
   column: FlySheetColumn;
@@ -317,8 +317,11 @@ export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset,
                   <td className={`left${band}`}>{r.type}</td>
                   {hasPanflex ? (
                     <td className={`n${band}`} title={r.panflexPrinted ? `Report: ${r.panflexPrinted}` : undefined}>
-                      {r.panflex ? r.panflex.text : r.panflexPrinted ?? NOT_STATED}
-                      {r.panflex?.sideUnknown ? ' (side not known)' : ''}
+                      {panflexLines(r, ' (side not known)').map((line, k) => (
+                        <span key={k} className="panflex-line">
+                          {line}
+                        </span>
+                      ))}
                     </td>
                   ) : null}
                   {hasAngles ? <td className={`n${band}`}>{num(r.angle)}</td> : null}

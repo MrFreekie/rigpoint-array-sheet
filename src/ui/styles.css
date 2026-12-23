@@ -1437,3 +1437,14 @@ input[type='date']:focus-within {
 /* The description of the motor patch card is a name, so it is set left. */
 [data-testid='motor-card'] .card-table .left { text-align: left; }
 [data-testid='motor-card'] .motor-chip { display: inline-block; min-width: 1.75em; border: 1px solid; font-weight: 700; }
+
+/* One Panflex figure for each pair of an enclosure, with a line between them. */
+.card-table .panflex-line {
+  display: block;
+}
+
+.card-table .panflex-line + .panflex-line {
+  border-top: 1px solid var(--line, #999);
+  margin-top: 0.2rem;
+  padding-top: 0.2rem;
+}

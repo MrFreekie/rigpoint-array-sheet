@@ -27,7 +27,7 @@ describe('flySheetColumn, report A', () => {
     });
     expect(c.rows).toHaveLength(15);
     expect(c.rows[0]?.angle).toBe(5);
-    expect(c.rows[14]?.panflex?.text).toBe('90 On');
+    expect(c.rows[14]?.panflex[0]?.text).toBe('90 On');
   });
 
   it('left out hang heights and sites', () => {
@@ -55,7 +55,7 @@ describe('flySheetColumn, report B', () => {
     expect(c.rows.map((r) => [r.number, r.type, r.angle])).toEqual([
       [6, 'KARA II', 4], [5, 'KARA II', 2], [4, 'KARA II', 10], [3, 'KARA II', 0], [2, 'SB18', null], [1, 'SB18', null],
     ]);
-    expect(c.rows[4]?.panflex).toBeNull();
+    expect(c.rows[4]?.panflex).toEqual([]);
   });
 });
 

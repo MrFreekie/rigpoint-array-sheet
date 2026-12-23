@@ -360,6 +360,30 @@
   background: #ebebeb;
 }
 
+/* One figure for each Panflex pair, each the height of a table row (10.546875 pt, as ROW_PT), with a line between them right across the cell.
+   The height takes in the line's own border, and the last one leaves room for the border of the row. */
+.pc-table .pc-line {
+  display: block;
+  box-sizing: border-box;
+  height: 10.546875pt;
+  margin: 0 -0.8mm;
+  line-height: calc(10.546875pt - 0.15mm);
+  overflow: hidden;
+}
+
+.pc-table .pc-line + .pc-line {
+  border-top: 0.15mm solid #777;
+}
+
+.pc-table .pc-line:first-child {
+  margin-top: -0.25mm;
+}
+
+.pc-table .pc-line:last-child {
+  height: calc(10.546875pt - 0.15mm);
+  margin-bottom: -0.25mm;
+}
+
 .pc-table td.pc-no {
   font-weight: 700;
 }
