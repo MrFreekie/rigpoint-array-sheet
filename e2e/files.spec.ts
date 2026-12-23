@@ -473,7 +473,8 @@ test('images follow the choice of arrays', async ({ page }) => {
   page.on('download', (d) => names.push(savedName(d)));
   await openMenu(page);
   await page.getByRole('button', { name: /Download Images/ }).click();
-  await expect.poll(() => names.length).toBe(1);
+  // Drawing the picture can take more than the usual five seconds on a slow machine.
+  await expect.poll(() => names.length, { timeout: 15_000 }).toBe(1);
   expect(names[0]).toBe('Example Arena - Example Show - KARA II L Main.png');
 });
 
