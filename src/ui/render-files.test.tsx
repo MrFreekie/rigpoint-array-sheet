@@ -23,7 +23,7 @@ describe('JobForm status and revision', () => {
   it('disables every field of a locked file', () => {
     const html = renderToStaticMarkup(<JobForm doc={doc()} locked onJob={noop} onStatus={noop} onRevision={noop} onApproval={noop} />);
     // The origin note, the side labels and the ground offset moved out of this form, and the show notes have their own panel.
-    expect(html.match(/disabled=""/g)).toHaveLength(10);
+    expect(html.match(/disabled=""/g)).toHaveLength(9);
   });
 
   it('offers a name and a date for the approval, with no hint under them', () => {

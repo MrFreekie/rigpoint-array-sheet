@@ -2,6 +2,7 @@
 // the cable pick, custom point or bridge pickup they belong to, so a value follows its point and not its number.
 
 import { NO_MOTOR, typedMotor, withArray, withSide, type Motor, type MotorField, type MotorRef } from '../engine/motor-patch';
+import type { BridgePickup } from '../engine/cable-bridges';
 import { mirrorChange } from './mirror-copy';
 import type { Doc } from './doc';
 
@@ -41,7 +42,14 @@ export function withMotor(doc: Doc, ref: MotorRef, field: MotorField, value: str
       return { ...doc, cablePicks: doc.cablePicks.map((p, i) => (i === ref.i ? patched(p, own(ref.twin), field, value) : p)) };
     case 'custom':
       return { ...doc, customPoints: doc.customPoints.map((p, i) => (i === ref.i ? patched(p, 'motor', field, value) : p)) };
-    case 'bridge':
-      return { ...doc, cableBridges: doc.cableBridges.map((b, i) => (i === ref.i ? { ...b, pickups: b.pickups.map((p, k) => (k === ref.pickup ? patched(p, own(ref.twin), field, value) : p)) } : b)) };
+    case 'bridge': {
+      // With the mirror tick on, the twin of a mirrored bridge takes the feeder and way of the matching pickup, as an array does.
+      const both = doc.job.mirrorAuto && field !== 'channel' && doc.cableBridges[ref.i]?.mirror === true;
+      const typed = (p: BridgePickup) => {
+        const next = patched(p, own(ref.twin), field, value);
+        return both ? patched(next, own(!ref.twin), field, value) : next;
+      };
+      return { ...doc, cableBridges: doc.cableBridges.map((b, i) => (i === ref.i ? { ...b, pickups: b.pickups.map((p, k) => (k === ref.pickup ? typed(p) : p)) } : b)) };
+    }
   }
 }

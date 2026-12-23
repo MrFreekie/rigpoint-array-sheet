@@ -113,7 +113,7 @@ export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, o
       )}
       <div className="plot-controls" data-testid="plot-controls">
         <label className="field">
-          <span>Origin (P0)</span>
+          <span>Soundvision Origin (P0)</span>
           <input
             type="text"
             value={doc.job.origin}
@@ -124,6 +124,18 @@ export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, o
             autoComplete="off"
           />
           <span className="field-hint">Where the Soundvision origin is. Printed on the rigging plot.</span>
+        </label>
+        <label className="field">
+          <span>Soundvision Z zero</span>
+          <input
+            type="text"
+            value={doc.job.zAxisZero}
+            disabled={locked}
+            onChange={(e) => onJob({ zAxisZero: e.target.value })}
+            placeholder="e.g. Arena floor"
+            autoComplete="off"
+          />
+          <span className="field-hint">What the Soundvision height zero is. Printed on the cards and the rigging summary.</span>
         </label>
         <div className="plot-venue">
           <button type="button" className="button" data-testid="venue-button" onClick={() => setVenueOpen(true)}>

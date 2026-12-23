@@ -13,8 +13,6 @@ import { showName } from './panel-header';
 import { REPLACED_LINE } from './small-print';
 import { extraPointsOf, pointLabelOf, pointRowsOf } from './plot-input';
 
-/** Rows on one card, so that each stays a pocket card at full size. */
-const MOTOR_CARD_ROWS = 18;
 const COLUMNS = ['Ch', 'Point', 'Description', 'Feeder', 'Way'];
 const WIDTHS_MM = { Ch: 11, Point: 11, Feeder: 12, Way: 12 };
 
@@ -42,7 +40,10 @@ function patchPoints(doc: Doc, model: SheetModel, sources: ReadonlySet<number>):
   return [...arrays, ...points, ...bridges];
 }
 
-/** The motor patch cards, or none with the Settings tick off or no point to list. Points with no channel come last, in point order. */
+/**
+ * The motor patch card, or none with the Settings tick off or no point to list. Points with no channel come last, in point order.
+ * It is one card however long: a list too tall for a quarter page takes a long column, as a tall array card does (planPages).
+ */
 export function motorCards(doc: Doc, model: SheetModel, sources: ReadonlySet<number>): CardContent[] {
   if (!doc.job.motorShow) return [];
   const rows = patchPoints(doc, model, sources)
@@ -50,13 +51,11 @@ export function motorCards(doc: Doc, model: SheetModel, sources: ReadonlySet<num
     // sort is stable, so blank channels and equal ones keep the point order.
     .sort((a, b) => Number(!a.motor.channel) - Number(!b.motor.channel) || byChannel.compare(a.motor.channel ?? '', b.motor.channel ?? ''))
     .map((p) => [p.motor.channel ?? NOT_STATED, p.point || NOT_STATED, p.description, p.motor.feeder, p.motor.way]);
-  const head = cardHead(cardContext(doc, showName(doc)));
-  const count = Math.ceil(rows.length / MOTOR_CARD_ROWS);
-  return Array.from({ length: count }, (_, n) => {
-    const own = rows.slice(n * MOTOR_CARD_ROWS, (n + 1) * MOTOR_CARD_ROWS);
-    return {
-      title: count === 1 ? 'Motor patch' : `Motor patch ${n + 1} of ${count}`,
-      ...head,
+  if (rows.length === 0) return [];
+  return [
+    {
+      title: 'Motor patch',
+      ...cardHead(cardContext(doc, showName(doc))),
       zAxisZero: null,
       replacedNote: doc.replaced ? REPLACED_LINE : null,
       note: null,
@@ -65,12 +64,12 @@ export function motorCards(doc: Doc, model: SheetModel, sources: ReadonlySet<num
       fixationColumns: [],
       warnings: [],
       columns: COLUMNS,
-      rows: own,
+      rows,
       widthsMm: WIDTHS_MM,
       ampPrefix: '',
-      cartShade: own.map(() => false),
+      cartShade: rows.map(() => false),
       key: '',
       panflexNote: null,
-    };
-  });
+    },
+  ];
 }

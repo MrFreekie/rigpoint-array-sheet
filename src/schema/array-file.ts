@@ -234,7 +234,7 @@ export const ArrayFileSchema = z
       engineer: text('Engineer'),
       company: text('Company'),
       z_axis_zero: text('Soundvision Z zero'),
-      origin: text('Origin (P0)', ORIGIN_MAX),
+      origin: text('Soundvision Origin (P0)', ORIGIN_MAX),
       side_labels: z.boolean({ error: 'Side labels must be true or false' }),
       grid_m: z.number({ error: 'Grid size must be a number' }).min(GRID_MIN_M, { error: `Grid size must be at least ${GRID_MIN_M} m` }).max(GRID_MAX_M, { error: `Grid size must be at most ${GRID_MAX_M} m` }),
       notes: lines('Show notes', SHOW_NOTES_MAX),

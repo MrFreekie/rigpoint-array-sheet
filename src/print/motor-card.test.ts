@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { estimateWidth } from './array-image';
+import { planPages } from './layout';
+import { layoutPocketCard, ptToPx } from './pdf-layout';
 import { newCableBridge } from '../engine/cable-bridges';
 import { newCustomPoint } from '../engine/extra-points';
 import type { MotorRef } from '../engine/motor-patch';
@@ -52,13 +55,16 @@ describe('the motor patch card', () => {
     expect(cards({ ...d, job: { ...d.job, motorShow: false } })).toEqual([]);
   });
 
-  it('runs a long list onto more cards, numbered', () => {
+  it('keeps a long list on one card, which takes a long column at full size once it outgrows a quarter page', () => {
     let d = sample();
-    d = withCustomPoints(d, Array.from({ length: 20 }, (_, i) => ({ ...newCustomPoint(), x: String(i), y: '2' })));
+    d = withCustomPoints(d, Array.from({ length: 30 }, (_, i) => ({ ...newCustomPoint(), x: String(i), y: '2' })));
     const all = cards(d);
-    expect(all.length).toBeGreaterThan(1);
-    expect(all.map((c) => c.title)).toEqual(all.map((_, i) => `Motor patch ${i + 1} of ${all.length}`));
-    expect(all.flatMap((c) => c.rows)).toHaveLength(26);
+    expect(all.map((c) => c.title)).toEqual(['Motor patch']);
+    expect(all[0]!.rows).toHaveLength(36);
+    const heightPx = ptToPx(layoutPocketCard(all[0]!, estimateWidth).height);
+    const plan = planPages([{ item: all[0]!, heightPx }]);
+    expect(plan.map((p) => p.kind)).toEqual(['long']);
+    expect(plan[0]!.cards[0]!.scale).toBe(1);
   });
 
   it('is printed in the PDF after the array cards', async () => {

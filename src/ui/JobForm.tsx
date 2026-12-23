@@ -43,17 +43,6 @@ export function JobForm({ doc, locked, onJob, onStatus, onRevision, onApproval }
           <span>Company</span>
           <input type="text" value={doc.job.company} disabled={locked} onChange={(e) => onJob({ company: e.target.value })} autoComplete="off" />
         </label>
-        <label className="field span-2">
-          <span>Soundvision Z zero</span>
-          <input
-            type="text"
-            value={doc.job.zAxisZero}
-            disabled={locked}
-            onChange={(e) => onJob({ zAxisZero: e.target.value })}
-            placeholder="e.g. Arena floor"
-            autoComplete="off"
-          />
-        </label>
         <label className="field">
           <span>Status</span>
           <select value={doc.status} disabled={locked} onChange={(e) => onStatus(e.target.value as Status)}>

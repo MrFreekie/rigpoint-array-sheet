@@ -20,7 +20,7 @@ const FIELD_NAMES: Record<string, string> = {
   engineer: 'System engineer',
   company: 'Company',
   z_axis_zero: 'Soundvision Z zero',
-  origin: 'Origin (P0)',
+  origin: 'Soundvision Origin (P0)',
   side_labels: 'Side labels',
   grid_m: 'Grid size',
   notes: 'Notes',

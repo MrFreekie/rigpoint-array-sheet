@@ -93,3 +93,26 @@ describe('the motor patch', () => {
     expect(t.rows).toEqual([['PA1', '', 'A', '2'], ['PA2', '', '', '']]);
   });
 });
+
+describe('a mirrored cable bridge', () => {
+  const bridged = (mirrorAuto: boolean, mirror = true): Doc => {
+    const d = withCableBridges(newDoc(parseFixture('a'), 'a.pdf'), [{ ...newCableBridge(), x: '-5', y: '8', length: '10', mirror }]);
+    return { ...d, job: { ...d.job, motorShow: true, mirrorAuto } };
+  };
+  const at = (twin: boolean): MotorRef => ({ kind: 'bridge', i: 0, pickup: 1, twin });
+
+  it('copies feeder and way to the matching pickup of the other side as typed, both ways, but not the channel', () => {
+    let d = withMotor(bridged(true), at(false), 'feeder', 'MC1');
+    d = withMotor(d, at(true), 'way', '4');
+    d = withMotor(d, at(false), 'channel', '7');
+    expect(motorOf(d, at(true))).toEqual({ feeder: 'MC1', way: '4' });
+    expect(motorOf(d, at(false))).toEqual({ feeder: 'MC1', way: '4', channel: '7' });
+    expect(motorOf(withMotor(d, at(false), 'feeder', ''), at(true)).feeder).toBe('');
+  });
+
+  it('copies nothing with the tick off, or when the bridge is not mirrored', () => {
+    for (const d of [bridged(false), bridged(true, false)]) {
+      expect(motorOf(withMotor(d, at(false), 'feeder', 'MC1'), at(true)).feeder).toBe('');
+    }
+  });
+});

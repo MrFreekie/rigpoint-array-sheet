@@ -1,4 +1,16 @@
-import { isLeftColumn, type CardContent } from '../print/card-content';
+import { isLeftColumn, patchChip, type CardContent } from '../print/card-content';
+
+/** A feeder or way that is a single digit in its colour, as on the printed card. Anything else is plain, and a blank stays blank. */
+function Cell({ column, text }: { column: string; text: string }) {
+  const chip = text === '' ? null : patchChip(column, text);
+  return chip ? (
+    <span className="motor-chip" style={{ backgroundColor: chip.fill, color: chip.text, borderColor: chip.outline ?? chip.fill }} title={chip.name}>
+      {text}
+    </span>
+  ) : (
+    <>{text}</>
+  );
+}
 
 /** The motor patch card on screen: what its printed card and image say. The boxes are typed in the rigging summary, not here. */
 export function MotorCard({ content, onImage, onShare }: { content: CardContent; onImage: () => void; onShare?: (() => void) | undefined }) {
@@ -35,7 +47,7 @@ export function MotorCard({ content, onImage, onShare }: { content: CardContent;
               <tr key={i}>
                 {row.map((cell, j) => (
                   <td key={j} className={isLeftColumn(content.columns[j] ?? '') ? 'left' : 'n'}>
-                    {cell}
+                    <Cell column={content.columns[j] ?? ''} text={cell} />
                   </td>
                 ))}
               </tr>
