@@ -133,6 +133,14 @@ describe('a report that names its pickups left and right', () => {
     const messages = read([moving]).problems.map((p) => p.message);
     expect(messages).toEqual(['The enclosure table has no "Angle" column. Check this against the PDF.']);
   });
+
+  it('does not ask for it on an L2 array, which has no angle to set', () => {
+    const rows = (...types: string[]) => types.map((type, i) => ({ ...row(i + 1, -10 * i, 10 - i, 9 - i), type }));
+    const l2 = (types: string[]) => hang(1, 'Hang A', { cabinets: rows(...types), topSite: 0, bottomSite: -10 * (types.length - 1) });
+    expect(read([l2(['L2', 'L2D'])]).problems).toEqual([]);
+    // Another box in the table has angles of its own, so their column is still asked for.
+    expect(read([l2(['L2', 'KARA'])]).problems.length).toBe(1);
+  });
 });
 
 describe('mirrors of arrays whose pickups are named left and right', () => {

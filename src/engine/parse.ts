@@ -542,10 +542,15 @@ function sameSiteAsAbove(src: ArraySource, site: number): boolean {
 }
 
 /** True when every row has the same site, as in a rigid array, so the table having no Angle column loses nothing. */
-/** A flown array of several boxes at different sites should print its angles. Boxes that all share one site have none to print. */
+/**
+ * A flown array of several boxes at different sites should print its angles. Boxes that all share one site have none to print, and nor
+ * do L2 and L2D, which have no angle to set (owner's ruling, 2026-12-23), so the report gives their table no Angle column.
+ */
 export function needsAngleColumn(src: ArraySource): boolean {
-  return src.mounting === 'flown' && src.cabinets.length > 1 && !allSameSite(src);
+  return src.mounting === 'flown' && src.cabinets.length > 1 && !allSameSite(src) && !src.cabinets.every((c) => NO_ANGLE_TYPE.test(c.type));
 }
+
+const NO_ANGLE_TYPE = /^L2D?$/;
 
 function allSameSite(src: ArraySource): boolean {
   const first = src.cabinets[0]?.site;
