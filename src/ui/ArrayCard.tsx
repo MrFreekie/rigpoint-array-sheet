@@ -5,7 +5,7 @@ import { checkDepth } from '../engine/depth';
 import { checkExtra, type ExtraText } from '../engine/extra-weight';
 import { ADDITIONAL_WEIGHT_LIMIT, DEPTH_LIMIT, OFFSET_LIMIT } from '../engine/typed-limits';
 import { SHAPE_NAME, SHAPES, symbolValue, type Marker, type MarkerPair, type PickupSide, type Shape, type SymbolValues } from '../engine/markers';
-import { AMP_IP_TYPING_MAX, AMP_OUTPUTS, ampIpMessage, checkAmpIp, cleanAmpIp, cleanPatch, isAmpOutput, isPatchDigit, PATCH_COLOURS, PATCH_MAX, typedAmpIp, typedPatch, type AmpOutput, type PatchField, type PatchRow, type PatchValue } from '../engine/patch';
+import { AMP_IP_TYPING_MAX, AMP_OUTPUTS, ampIpMessage, checkAmpIp, cleanAmpIp, cleanPatch, hasNoWay, isAmpOutput, isPatchDigit, PATCH_COLOURS, PATCH_MAX, typedAmpIp, typedPatch, type AmpOutput, type PatchField, type PatchRow, type PatchValue } from '../engine/patch';
 import { enclosureLabel, pickupWord } from '../engine/types';
 import type { CartsOf } from '../files/doc';
 import { zAxisZeroLine } from '../print/panel-header';
@@ -96,6 +96,7 @@ export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset,
   const hasStackRows = c.rows.some((r) => r.row !== null);
   const hasAngles = c.rows.some((r) => r.angle !== null);
   const hasPanflex = c.rows.some((r) => r.panflexPrinted !== null);
+  const noWay = hasNoWay(c.rows.map((r) => r.type));
   // Every other cart is banded on screen as it is shaded in print, counted from the top, the first one plain.
   const shade = cartShade(carts.breaks, c.rows.length);
   // The refused Amp IPs, one line each, listed under the table. A start such as 12. waits until the person leaves its box.
@@ -274,7 +275,7 @@ export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset,
                 {hasPanflex ? <th scope="col">Panflex</th> : null}
                 {hasAngles ? <th scope="col">Angle</th> : null}
                 <th scope="col">Feeder</th>
-                <th scope="col">Way</th>
+                {noWay ? null : <th scope="col">Way</th>}
                 {ampShow ? (
                   <>
                     <th scope="col">Amp IP</th>
@@ -325,7 +326,7 @@ export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset,
                     </td>
                   ) : null}
                   {hasAngles ? <td className={`n${band}`}>{num(r.angle)}</td> : null}
-                  {(['feeder', 'way'] as const).map((field) => (
+                  {(noWay ? (['feeder'] as const) : (['feeder', 'way'] as const)).map((field) => (
                     <td key={field} className={`patch-cell${band}`}>
                       <PatchInput
                         label={`${field === 'feeder' ? 'Feeder' : 'Way'}, enclosure ${enclosureLabel(r)} of ${c.name}`}

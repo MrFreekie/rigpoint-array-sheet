@@ -169,6 +169,13 @@ export function fitPatch(patch: readonly PatchRow[] | undefined, rows: number): 
 export const PATCH_COLUMNS = ['Feeder', 'Way'] as const;
 export const isPatchColumn = (title: string): boolean => (PATCH_COLUMNS as readonly string[]).includes(title);
 
+/**
+ * True for an array of L Series enclosures only (L1, L1D, L2, L2D), which take a feeder and no way (owner's ruling, 2026-12-23). Its
+ * table has no Way column. A way already in the file is kept, never printed.
+ */
+export const hasNoWay = (types: readonly string[]): boolean => types.length > 0 && types.every((t) => NO_WAY_TYPE.test(t));
+const NO_WAY_TYPE = /^L[12]D?$/;
+
 /** The titles of the Amp IP and Output columns. The printed cards show them only when something is typed in either. */
 export const AMP_COLUMNS = ['Amp IP', 'Output'] as const;
 /** True for every column of typed notes: Feeder, Way, Amp IP and Output. A cell of one is cut, never wrapped. */

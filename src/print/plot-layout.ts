@@ -59,7 +59,13 @@ export const MARKER_REAL_M = 0.25;
 const MARKER_MIN_MM = 2;
 /** Points above this many go on a second page. */
 export const PLOT_TABLE_ROWS = 24;
+/** A page that continues the table has tables side by side across it, each with this many rows. */
 const CONTINUED_ROWS = 40;
+const CONTINUED_TABLES = 3;
+const CONTINUED_GAP_MM = 6;
+/** The room each of those tables has over the table of the first page. It all goes to the Array column, so fewer names take two lines. */
+const CONTINUED_EXTRA_MM = (PLOT_W_MM - CONTINUED_GAP_MM * (CONTINUED_TABLES - 1)) / CONTINUED_TABLES - 71;
+const CONTINUED_PAGE_ROWS = CONTINUED_ROWS * CONTINUED_TABLES;
 /** The closest the grid lines are drawn on paper. */
 const GRID_MIN_MM = 1.5;
 /** The grid is grey round dots, so it is not read as a venue line, which is solid grey. */
@@ -543,9 +549,9 @@ export function tableNameLines(name: string, measure: Measure, widths: readonly 
   return [lines[0] as string, clipMiddle(lines.slice(1).join(' '), TABLE_PT, false, max * PT_PER_MM, measure)];
 }
 
-function tableOps(rows: readonly TableLine[], x0: number, y0: number, measure: Measure): { ops: PlotOp[]; bottom: number } {
+function tableOps(rows: readonly TableLine[], x0: number, y0: number, measure: Measure, extra = 0): { ops: PlotOp[]; bottom: number } {
   const ops: PlotOp[] = [];
-  const widths = columnWidths(rows.some((r) => r.cells[2] === 'Pullback'));
+  const widths = columnWidths(rows.some((r) => r.cells[2] === 'Pullback')).map((w, i) => (i === 1 ? w + extra : w));
   const xs = widths.reduce<number[]>((acc, w, i) => [...acc, (acc[i] ?? x0) + w], [x0]);
   const right = (i: number) => i >= 3;
   const cell = (i: number, t: string, y: number, bold: boolean) => {
@@ -556,7 +562,7 @@ function tableOps(rows: readonly TableLine[], x0: number, y0: number, measure: M
   let y = y0;
   COLUMN_HEADS.forEach((h, i) => h.forEach((t, k) => cell(i, t, y + k * TABLE_LINE_MM, true)));
   y += HEAD_MM;
-  ops.push(line(x0, y, x0 + COLUMN.w, y, 0.3, 'ink'));
+  ops.push(line(x0, y, x0 + COLUMN.w + extra, y, 0.3, 'ink'));
   for (const p of rows) {
     const names = tableNameLines(p.name, measure, widths);
     p.cells.forEach((t, i) => {
@@ -564,7 +570,7 @@ function tableOps(rows: readonly TableLine[], x0: number, y0: number, measure: M
     });
     names.forEach((n, k) => ops.push(text((xs[1] ?? 0) + 0.6, y + 0.9 + k * TABLE_LINE_MM, n, TABLE_PT)));
     y += ROW_MM + (names.length - 1) * TABLE_LINE_MM;
-    ops.push(line(x0, y, x0 + COLUMN.w, y, 0.15, 'grey'));
+    ops.push(line(x0, y, x0 + COLUMN.w + extra, y, 0.15, 'grey'));
   }
   return { ops, bottom: y };
 }
@@ -1303,12 +1309,17 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
   pages.push({ ops, plan, ratio, overflow: !fits || columnOverflow, ...(cloud ? { links: cloud.links } : {}) });
 
   // ---- Pages that continue the table ----
-  for (let i = 0; i < more.length; i += CONTINUED_ROWS) {
-    const rows = more.slice(i, i + CONTINUED_ROWS);
+  for (let i = 0; i < more.length; i += CONTINUED_PAGE_ROWS) {
     const page = pages.length;
     const cont: PlotOp[] = [...draftOps(input), ...headerOps(input, 'Rigging plot (continued)', 0, measure)];
     // Under the status line of an Issued sheet when there is one, which runs across the top of every page.
-    cont.push(...tableOps(rows, 0, plotStatusLine(input) ? FRAME.y0 : COLUMN_TOP, measure).ops);
+    // Read down the first table, then the next to its right.
+    for (let t = 0; t < CONTINUED_TABLES; t++) {
+      const rows = more.slice(i + t * CONTINUED_ROWS, i + (t + 1) * CONTINUED_ROWS);
+      if (rows.length === 0) break;
+      const x = t * (COLUMN.w + CONTINUED_EXTRA_MM + CONTINUED_GAP_MM);
+      cont.push(...tableOps(rows, x, plotStatusLine(input) ? FRAME.y0 : COLUMN_TOP, measure, CONTINUED_EXTRA_MM).ops);
+    }
     cont.push(...footerOps(input, page, measure));
     pages.push({ ops: cont, ratio: 0, overflow: false });
   }
@@ -1317,5 +1328,5 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
 
 /** How many pages the plot takes for this many rows in its table (plotRowCount). */
 export function plotPageCount(rows: number, firstRows = PLOT_TABLE_ROWS): number {
-  return 1 + Math.ceil(Math.max(0, rows - firstRows) / CONTINUED_ROWS);
+  return 1 + Math.ceil(Math.max(0, rows - firstRows) / CONTINUED_PAGE_ROWS);
 }

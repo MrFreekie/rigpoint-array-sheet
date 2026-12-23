@@ -3,7 +3,7 @@
 
 import { cartsShort, cartsText, systemCarts, type CartCount } from '../engine/carts';
 import { pickupSpacing, type Pt2 } from '../engine/plot';
-import { AMP_COLUMNS, ampIpOf, cleanPatch, isPatchColumn, isPatchDigit, PATCH_COLOURS, PATCH_COLUMNS, type PatchColour } from '../engine/patch';
+import { AMP_COLUMNS, ampIpOf, cleanPatch, hasNoWay, isPatchColumn, isPatchDigit, PATCH_COLOURS, PATCH_COLUMNS, type PatchColour } from '../engine/patch';
 import type { ArrayWeights, FlySheetColumn } from '../engine/sheet';
 import { enclosureLabel, pickupName } from '../engine/types';
 import { approvalOf } from '../files/approval';
@@ -379,16 +379,17 @@ export function cardContent(entry: SheetEntry, ctx: CardContext): CardContent {
   const hasPanflex = c.rows.some((r) => r.panflexPrinted !== null);
   const hasColumns = c.rows.some((r) => r.column !== null);
   const hasStackRows = c.rows.some((r) => r.row !== null);
-  // The feeder and the way come last, then the Amp IP and Output when the sheet has any. A blank patch is a blank cell, drawn as an empty box, never a dash, because a dash means the
+  const noWay = hasNoWay(c.rows.map((r) => r.type));
+  // The feeder and the way (an L Series array has no way) come last, then the Amp IP and Output when the sheet has any. A blank patch is a blank cell, drawn as an empty box, never a dash, because a dash means the
   // report does not state the value. The per enclosure site angle is not on the card.
-  const columns = [hasColumns ? 'Col #' : hasStackRows ? 'Row #' : '#', 'Type', ...(hasPanflex ? ['Panflex'] : []), ...(hasAngles ? ['Angle'] : []), ...PATCH_COLUMNS, ...(entry.ampColumns ? AMP_COLUMNS : [])];
+  const columns = [hasColumns ? 'Col #' : hasStackRows ? 'Row #' : '#', 'Type', ...(hasPanflex ? ['Panflex'] : []), ...(hasAngles ? ['Angle'] : []), ...PATCH_COLUMNS.filter((title) => !(noWay && title === 'Way')), ...(entry.ampColumns ? AMP_COLUMNS : [])];
   const rows = c.rows.map((r, i) => [
     enclosureLabel(r),
     r.type,
     ...(hasPanflex ? [panflexLines(r, '?').join('\n')] : []),
     ...(hasAngles ? [num(r.angle)] : []),
     cleanPatch(entry.patch[i]?.feeder ?? ''),
-    cleanPatch(entry.patch[i]?.way ?? ''),
+    ...(noWay ? [] : [cleanPatch(entry.patch[i]?.way ?? '')]),
     // The Amp IP and Output columns, when the sheet has any. A refused Amp IP and a blank Output are empty cells: no chip, no dash.
     ...(entry.ampColumns ? [ampIpOf(entry.patch[i]?.ip ?? ''), entry.patch[i]?.output ?? ''] : []),
   ]);

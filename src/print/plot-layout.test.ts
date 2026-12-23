@@ -535,6 +535,26 @@ describe('the plot page', () => {
     expect(t).toContain('footer 0');
   });
 
+  it('fills the width of a continued page with three tables before starting another page', () => {
+    const base = pages('c').content;
+    const points = (n: number) => Array.from({ length: n }, (_, i) => ({ ...base.points[i % base.points.length]!, label: `PA${i + 1}`, number: i + 1, over: false }));
+    const laid = (n: number) => layoutPlotPages({ ...base, points: points(n), footer: () => '' }, estimateWidth);
+    const out = laid(24 + 120);
+    expect(out).toHaveLength(2);
+    expect(plotPageCount(24 + 120)).toBe(2);
+    expect(plotPageCount(24 + 121)).toBe(3);
+    expect(laid(24 + 121)).toHaveLength(3);
+    const words = out[1]!.ops.filter((o): o is TextOp => o.op === 'text');
+    const heads = words.filter((o) => o.text === 'Point').map((o) => o.x);
+    expect(heads).toHaveLength(3);
+    // The rows read down the first table, then the next, and the last table ends inside the page.
+    const at = (label: string) => words.find((o) => o.text === label)!;
+    expect([at('PA25').x, at('PA65').x, at('PA105').x]).toEqual(heads);
+    expect([at('PA65').y, at('PA105').y]).toEqual([at('PA25').y, at('PA25').y]);
+    expect(at('PA144').y).toBeLessThan(PLOT_H_MM - 10);
+    for (const o of words) expect(o.x).toBeLessThanOrEqual(PLOT_W_MM);
+  });
+
   it('continues the table on a second page above 24 points, on a report whose key leaves room for 24 rows', () => {
     const base = pages('c').content;
     const many: Omit<PlotInput, 'footer'> = {

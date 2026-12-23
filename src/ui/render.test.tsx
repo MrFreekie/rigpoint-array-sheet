@@ -425,6 +425,20 @@ describe('ArrayCard delete button', () => {
   });
 });
 
+describe('ArrayCard Way column', () => {
+  it('has a Feeder and no Way on an L Series array, and both on any other', () => {
+    const column = flySheetColumn(byName(a, 'KARA II L Main'));
+    const lSeries = card('KARA II L Main', a, { column: { ...column, rows: column.rows.map((r) => ({ ...r, type: 'L2' })) } });
+    expect(lSeries).toContain('>Feeder</th>');
+    expect(lSeries).toContain('aria-label="Feeder, enclosure 1 of');
+    expect(lSeries).not.toContain('>Way</th>');
+    expect(lSeries).not.toContain('aria-label="Way, enclosure');
+    const other = card('KARA II L Main');
+    expect(other).toContain('>Way</th>');
+    expect(other).toContain('aria-label="Way, enclosure 1 of');
+  });
+});
+
 describe('ArrayCard edit pop-out', () => {
   it('shows a pencil button and none of the entry fields until it is opened', () => {
     const closed = card('KARA II L Main', a, { startEditing: false });
