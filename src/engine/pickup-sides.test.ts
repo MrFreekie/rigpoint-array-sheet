@@ -14,7 +14,7 @@ import { extraKgFor, sheetModel } from '../ui/sheet-model';
 import { parseSoundvision } from './parse';
 import { riggingRows } from './sheet';
 import { findMirrors, isMirror } from './symmetry';
-import type { Cabinet, ReportDocument, TextItem } from './types';
+import type { Cabinet, ReportDocument } from './types';
 
 const DOCUMENT: ReportDocument = {
   version: '2026.3.1',
@@ -104,15 +104,23 @@ describe('a report that names its pickups left and right', () => {
     expect(r.report.sources.map((s) => s.pickups.map((p) => `${p.side} ${p.position}`))).toEqual([['left EXT', 'right EXT'], ['left EXT', 'right EXT']]);
   });
 
-  it('keeps a pickup named front or rear as it was, and still wants a number for it', () => {
+  it('keeps a pickup named front or rear as it was, with no side', () => {
     const plain = hang(1, 'Hang A', { pickups: [{ which: 'front', position: 5, at: { x: 1, y: 2, z: 3 } }, { which: 'rear', position: 6, at: { x: 1, y: 3, z: 3 } }] });
     const r = read([plain]);
     expect(r.problems).toEqual([]);
     expect(r.report.sources[0]?.pickups.map((p) => p.side)).toEqual([undefined, undefined]);
     expect('side' in (r.report.sources[0]?.pickups[0] ?? {})).toBe(false);
-    const code: TextItem[] = renderReport(DOCUMENT, [hang(1, 'Hang A')]).map((i) => ({ ...i, text: i.text.replace('Front left pickup', 'Front pickup') }));
-    const messages = parseSoundvision(code).problems.map((p) => p.message);
-    expect(messages.some((m) => m.includes('Front pickup position (X; Y; Z, m): EXT'))).toBe(true);
+  });
+
+  it('reads a code on a front, rear or pullback pickup', () => {
+    const at = { x: 1, y: 2, z: 3 };
+    const lettered = hang(1, 'Hang A', { pickups: [{ which: 'front', position: 'F', at }, { which: 'rear', position: 'R', at: { ...at, y: 3 } }] });
+    const pulled = hang(2, 'Hang B', { pickups: [{ which: 'front', position: 'MID', at }, { which: 'rear', pullback: true, position: 'EXT', at: { ...at, z: 1 } }] });
+    const single = hang(3, 'Hang C', { motors: 1, pickups: [{ which: 'front', position: 'INT', at }], weights: { total: 650, enclosures: 600, frontMotorLoad: 650, rearMotorLoad: null } });
+    const r = read([lettered, pulled, single]);
+    expect(r.problems).toEqual([]);
+    expect(r.report.sources.map((s) => s.pickups.map((p) => p.position))).toEqual([['F', 'R'], ['MID', 'EXT'], ['INT']]);
+    expect(r.report.sources[1]?.weights.rearMotorLoad).toBe(330);
   });
 
   it('does not read a rear left pickup, which no report has shown', () => {
@@ -140,6 +148,14 @@ describe('a report that names its pickups left and right', () => {
     expect(read([l2(['L2', 'L2D'])]).problems).toEqual([]);
     // Another box in the table has angles of its own, so their column is still asked for.
     expect(read([l2(['L2', 'KARA'])]).problems.length).toBe(1);
+  });
+
+  it('does not ask for it on an A10 or A15 array, which has no angle to set', () => {
+    const rows = (...types: string[]) => types.map((type, i) => ({ ...row(i + 1, -10 * i, 10 - i, 9 - i), type }));
+    const a15 = hang(1, 'Hang A', { cabinets: rows('A15 FOCUS', 'A15 WIDE', 'A15'), topSite: 0, bottomSite: -20 });
+    expect(read([a15]).problems).toEqual([]);
+    const a10 = hang(1, 'Hang A', { cabinets: rows('A10 FOCUS', 'A10 WIDE', 'A10'), topSite: 0, bottomSite: -20 });
+    expect(read([a10]).problems).toEqual([]);
   });
 });
 

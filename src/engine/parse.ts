@@ -316,8 +316,8 @@ export function parseSoundvision(items: readonly TextItem[]): ParseResult {
       const at = point(m, 4);
       const side = m[2] === 'left' || m[2] === 'right' ? m[2] : undefined;
       const position = num(m[3] ?? '') ?? m[3] ?? '';
-      // A code such as EXT is read only for a pickup the report names left or right, and only the front pair of them is known.
-      const known = side === undefined ? typeof position === 'number' : m[1] === 'Front';
+      // The position is a number or a short code. Of pickups named left and right, only the front pair is known.
+      const known = side === undefined || m[1] === 'Front';
       const pullback = m[1] === 'Pullback';
       // A pullback takes the rear slot. Beside a rear pickup, or beside pickups named left and right, it is not understood:
       // no report has shown such an array.
@@ -551,13 +551,13 @@ function sameSiteAsAbove(src: ArraySource, site: number): boolean {
 /** True when every row has the same site, as in a rigid array, so the table having no Angle column loses nothing. */
 /**
  * A flown array of several boxes at different sites should print its angles. Boxes that all share one site have none to print, and nor
- * do L2 and L2D, which have no angle to set (owner's ruling, 2026-12-23), so the report gives their table no Angle column.
+ * do L2, L2D, A10 and A15, which have no angle to set (owner's rulings, 2026-12-23), so the report gives their table no Angle column.
  */
 export function needsAngleColumn(src: ArraySource): boolean {
   return src.mounting === 'flown' && src.cabinets.length > 1 && !allSameSite(src) && !src.cabinets.every((c) => NO_ANGLE_TYPE.test(c.type));
 }
 
-const NO_ANGLE_TYPE = /^L2D?$/;
+const NO_ANGLE_TYPE = /^(L2D?|A1[05]( (FOCUS|WIDE))?)$/;
 
 function allSameSite(src: ArraySource): boolean {
   const first = src.cabinets[0]?.site;
