@@ -989,6 +989,17 @@ describe('pickup symbols on the plot', () => {
 });
 
 describe('arrays with a pickup and no pickup to max depth', () => {
+  it('keep the note under the plan, clear of the column beside it, however many arrays it names', () => {
+    const { pages: p } = pages('c', (d) => {
+      d.depths = {};
+      for (const s of d.result.report.sources) s.name = `${s.name} with a very long name that goes on and on and on`;
+    });
+    const note = p[0]!.ops.find((o): o is TextOp => o.op === 'text' && o.text.startsWith('No outline'))!;
+    // 210 mm is the right edge of the plan's frame.
+    expect(textBox(note).x1).toBeLessThanOrEqual(210);
+    expect(note.text.endsWith('…')).toBe(true);
+  });
+
   it('have no outline, keep their Position dot and pickups, and are named in a note', () => {
     const { content, pages: p } = pages('c', (d) => {
       d.depths = {};

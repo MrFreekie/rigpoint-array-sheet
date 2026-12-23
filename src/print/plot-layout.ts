@@ -1235,7 +1235,7 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
   ops.push(line(checkX, barY, checkX + CHECK_BAR_MM, barY, 0.6), line(checkX, barY - 1.2, checkX, barY + 1.2, 0.3), line(checkX + CHECK_BAR_MM, barY - 1.2, checkX + CHECK_BAR_MM, barY + 1.2, 0.3));
   ops.push(text(checkX, barY + 1.6, CHECK_BAR_TEXT, 5));
   ops.push(text(0, barY + 5.2, DOWNLOAD_NOTE, 5));
-  // What was left off, on the row of the scale text, clear of the footer.
+  // What was left off, on the row of the scale text, clear of the footer and cut at the frame, short of the column beside the plan.
   const left: string[] = [];
   if (input.notDrawn.length > 0) left.push(`Not drawn, no position, size or azimuth in the report: ${input.notDrawn.join(', ')}`);
   const noOutline = arrays.filter((a) => a.corners === null).map((a) => a.name);
@@ -1243,7 +1243,7 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
   if (offPage.length > 0) left.push(`Off the page at this scale: ${offPage.join(', ')}`);
   if (left.length > 0) {
     const noteX = gridX + 24;
-    ops.push(text(noteX, FRAME.y1 + 1.8, clipToWidth(left.join('. '), 5, false, (PLOT_W_MM - noteX) * PT_PER_MM, measure), 5));
+    ops.push(text(noteX, FRAME.y1 + 1.8, clipToWidth(left.join('. '), 5, false, (FRAME.x1 - noteX) * PT_PER_MM, measure), 5));
   }
 
   // ---- The side column: table, legend, small print ----
