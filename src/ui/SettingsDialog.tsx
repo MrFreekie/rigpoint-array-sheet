@@ -275,7 +275,7 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
               <span>Copy changes to the mirror as I type</span>
             </label>
             <span className="field-hint">
-              Feeder, way, output, plot symbols, pickup to max depth and build level offset. It replaces what the mirror has. The feeder and way of an array pickup or a mirrored cable bridge pickup in the motor patch are copied too, as you type them, but not its control channel. Ticking it copies nothing by itself: use Copy to mirror on a card for what is already typed.
+              Feeder, way, output, plot symbols, pickup to max depth and build level offset. It replaces what the mirror has. The feeder and way of an array pickup, or of a mirrored cable pick or bridge pickup, in the motor patch are copied too, as you type them, but not its control channel. Ticking it copies nothing by itself: use Copy to mirror on a card for what is already typed.
             </span>
           </div>
         </section>

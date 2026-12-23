@@ -28,27 +28,30 @@ function patched<T extends { motor?: Motor; twinMotor?: Motor }>(thing: T, key: 
   return (next ? { ...rest, [key]: next } : rest) as T;
 }
 
-/** Type one box of a motor patch, as typed. A read-only file cannot change. With the mirror tick on, an array pickup is written to its mirror too. */
+/** `thing` with one box typed on its own side, and on the other side as well when `both`. */
+function patchedSides<T extends { motor?: Motor; twinMotor?: Motor }>(thing: T, twin: boolean, both: boolean, field: MotorField, value: string): T {
+  const next = patched(thing, own(twin), field, value);
+  return both ? patched(next, own(!twin), field, value) : next;
+}
+
+/** Type one box of a motor patch, as typed. A read-only file cannot change. With the mirror tick on, the mirror takes the feeder and way too. */
 export function withMotor(doc: Doc, ref: MotorRef, field: MotorField, value: string): Doc {
   if (doc.locked) return doc;
+  // Each motor has its own control channel, so it is never copied across.
+  const copies = doc.job.mirrorAuto && field !== 'channel';
   switch (ref.kind) {
     case 'array': {
       const pair = doc.motors[ref.index];
       const motors = withArray(doc.motors, ref.index, withSide(pair, ref.side, typedMotor(pair?.[ref.side], field, value)));
-      // Each motor has its own control channel, so it is never copied across.
       return field === 'channel' ? { ...doc, motors } : mirrorChange({ ...doc, motors }, ref.index, { kind: 'motor', side: ref.side, field });
     }
     case 'pick':
-      return { ...doc, cablePicks: doc.cablePicks.map((p, i) => (i === ref.i ? patched(p, own(ref.twin), field, value) : p)) };
+      return { ...doc, cablePicks: doc.cablePicks.map((p, i) => (i === ref.i ? patchedSides(p, ref.twin, copies && p.mirror === true, field, value) : p)) };
     case 'custom':
       return { ...doc, customPoints: doc.customPoints.map((p, i) => (i === ref.i ? patched(p, 'motor', field, value) : p)) };
     case 'bridge': {
-      // With the mirror tick on, the twin of a mirrored bridge takes the feeder and way of the matching pickup, as an array does.
-      const both = doc.job.mirrorAuto && field !== 'channel' && doc.cableBridges[ref.i]?.mirror === true;
-      const typed = (p: BridgePickup) => {
-        const next = patched(p, own(ref.twin), field, value);
-        return both ? patched(next, own(!ref.twin), field, value) : next;
-      };
+      const both = copies && doc.cableBridges[ref.i]?.mirror === true;
+      const typed = (p: BridgePickup) => patchedSides(p, ref.twin, both, field, value);
       return { ...doc, cableBridges: doc.cableBridges.map((b, i) => (i === ref.i ? { ...b, pickups: b.pickups.map((p, k) => (k === ref.pickup ? typed(p) : p)) } : b)) };
     }
   }
