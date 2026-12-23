@@ -75,6 +75,7 @@ const ArraySourceSchema = z.object({
     z.object({
       which: z.enum(['front', 'rear'], { error: 'Pickup must be "front" or "rear"' }),
       side: z.enum(['left', 'right'], { error: 'Pickup side must be "left" or "right"' }).optional(),
+      pullback: z.literal(true, { error: 'Pullback must be true when it is there' }).optional(),
       position: z.union([num(), z.string({ error: 'must be text' }).regex(new RegExp(`^[A-Za-z]{1,${PICKUP_CODE_MAX}}$`), { error: `must be a number or a code of up to ${PICKUP_CODE_MAX} letters` })], { error: `must be a number or a code of up to ${PICKUP_CODE_MAX} letters` }),
       at: Point3Schema,
     }),

@@ -77,6 +77,7 @@ const FIELD_NAMES: Record<string, string> = {
   panflex: 'Panflex',
   pickups: 'Pickups',
   side: 'Pickup side',
+  pullback: 'Pullback mark',
   which: 'Pickup slot',
   fixations: 'Fixations',
   fixationCount: 'Number of fixations',

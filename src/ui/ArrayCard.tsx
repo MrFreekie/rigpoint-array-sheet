@@ -435,7 +435,7 @@ export function ArrayCard({ column: c, weights, offsetText, offsetBad, onOffset,
             />
           ))}
 
-          {c.pickups.length > 0 ? <DepthField label={c.pickups.length > 1 && c.pickups.every((p) => p.side === undefined) ? 'Rear pickup to max depth (m)' : 'Pickup to max depth (m)'} value={depth} disabled={locked === true} onChange={onDepth} /> : null}
+          {c.pickups.length > 0 ? <DepthField label={c.pickups.length > 1 && c.pickups.every((p) => p.side === undefined && !p.pullback) ? 'Rear pickup to max depth (m)' : c.pickups.some((p) => p.pullback) ? 'Front pickup to max depth (m)' : 'Pickup to max depth (m)'} value={depth} disabled={locked === true} onChange={onDepth} /> : null}
 
           <label className="field offset-field">
             <span>Build level offset (m)</span>

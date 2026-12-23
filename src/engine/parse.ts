@@ -312,16 +312,20 @@ export function parseSoundvision(items: readonly TextItem[]): ParseResult {
       src.bumper = m[1] ?? null;
     } else if ((m = t.match(/^# motors:\s*(\d+)$/))) {
       src.motors = Number(m[1]);
-    } else if ((m = t.match(new RegExp(`^(Front|Rear)(?: (left|right))? pickup position \\(X; Y; Z, m\\):\\s*(\\d+|[A-Za-z]{1,${PICKUP_CODE_MAX}}) \\(${POINT}\\)$`)))) {
+    } else if ((m = t.match(new RegExp(`^(Front|Rear|Pullback)(?: (left|right))? pickup position \\(X; Y; Z, m\\):\\s*(\\d+|[A-Za-z]{1,${PICKUP_CODE_MAX}}) \\(${POINT}\\)$`)))) {
       const at = point(m, 4);
       const side = m[2] === 'left' || m[2] === 'right' ? m[2] : undefined;
       const position = num(m[3] ?? '') ?? m[3] ?? '';
       // A code such as EXT is read only for a pickup the report names left or right, and only the front pair of them is known.
       const known = side === undefined ? typeof position === 'number' : m[1] === 'Front';
-      if (at && known) {
+      const pullback = m[1] === 'Pullback';
+      // A pullback takes the rear slot. Beside a rear pickup, or beside pickups named left and right, it is not understood:
+      // no report has shown such an array.
+      const clash = pullback ? src.pickups.some((p) => p.which === 'rear' || p.side !== undefined) : m[1] === 'Rear' && src.pickups.some((p) => p.pullback);
+      if (at && known && !clash) {
         // Left is the front slot and right is the rear one, so the plot, the weights and the symbols treat them as before.
         const which = side === undefined ? (m[1] === 'Front' ? 'front' : 'rear') : side === 'left' ? 'front' : 'rear';
-        const pickup: Pickup = { which, ...(side === undefined ? {} : { side }), position, at };
+        const pickup: Pickup = { which, ...(side === undefined ? {} : { side }), ...(pullback ? { pullback } : {}), position, at };
         src.pickups.push(pickup);
       } else return false;
     } else if ((m = t.match(/^# fixations:\s*(\d+)$/))) {
@@ -353,8 +357,11 @@ export function parseSoundvision(items: readonly TextItem[]): ParseResult {
       weight(m[1], 'enclosures');
     } else if ((m = t.match(/^Front motor load:\s*(-?[\d.]+) kg$/))) {
       weight(m[1], 'frontMotorLoad');
-    } else if ((m = t.match(/^Rear motor load:\s*(-?[\d.]+) kg$/))) {
-      weight(m[1], 'rearMotorLoad');
+    } else if ((m = t.match(/^(Rear|Pullback) motor load:\s*(-?[\d.]+) kg$/))) {
+      // The load must belong to the pickup the rear slot holds, or it would be printed under the wrong name.
+      const held = src.pickups.some((p) => p.pullback);
+      if (held !== (m[1] === 'Pullback')) return false;
+      weight(m[2], 'rearMotorLoad');
     } else if ((m = t.match(/^Front (left|right) motor load:\s*(-?[\d.]+) kg$/))) {
       weight(m[2], m[1] === 'left' ? 'frontMotorLoad' : 'rearMotorLoad');
     } else {

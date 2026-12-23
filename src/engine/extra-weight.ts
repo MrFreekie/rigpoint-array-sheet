@@ -97,7 +97,7 @@ export function trackExtras(saved: Report, next: Report, extras: Readonly<Record
       const used = parseExtra(text) !== null;
       const was = old?.pickups.find((p) => p.which === side);
       const is = now?.pickups.find((p) => p.which === side);
-      if (was && is && was.position === is.position && was.side === is.side) out[side] = text;
+      if (was && is && was.position === is.position && was.side === is.side && was.pullback === is.pullback) out[side] = text;
       else if (used) reset.push({ array: old?.name ?? '', side: was ? pickupWord(was) : side, weight: text });
     }
     if (j !== undefined && (out.front !== '' || out.rear !== '')) kept[j] = out;

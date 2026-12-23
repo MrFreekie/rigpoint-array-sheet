@@ -27,6 +27,6 @@ test('the motor patch is off until ticked, then each pickup of the summary takes
   // The page stays as wide as the screen: a wide table scrolls inside its own box.
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   const saved = await save(page);
-  expect(saved.json).toMatchObject({ format: 'arraysheet/34', job: { motor_show: true } });
+  expect(saved.json).toMatchObject({ format: 'arraysheet/35', job: { motor_show: true } });
   expect(JSON.stringify(saved.json['motor_patch'])).toContain('"feeder":"MC1","way":"3"');
 });

@@ -48,7 +48,7 @@ function mirroredPickups(a: readonly Pickup[], b: readonly Pickup[], mirrored: (
     if (!p) return false;
     const wanted = p.side === undefined ? undefined : swapSides ? otherSide(p.side) : p.side;
     const q = p.side === undefined ? b[i] : b.find((x) => x.side === wanted && !used.has(x));
-    if (!q || q.side !== wanted || (p.side === undefined && p.which !== q.which) || p.position !== q.position || !mirrored(p.at, q.at)) return false;
+    if (!q || q.side !== wanted || (p.side === undefined && p.which !== q.which) || p.pullback !== q.pullback || p.position !== q.position || !mirrored(p.at, q.at)) return false;
     used.add(q);
   }
   return true;

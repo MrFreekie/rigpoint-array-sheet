@@ -47,7 +47,7 @@ test('a cable bridge with four pickups lands on the plot with its loads, mirrors
   await expect(weights).not.toContainText('never added to an array weight');
   await expect(weights.getByRole('columnheader')).toHaveText(['Bridge', 'Pickups', 'Length (m)', 'Bridge and cable run (kg)']);
   const saved = await save(page);
-  expect(saved.json['format']).toBe('arraysheet/34');
+  expect(saved.json['format']).toBe('arraysheet/35');
   const [saved1] = saved.json['cable_bridges'] as { weight: string; mirror: boolean; x: string; pickups: unknown[] }[];
   expect(saved1).toMatchObject({ x: '-10', weight: '300', mirror: true });
   expect(saved1?.pickups).toHaveLength(4);

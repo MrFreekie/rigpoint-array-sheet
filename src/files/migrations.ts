@@ -262,6 +262,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   },
   // 34 added the control channel of a motor patch, written only when one is typed, so an older file needs nothing.
   33: (file) => file,
+  // 35 added the pullback mark of a pickup, written only for a pickup the report calls a pullback, so an older file needs nothing.
+  34: (file) => file,
 };
 
 export function migrate(

@@ -41,10 +41,10 @@ function facts(s: ArraySource, withTuning: boolean): Map<string, string> {
   m.set('Bottom site', show(s.bottomSite));
   m.set('Total weight', show(s.weights.total));
   m.set('Enclosure weight', show(s.weights.enclosures));
-  // A report that names its pickups left and right names their motor loads so too.
+  // A report that names its pickups left and right, or one a pullback, names their motor loads so too.
   const sided = s.pickups.some((p) => p.side !== undefined);
   m.set(sided ? 'Left motor load' : 'Front motor load', show(s.weights.frontMotorLoad));
-  m.set(sided ? 'Right motor load' : 'Rear motor load', show(s.weights.rearMotorLoad));
+  m.set(sided ? 'Right motor load' : s.pickups.some((p) => p.pullback) ? 'Pullback motor load' : 'Rear motor load', show(s.weights.rearMotorLoad));
   for (const p of s.pickups) m.set(`${pickupName(p)} pickup`, `${p.position} at ${point(p.at)}`);
   if (s.fixationCount !== undefined) m.set('Fixations', show(s.fixationCount));
   // A name that repeats is told apart by its occurrence, so a change to any of them is listed.

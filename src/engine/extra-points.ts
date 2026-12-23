@@ -329,7 +329,7 @@ export function trackCablePicks(saved: Report, next: Report, picks: readonly Cab
     const ok = old && now && sides.every((side) => {
       const was = old.pickups.find((p) => p.which === side);
       const is = now.pickups.find((p) => p.which === side);
-      return was && is && was.position === is.position && was.side === is.side;
+      return was && is && was.position === is.position && was.side === is.side && was.pullback === is.pullback;
     });
     if (ok && j !== undefined) return { array: j, pickup: ref.pickup };
     reset.push({ pick, line: ref.pickup === 'pair' ? 'both pickups' : 'one pickup', array: old?.name ?? '' });

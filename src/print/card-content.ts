@@ -16,7 +16,7 @@ import { CARD_W_MM } from './layout';
 import { originShift, shiftY, xAxisOf, type XAxis } from '../engine/x-axis';
 
 /** What a card needs of a pickup to name it and show its position. */
-type CardPickup = { which: 'front' | 'rear'; side?: 'left' | 'right' | undefined; position: number | string; at: Pt2 };
+type CardPickup = { which: 'front' | 'rear'; side?: 'left' | 'right' | undefined; pullback?: true | undefined; position: number | string; at: Pt2 };
 
 export interface CardContext {
   show: string;
@@ -143,6 +143,7 @@ const HALF_EM = 17.5;
 /** Which facts belong together. Both rows of a pair sit in one half, one above the other; a pair with one row missing is that row alone. */
 const FACT_PAIRS: readonly (readonly string[])[] = [
   ['Front motor load', 'Rear motor load'],
+  ['Front motor load', 'Pullback motor load'],
   ['Left motor load', 'Right motor load'],
   ['Top height', 'Bottom height'],
   ['Top site', 'Azimuth'],
@@ -324,9 +325,9 @@ function pickupFact(pickups: readonly CardPickup[]): [label: string, value: stri
   return ['Pickups', spacing === null ? names : `${names} · Spacing ${spacing.toFixed(2)} m`];
 }
 
-/** The labels of the front and the rear motor load: Left and Right when the report names the pickups so. */
+/** The labels of the front and the rear motor load: Left and Right, or Pullback for the second, when the report names the pickups so. */
 export function motorLoadLabels(pickups: readonly CardPickup[]): [front: string, rear: string] {
-  return pickups.some((p) => p.side !== undefined) ? ['Left motor load', 'Right motor load'] : ['Front motor load', 'Rear motor load'];
+  return pickups.some((p) => p.side !== undefined) ? ['Left motor load', 'Right motor load'] : ['Front motor load', pickups.some((p) => p.pullback) ? 'Pullback motor load' : 'Rear motor load'];
 }
 
 /**

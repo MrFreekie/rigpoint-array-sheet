@@ -184,7 +184,7 @@ export function trackMarkers(saved: Report, next: Report, markers: Readonly<Reco
       if (isDefaultMarker(m)) continue;
       const was = old?.pickups.find((p) => p.which === side);
       const is = now?.pickups.find((p) => p.which === side);
-      if (was && is && was.position === is.position && was.side === is.side) out[side] = { ...m };
+      if (was && is && was.position === is.position && was.side === is.side && was.pullback === is.pullback) out[side] = { ...m };
       else reset.push({ array: old?.name ?? '', side: was ? pickupWord(was) : side, shape: m.shape });
     }
     if (j !== undefined && !isDefaultPair(out)) kept[j] = out;

@@ -13,7 +13,7 @@ import { trackPatches, patchUsed } from '../engine/patch';
 import { trackCarts } from '../engine/carts';
 import { withBridgeChanges } from '../engine/cable-bridges';
 import { findMirrors } from '../engine/symmetry';
-import type { ParseResult, Report } from '../engine/types';
+import { pickupWord, type ParseResult, type Report } from '../engine/types';
 import { carriedDoc, deletedList, displayName, extraOf, patchOf, settleDocWeights, type Doc } from './document';
 import { extraPointsOf } from '../print/plot-input';
 import { sheetModel } from './sheet-model';
@@ -59,6 +59,12 @@ function renamed(doc: Doc, chosen: readonly RenamePair[]): Doc {
   return { ...doc, result: { ...doc.result, report: { ...doc.result.report, sources } } };
 }
 
+/** The word for the second pickup of an array: rear, or right or pullback when the report names it so. */
+function rearWord(doc: Doc, i: number): string {
+  const p = doc.result.report.sources[i]?.pickups.find((q) => q.which === 'rear');
+  return pickupWord(p ?? { which: 'rear' });
+}
+
 /** What the person typed for an array, as short phrases, for the list of what an update would lose. */
 function typedItemsOf(doc: Doc, i: number): string[] {
   const title = doc.titles[i]?.trim() ?? '';
@@ -66,7 +72,7 @@ function typedItemsOf(doc: Doc, i: number): string[] {
   const offset = doc.offsets[i]?.trim() ?? '';
   const extra = extraOf(doc, i, 'front').trim();
   const extraRear = extraOf(doc, i, 'rear').trim();
-  const weight = [extra === '' ? '' : `front ${extra} kg`, extraRear === '' ? '' : `rear ${extraRear} kg`].filter(Boolean).join(', ');
+  const weight = [extra === '' ? '' : `front ${extra} kg`, extraRear === '' ? '' : `${rearWord(doc, i)} ${extraRear} kg`].filter(Boolean).join(', ');
   const marker = doc.markers[i];
   const depth = doc.depths[i]?.trim() ?? '';
   return [
@@ -121,7 +127,7 @@ function mirrorChanges(doc: Doc, fresh: ParseResult): Change[] {
   for (const pair of before) {
     if (nowKeys.has(key(pair)) || !names.has(pair[0]) || !names.has(pair[1])) continue;
     const at = index.get(pair[0]);
-    const weight = at === undefined ? '' : [extraOf(doc, at, 'front').trim() === '' ? '' : `front ${extraOf(doc, at, 'front').trim()} kg`, extraOf(doc, at, 'rear').trim() === '' ? '' : `rear ${extraOf(doc, at, 'rear').trim()} kg`].filter(Boolean).join(', ');
+    const weight = at === undefined ? '' : [extraOf(doc, at, 'front').trim() === '' ? '' : `front ${extraOf(doc, at, 'front').trim()} kg`, extraOf(doc, at, 'rear').trim() === '' ? '' : `${rearWord(doc, at)} ${extraOf(doc, at, 'rear').trim()} kg`].filter(Boolean).join(', ');
     out.push({
       kind: 'changed',
       array: pair[0],

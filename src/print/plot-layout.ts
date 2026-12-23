@@ -82,6 +82,9 @@ const ORIGIN_NOTE_GAP_MM = 1.2;
 const COLUMN = { x0: 213, w: 71 };
 // Load takes four digits, two decimals, a star and the over rating mark. Symbol takes the value written for it and "def.".
 const COLUMN_WIDTHS = [6.5, 12.5, 7.8, 9.4, 10, 8, 8, 8.8];
+/** A table with a pullback takes the room its longer word needs in the Pickup column from the Array column. */
+const PULLBACK_COLUMN_WIDTHS = COLUMN_WIDTHS.map((w, i) => w + (i === 1 ? -1.6 : i === 2 ? 1.6 : 0));
+const columnWidths = (pullback: boolean): readonly number[] => (pullback ? PULLBACK_COLUMN_WIDTHS : COLUMN_WIDTHS);
 const COLUMN_HEADS: readonly (readonly string[])[] = [['Point'], ['Array'], ['Pickup'], ['Load kg'], ['Symbol'], ['X (m)'], ['Y (m)'], ['Spacing', '(m)']];
 const ROW_MM = 4;
 /** The dash-dot of the origin lines across the plan, and of the CL entry of the key that names the one along Y. */
@@ -533,8 +536,8 @@ interface TableLine {
 }
 
 /** The array name on at most two lines, cut in the middle of the second if it is still too long. */
-export function tableNameLines(name: string, measure: Measure): string[] {
-  const max = (COLUMN_WIDTHS[1] ?? 0) - 1.2;
+export function tableNameLines(name: string, measure: Measure, widths: readonly number[] = COLUMN_WIDTHS): string[] {
+  const max = (widths[1] ?? 0) - 1.2;
   const lines = wrap(name, TABLE_PT, false, max * PT_PER_MM, measure);
   if (lines.length <= 2) return lines.length > 0 ? lines : [''];
   return [lines[0] as string, clipMiddle(lines.slice(1).join(' '), TABLE_PT, false, max * PT_PER_MM, measure)];
@@ -542,10 +545,11 @@ export function tableNameLines(name: string, measure: Measure): string[] {
 
 function tableOps(rows: readonly TableLine[], x0: number, y0: number, measure: Measure): { ops: PlotOp[]; bottom: number } {
   const ops: PlotOp[] = [];
-  const xs = COLUMN_WIDTHS.reduce<number[]>((acc, w, i) => [...acc, (acc[i] ?? x0) + w], [x0]);
+  const widths = columnWidths(rows.some((r) => r.cells[2] === 'Pullback'));
+  const xs = widths.reduce<number[]>((acc, w, i) => [...acc, (acc[i] ?? x0) + w], [x0]);
   const right = (i: number) => i >= 3;
   const cell = (i: number, t: string, y: number, bold: boolean) => {
-    const w = (COLUMN_WIDTHS[i] ?? 0) - 1.2;
+    const w = (widths[i] ?? 0) - 1.2;
     const clipped = clipToWidth(t, TABLE_PT, bold, w * PT_PER_MM, measure);
     ops.push(text(right(i) ? (xs[i + 1] ?? 0) - 0.6 : (xs[i] ?? 0) + 0.6, y + 0.9, clipped, TABLE_PT, { bold, align: right(i) ? 'right' : 'left' }));
   };
@@ -554,7 +558,7 @@ function tableOps(rows: readonly TableLine[], x0: number, y0: number, measure: M
   y += HEAD_MM;
   ops.push(line(x0, y, x0 + COLUMN.w, y, 0.3, 'ink'));
   for (const p of rows) {
-    const names = tableNameLines(p.name, measure);
+    const names = tableNameLines(p.name, measure, widths);
     p.cells.forEach((t, i) => {
       if (i !== 1) cell(i, t, y, i === 0);
     });

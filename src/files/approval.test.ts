@@ -40,7 +40,7 @@ describe('approvalText', () => {
 describe('Approved by in a saved file', () => {
   it('is saved beside the status and opens again as it was', () => {
     const file = docToFile(sample(), '0.1.0', NOW);
-    expect(file.format).toBe('arraysheet/34');
+    expect(file.format).toBe('arraysheet/35');
     expect(file.approved_by).toBe('Sam Example');
     expect(file.approved_on).toBe('2026-10-23');
     const back = roundTrip(sample()).doc;

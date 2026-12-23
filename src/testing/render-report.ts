@@ -67,7 +67,7 @@ export function renderReport(document: ReportDocument, sources: RenderedSource[]
     }
     if (s.motors !== null) line(`# motors: ${s.motors}`);
     for (const p of s.pickups) {
-      const named = p.side ? `Front ${p.side}` : p.which === 'front' ? 'Front' : 'Rear';
+      const named = p.side ? `Front ${p.side}` : p.pullback ? 'Pullback' : p.which === 'front' ? 'Front' : 'Rear';
       line(`${named} pickup position (X; Y; Z, m): ${p.position} (${f(p.at.x)}; ${f(p.at.y)}; ${f(p.at.z)})`);
     }
     if (s.position) line(`Position (X; Y; Z, m): ${f(s.position.x)}; ${f(s.position.y)}; ${f(s.position.z)}`);
@@ -82,7 +82,7 @@ export function renderReport(document: ReportDocument, sources: RenderedSource[]
     // A report that names its pickups left and right names their motor loads so too.
     const sided = s.pickups.some((p) => p.side !== undefined);
     if (s.weights.frontMotorLoad !== null) line(`${sided ? 'Front left' : 'Front'} motor load: ${f(s.weights.frontMotorLoad)} kg`);
-    if (s.weights.rearMotorLoad !== null) line(`${sided ? 'Front right' : 'Rear'} motor load: ${f(s.weights.rearMotorLoad)} kg`);
+    if (s.weights.rearMotorLoad !== null) line(`${sided ? 'Front right' : s.pickups.some((p) => p.pullback) ? 'Pullback' : 'Rear'} motor load: ${f(s.weights.rearMotorLoad)} kg`);
     if (s.warnings.length > 0) {
       line('Mechanical warnings:');
       for (const w of s.warnings) {

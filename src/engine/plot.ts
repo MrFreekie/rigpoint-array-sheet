@@ -46,6 +46,8 @@ export interface PlotPoint {
   which: 'front' | 'rear';
   /** Set when the report names the pickup left or right: the table and the key then say Left or Right rather than Front or Rear. */
   side?: 'left' | 'right' | undefined;
+  /** Set when the report calls this pickup a pullback. */
+  pullback?: true | undefined;
   /** True when the array has only one pickup, so the table says Single rather than Front, Rear, Left or Right. */
   single: boolean;
   /** The pickup position number as the report prints it, or its code, such as EXT, when it is not a number. */
@@ -70,9 +72,10 @@ export function planSpacing(a: Pt2, b: Pt2): number {
 }
 
 /** The plan distance between the front and the rear pickup of an array, the figure the plot's Spacing column and the card print. Null when the array has not both. */
-export function pickupSpacing(pickups: readonly { which: 'front' | 'rear'; at: Pt2 }[]): number | null {
+export function pickupSpacing(pickups: readonly { which: 'front' | 'rear'; pullback?: true | undefined; at: Pt2 }[]): number | null {
   const front = pickups.find((p) => p.which === 'front');
-  const rear = pickups.find((p) => p.which === 'rear');
+  // A pullback is not a rear pickup on the frame, so there is no front to rear spacing to give.
+  const rear = pickups.find((p) => p.which === 'rear' && !p.pullback);
   return front && rear ? planSpacing(front.at, rear.at) : null;
 }
 
@@ -109,7 +112,7 @@ interface PlotArrays {
  */
 export function pickupOutline(s: Pick<ArraySource, 'position' | 'dimensions' | 'azimuth' | 'pickups'>, depthM: number): [Pt2, Pt2, Pt2, Pt2] | null {
   const { position, dimensions } = s;
-  const ref = s.pickups.find((p) => p.which === 'rear') ?? s.pickups[0];
+  const ref = s.pickups.find((p) => p.which === 'rear' && !p.pullback) ?? s.pickups.find((p) => p.which === 'front') ?? s.pickups[0];
   if (!position || !dimensions || s.azimuth === null || !ref) return null;
   const a = (s.azimuth * Math.PI) / 180;
   const rearward = { x: -Math.sin(a), y: -Math.cos(a) };
@@ -187,6 +190,7 @@ export function numberPickups(
           source: a.name,
           which: p.which,
           ...(p.side === undefined ? {} : { side: p.side }),
+          ...(p.pullback ? { pullback: p.pullback } : {}),
           single: ordered.length === 1,
           pickupPosition: p.position,
           at: p.at,

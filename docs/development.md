@@ -68,6 +68,8 @@ A stacked array may print a `# fixations:` count and one line for each fixation,
 
 A report can name the pickups of an array left and right, as the KS28 arrays of a rigid style table do: `Front left pickup position (X; Y; Z, m): EXT (11.1; 11.15; 13.86)` and `Front left motor load: 323.5 kg`, and the same with right. The parser keeps `which` as the slot (left is `front`, right is `rear`), so the plot, the loads, the plot symbols and the additional weights work as before, and adds `side` (`left` or `right`). The motor loads go to `frontMotorLoad` for left and `rearMotorLoad` for right. The position on such a line may be a code of up to 12 letters, such as EXT, kept as printed. A pickup named front or rear still needs a number, and a `Rear left` pickup is still reported as not understood. `pickupName` and `pickupWord` in `src/engine/types.ts` say Left or Right for a pickup with a side and Front or Rear otherwise, and the rigging summary, the plot table, the cards, the Edit labels and the update list all use them. Such a table has no Angles column. The missing Angle column check is raised for a flown array of more than one row only when the rows do not all share one site, because with one site an angle loses nothing. It is not raised for a table of L2 and L2D boxes only, which have no angle to set, so Soundvision prints no Angle column for them.
 
+A report can also give a `Pullback pickup position` and a `Pullback motor load`. The pickup takes the rear slot with `pullback: true`, so the saved symbols, weights and motor patch need no third slot, and `pickupWord` names it Pullback. It has no front to rear spacing, the depth outline is measured from the front pickup, and it only mirrors another pullback. A pullback beside a rear pickup, or beside left and right pickups, is not read and raises the usual check, since no report has shown one.
+
 Group nesting is not printed, only a number. A group numbered 1 starts a deeper level, and a group numbered n replaces the group numbered n minus 1 at the same level. This reproduces the nesting in the samples. If the numbering ever fails to follow that rule, the parser reports a problem and the group names may be wrong.
 
 ## Checks on what was read
@@ -126,7 +128,7 @@ The rigging summary lists every pickup and every fixation position of the arrays
 
 ## Saved files
 
-A saved file is JSON in the format `arraysheet/34` (`FORMAT_VERSION` in `src/schema/array-file.ts`). It holds:
+A saved file is JSON in the format `arraysheet/35` (`FORMAT_VERSION` in `src/schema/array-file.ts`). It holds:
 
 - the report as read from the PDF (not the PDF), with the tuning of each array inside it, and the problems found
 - the show details, including the label prefixes, the grid size, the Amp IP prefix (shown or not, and its text), the choice to show the CL on the plot, the X axis of the plot, the cloud link and the logo
@@ -142,7 +144,7 @@ Every opened file is treated as untrusted. In order, it must pass the size limit
 
 ### The format steps
 
-Each version has a migration to the next in `src/files/migrations.ts`. There are thirty-three steps, from version 1 to version 34. A step that changes nothing in an older file still exists, because it makes an older copy of the app refuse the newer version rather than open it and drop what it does not know.
+Each version has a migration to the next in `src/files/migrations.ts`. There are thirty-four steps, from version 1 to version 35. A step that changes nothing in an older file still exists, because it makes an older copy of the app refuse the newer version rather than open it and drop what it does not know.
 
 - Version 2 added the print choices. A version 1 file printed every array, so the step chooses every array for printing.
 - Version 3 added the venue. The step gives an older file an empty venue.
@@ -175,6 +177,7 @@ Each version has a migration to the next in `src/files/migrations.ts`. There are
 - Version 32 added `mirror_auto` (default false), the Settings tick that writes each change on a card to its exact mirror (`src/files/mirror-copy.ts`).
 - Version 33 added the motor patch of the rigging summary: `job.motor_show` (default false), `motor_patch` with a feeder and a way for the front and rear pickup of each array, and optional `motor` and `twin_motor` on a cable pick and a bridge pickup, `motor` on a custom point. The step gives an older file the tick off and blank array patches (`src/engine/motor-patch.ts`, `src/files/motor.ts`).
 - Version 34 added an optional `channel`, the control channel, to a motor patch. It is written only when typed, so the step changes nothing in an older file. `motorCards` in `src/print/motor-card.ts` lists the points by it as a `CardContent`, so the screen, print view, PDF and images draw the motor patch card as they draw an array card.
+- Version 35 added `pullback`, set on a pickup the report calls a pullback. It is written only for such a pickup, so the step changes nothing. An older copy of the app refuses the file, because it would drop the mark and call the pickup Rear.
 - Version 31 added the X axis of the plot (`x_axis_show`, default false, `x_axis_y`, a figure in metres or blank, `x_axis_label`, up to 20 characters, and `x_axis_origin`, default false). The step gives an earlier file those defaults. `src/engine/x-axis.ts` holds the one translation: the saved figures, pickup numbering, cable picks, cable bridges and mirror pairing stay on Soundvision values, and a Y is moved only where it is printed or typed (`ShiftedInput` for the boxes). An older copy of the app refuses version 31 files.
 
 In every case an older copy of the app would have dropped the new data when it saved, so it refuses the new version. A date that is not a real date is left blank with a notice on opening, as the show date is, and a new revision starts without either. Every output takes the approval line from `approvalOf` in `src/files/approval.ts`. It is blank on a Draft whatever is typed, and says it on Issued. The typed values stay in the file and in the boxes.

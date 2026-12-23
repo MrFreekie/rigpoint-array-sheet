@@ -216,6 +216,14 @@ describe('pickupOutline', () => {
     near(c[1].x, 11);
   });
 
+  it('measures from the front pickup when the second is a pullback, which hangs off the frame', () => {
+    const pickups = [
+      { which: 'front' as const, position: 1, at: at(10, 19.8) },
+      { which: 'rear' as const, pullback: true as const, position: 2, at: at(10, 18) },
+    ];
+    near(pickupOutline(flown(0, pickups), 1.5)![2].y, 18.3);
+  });
+
   it('measures from the rear pickup when there are two', () => {
     const pair = [
       { which: 'front' as const, position: 1, at: at(10, 19.8) },

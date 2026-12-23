@@ -20,20 +20,25 @@ export interface Pickup {
   which: 'front' | 'rear';
   /** Set when the report names the pickup left or right, e.g. "Front left pickup position". Absent for a pickup named front or rear. */
   side?: 'left' | 'right' | undefined;
+  /** Set when the report calls the second pickup a pullback. It fills the rear slot and its load is the rear motor load. */
+  pullback?: true | undefined;
   /** The pickup position number as printed, e.g. 6 in "Front pickup position: 6 (10; 12.68; 9.51)", or its code, e.g. EXT, when it is not a number. */
   position: number | string;
   at: Point3;
 }
 
-export type PickupWord = 'front' | 'rear' | 'left' | 'right';
+export type PickupWord = 'front' | 'rear' | 'left' | 'right' | 'pullback';
 
-/** How a pickup is named: left or right when the report says so, else front or rear. */
-export function pickupWord(p: { which: 'front' | 'rear'; side?: 'left' | 'right' | undefined }): PickupWord {
-  return p.side ?? p.which;
+/** What says how a pickup is named. */
+export type PickupNaming = { which: 'front' | 'rear'; side?: 'left' | 'right' | undefined; pullback?: true | undefined };
+
+/** How a pickup is named: left, right or pullback when the report says so, else front or rear. */
+export function pickupWord(p: PickupNaming): PickupWord {
+  return p.side ?? (p.pullback ? 'pullback' : p.which);
 }
 
-/** The same word as it starts a label: Front, Rear, Left or Right. */
-export function pickupName(p: { which: 'front' | 'rear'; side?: 'left' | 'right' | undefined }): Capitalize<PickupWord> {
+/** The same word as it starts a label: Front, Rear, Left, Right or Pullback. */
+export function pickupName(p: PickupNaming): Capitalize<PickupWord> {
   const w = pickupWord(p);
   return `${w.charAt(0).toUpperCase()}${w.slice(1)}` as Capitalize<PickupWord>;
 }
