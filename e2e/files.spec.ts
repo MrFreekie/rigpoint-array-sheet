@@ -948,6 +948,23 @@ test('on a phone the Menu closes after a choice and on Escape', async ({ page })
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 });
 
+test('on a phone a tap below the open Menu lands on its button, and the Menu then closes', async ({ page }) => {
+  await start(page);
+  await openPdf(page, samplePdf('a'));
+  const toggle = page.getByTestId('header-menu-toggle');
+  test.skip(!(await toggle.isVisible()), 'the Menu button is for phones only');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  const button = page.getByTestId('cable-bridges-button');
+  await button.waitFor();
+  // Some browsers keep the page where it was when the menu shrinks. Turn that off, so the page moves as it does where they do not.
+  await page.evaluate(() => {
+    for (const el of [document.documentElement, ...document.querySelectorAll<HTMLElement>('body, body *')]) el.style?.setProperty('overflow-anchor', 'none');
+  });
+  await button.click();
+  await expect(page.getByRole('dialog', { name: 'Cable bridges' })).toBeVisible();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+});
+
 test('Download rigging plot PDF saves the plot and the rigging summary only, named with Rigging plot', async ({ page }) => {
   await start(page);
   await openPdf(page, samplePdf('a'));

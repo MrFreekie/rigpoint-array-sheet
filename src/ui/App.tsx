@@ -126,21 +126,22 @@ export function App() {
     const toggle = menuToggle.current;
     if (toggle && toggle.getClientRects().length > 0) toggle.focus();
   };
-  // Escape, or a tap outside the header, closes the open menu wherever the focus is, not only inside the header.
+  // Escape, or a tap outside the header, closes the open menu wherever the focus is, not only inside the header. The tap is heard when
+  // it is complete: closing as the finger goes down shrinks the header and moves the button being tapped out from under it.
   useEffect(() => {
     if (!menuOpen) return;
     const escape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeMenu();
     };
-    const outside = (e: PointerEvent) => {
+    const outside = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && !target.closest('.header-actions, .header-menu-toggle')) setMenuOpen(false);
     };
     document.addEventListener('keydown', escape);
-    document.addEventListener('pointerdown', outside);
+    document.addEventListener('click', outside);
     return () => {
       document.removeEventListener('keydown', escape);
-      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('click', outside);
     };
   }, [menuOpen]);
   // Out of date as soon as the sheet changes.
