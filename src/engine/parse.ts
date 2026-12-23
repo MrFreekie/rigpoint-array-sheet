@@ -35,6 +35,8 @@ export interface Line {
 const SAME_LINE = 2.5;
 /** A value may start this far left of its column heading and still belong to the column. */
 const COLUMN_SLACK = 6;
+/** A Panflex value: one pair, or two for an enclosure that has two Panflex sections. */
+const PANFLEX_VALUE = /^\d+(?:\.\d+)?\/\d+(?:\.\d+)?(?: \| \d+(?:\.\d+)?\/\d+(?:\.\d+)?)*$/;
 /** Soundvision rounds each figure to the nearest 0.1° or 0.01 m, so allow for that. */
 const SITE_TOLERANCE = 0.15;
 
@@ -369,7 +371,13 @@ export function parseSoundvision(items: readonly TextItem[]): ParseResult {
     const stackRow = label?.[2] === undefined ? undefined : Number(label[2]);
     const typeParts: string[] = [];
     const values: Partial<Record<Column, string[]>> = {};
+    const hasPanflex = table.columns.some((c) => c.key === 'panflex');
     for (const cell of line.cells.slice(1)) {
+      // The Panflex column is right-aligned, so a wide value starts left of its heading. Its shape says what it is.
+      if (hasPanflex && PANFLEX_VALUE.test(cell.text)) {
+        (values.panflex ??= []).push(cell.text);
+        continue;
+      }
       if (cell.x < table.typeEnds) {
         typeParts.push(cell.text);
         continue;

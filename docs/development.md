@@ -100,6 +100,8 @@ Unit tests render an array card with `startEditing` so the Edit pop-out is open.
 
 A fly sheet shows a label next to each enclosure: 70, 110, or 90 with On or Off. `panflexLabel` in `src/engine/panflex.ts` produces it. It is the one value the engine derives from the report's own figures, so the rule is written out there and tested against the owner's sample output.
 
+Some enclosures print two pairs, such as `45/45 | 45/45`. When the two pairs match, one label stands for both. When they differ there is no label, the card shows the text as the report prints it, and the Panflex column is widened to hold it. Mirror matching swaps the figures inside each pair. The Panflex column of the report is right-aligned, so the reader takes a value of this shape as Panflex wherever it starts.
+
 The two Panflex figures are added together. When they differ, the wider side is On if it points towards the stage centre and Off if it points away, seen from the box. In the samples the first figure points towards negative X and the second towards positive X, so the answer depends on which side of X = 0 the array sits. Left-hand arrays match the sample output. Right-hand arrays follow by mirroring and are not yet checked against a reference.
 
 ## Inputs on top of the report

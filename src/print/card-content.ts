@@ -234,6 +234,9 @@ const FIXATION_NAME_MAX = 12;
  */
 export const CARD_TABLE_WIDTHS_MM: Readonly<Record<string, number>> = { '#': 6, 'Col #': 12, 'Row #': 12, Panflex: 11, Angle: 9, Feeder: 12, Way: 12, 'Amp IP': 11, Output: 10 };
 
+/** The Panflex column when it holds two pairs that differ, printed as the report states them, such as 35/45 | 55/35. It takes its extra room from Type, which in the very widest table (Col #, Amp IP and Output) is left 11 mm. */
+const PANFLEX_PAIRS_MM = 16;
+
 /** The size of the Amp IP prefix, in points, against 7 pt for the typed Amp IP, and the gap between the two. The PNG scales both. */
 export const AMP_PREFIX_PT = 5;
 const AMP_PREFIX_GAP_PT = 0.5;
@@ -248,14 +251,16 @@ function prefixWidthMm(prefix: string): number {
 }
 
 /**
- * The column widths of one table. The Amp IP column is wider by the width of the prefix when the table has room to spare: Type is never
+ * The column widths of one table. Panflex is wider when a row prints two pairs that differ. The Amp IP column is wider by the width of the prefix when the table has room to spare: Type is never
  * taken below TYPE_KEEP_MM, so a table that is already full keeps the base width and the prefix is left off the rows it does not fit.
  */
-export function cardTableWidthsMm(columns: readonly string[], prefix: string): Readonly<Record<string, number>> {
-  if (prefix === '' || !columns.includes('Amp IP')) return CARD_TABLE_WIDTHS_MM;
-  const others = columns.reduce((n, c) => n + (CARD_TABLE_WIDTHS_MM[c] ?? 0), 0);
+export function cardTableWidthsMm(columns: readonly string[], prefix: string, rows: readonly (readonly string[])[] = []): Readonly<Record<string, number>> {
+  const panflex = columns.indexOf('Panflex');
+  const base = panflex >= 0 && rows.some((r) => r[panflex]?.includes(' | ')) ? { ...CARD_TABLE_WIDTHS_MM, Panflex: PANFLEX_PAIRS_MM } : CARD_TABLE_WIDTHS_MM;
+  if (prefix === '' || !columns.includes('Amp IP')) return base;
+  const others = columns.reduce((n, c) => n + (base[c] ?? 0), 0);
   const spare = Math.max(0, CARD_W_MM - others - TYPE_KEEP_MM);
-  return { ...CARD_TABLE_WIDTHS_MM, 'Amp IP': (CARD_TABLE_WIDTHS_MM['Amp IP'] ?? 0) + Math.min(spare, Math.ceil(prefixWidthMm(prefix) * 10 + 5) / 10) };
+  return { ...base, 'Amp IP': (base['Amp IP'] ?? 0) + Math.min(spare, Math.ceil(prefixWidthMm(prefix) * 10 + 5) / 10) };
 }
 
 /**
@@ -393,7 +398,7 @@ export function cardContent(entry: SheetEntry, ctx: CardContext): CardContent {
     warnings: c.warnings.map((w) => ({ ...w })),
     columns,
     rows,
-    widthsMm: cardTableWidthsMm(columns, entry.ampColumns ? entry.ampPrefix : ''),
+    widthsMm: cardTableWidthsMm(columns, entry.ampColumns ? entry.ampPrefix : '', rows),
     ampPrefix: entry.ampColumns ? entry.ampPrefix : '',
     cartShade: c.rows.map((_, i) => entry.carts.shade[i] === true),
     key: cardKey(entry.offset.value !== 0, ctx.zAxisZero, c.fixations.length > 0),

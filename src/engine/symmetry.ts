@@ -63,8 +63,14 @@ function sameWeights(a: ArraySource, b: ArraySource, swapMotors: boolean): boole
 
 function swapPanflex(p: string | null): string | null {
   if (p === null) return null;
-  const m = /^(.+)\/(.+)$/.exec(p);
-  return m ? `${m[2]}/${m[1]}` : p;
+  // Each pair is swapped where it stands: "35/45 | 35/45" mirrors to "45/35 | 45/35".
+  return p
+    .split(' | ')
+    .map((pair) => {
+      const m = /^(.+)\/(.+)$/.exec(pair);
+      return m ? `${m[2]}/${m[1]}` : pair;
+    })
+    .join(' | ');
 }
 
 function mirroredFrontBack(a: Point3 | null, b: Point3 | null): boolean {

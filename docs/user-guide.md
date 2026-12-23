@@ -371,7 +371,7 @@ The only figures the app works out are these.
 - An additional weight you type, added to that pickup's load and to its array's total weight, always shown as its own item.
 - For a cable bridge you type, the positions, heights, length, tilt, the share of its typed weight that each pickup carries, and the total of each bridge in the Bridge weights table. These are guides with a star and are never added to an array's load or total.
 
-The Panflex label, for example 90 On, is the sum of the two Panflex figures. It reads On when the wider side points to stage centre and Off when it points away. A card with a label that says On or Off carries the line Panflex: On = On Stage, Off = Off Stage under its key, on the screen, the printed card, the PDF and the card images.
+The Panflex label, for example 90 On, is the sum of the two Panflex figures. It reads On when the wider side points to stage centre and Off when it points away. Some enclosures have two pairs of figures in the report. When the pairs match, the card shows one label for both, and when they differ it shows the two pairs as the report prints them. A card with a label that says On or Off carries the line Panflex: On = On Stage, Off = Off Stage under its key, on the screen, the printed card, the PDF and the card images.
 
 It does not check that a rig is safe. Soundvision's own warnings are passed through, and that is all. The rating mark is a design guide and not a check of the rig. When something cannot be read, the app says so and names the array. It never fills the gap with a guess. A report in pounds or feet is refused.
 

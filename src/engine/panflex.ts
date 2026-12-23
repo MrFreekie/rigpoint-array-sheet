@@ -1,6 +1,8 @@
 // The Panflex label a fly sheet shows next to each enclosure, e.g. "70", "110" or "90 On".
 // This is the one value the engine derives rather than copies, so the rule is spelled out:
 //
+//   - Some enclosures print two pairs, "45/45 | 45/45". When the pairs match, one label stands for both;
+//     when they differ there is no label, and the sheet shows the text as the report prints it.
 //   - The number is the two Panflex figures added together (35/35 is 70, 55/55 is 110, 35/55 is 90).
 //   - When the two figures differ, the wider side is "On" if it points towards the stage centre
 //     and "Off" if it points away from it, seen from the box (the audience position).
@@ -25,7 +27,9 @@ const PANFLEX = /^(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/;
 /** @param arrayX the array's X position as printed in the report, or null when it has none. */
 export function panflexLabel(panflex: string | null, arrayX: number | null): PanflexLabel | null {
   if (panflex === null) return null;
-  const m = PANFLEX.exec(panflex);
+  const [pair = '', ...others] = panflex.split(' | ');
+  if (others.some((other) => other !== pair)) return null;
+  const m = PANFLEX.exec(pair);
   if (!m) return null;
   const first = Number(m[1]);
   const second = Number(m[2]);
