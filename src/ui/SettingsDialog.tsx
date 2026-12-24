@@ -2,7 +2,7 @@
 // for each plot symbol, and whether the exact mirror images are shown. Each keeps its saved behaviour and is switched off in a read-only
 // file. The Origin (P0) note and the venue sit under the rigging plot preview.
 
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { checkCartSize, defaultCartSizes, parseCartSize, sizeFor, type CartSize } from '../engine/carts';
 import { checkGrid, GRID_DEFAULT_M, GRID_MAX_M, GRID_MIN_M, gridText, parseGridM } from '../engine/grid';
 import { AMP_PREFIX_MAX, isValidAmpPrefix } from '../engine/patch';
@@ -236,6 +236,23 @@ function GridField({ value, disabled, onValue }: { value: number; disabled: bool
   );
 }
 
+/**
+ * One folding section of Settings. It is a native details element, so it opens with the keyboard as well. Whether it
+ * starts open is settled when Settings opens: typing does not fold or unfold it.
+ */
+function Section({ title, startOpen = false, children }: { title: string; startOpen?: boolean; children: ReactNode }) {
+  const id = useId();
+  const [open] = useState(startOpen);
+  return (
+    <details open={open} aria-labelledby={id}>
+      <summary>
+        <h3 id={id}>{title}</h3>
+      </summary>
+      {children}
+    </details>
+  );
+}
+
 export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbolValue, onSymbolValuesReset, showMirrors, onShowMirrors, onClose }: Props) {
   const types = reportTypes(model);
   const setSize = (type: string, size: number | undefined) => {
@@ -247,8 +264,7 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
   return (
     <Dialog title="Settings" onClose={onClose}>
       <div className="settings">
-        <section aria-labelledby="settings-cards">
-          <h3 id="settings-cards">Cards</h3>
+        <Section title="Cards" startOpen>
           <p className="field-hint">
             Carts: how many enclosures of each type make a cart.
           </p>
@@ -262,30 +278,15 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
               Reset to the usual sizes
             </button>
           </p>
-        </section>
+        </Section>
 
-        <section aria-labelledby="settings-mirror">
-          <h3 id="settings-mirror">Mirrored arrays</h3>
-          <div className="field">
-            <label className="check-field">
-              <input type="checkbox" checked={doc.job.mirrorAuto} disabled={locked} onChange={(e) => onJob({ mirrorAuto: e.target.checked })} />
-              <span>Copy changes to the mirror as I type</span>
-            </label>
-          </div>
-        </section>
-
-        <section aria-labelledby="settings-motor">
-          <h3 id="settings-motor">Motor patching</h3>
+        <Section title="Patching">
           <div className="field">
             <label className="check-field">
               <input type="checkbox" checked={doc.job.motorShow} disabled={locked} onChange={(e) => onJob({ motorShow: e.target.checked })} />
               <span>Motor patching in the rigging summary</span>
             </label>
           </div>
-        </section>
-
-        <section aria-labelledby="settings-amp">
-          <h3 id="settings-amp">Amp IP and Output</h3>
           <div className="field">
             <label className="check-field">
               <input type="checkbox" checked={doc.job.ampShow} disabled={locked} onChange={(e) => onJob({ ampShow: e.target.checked })} />
@@ -299,10 +300,28 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
             </label>
           </div>
           <AmpPrefixField value={doc.job.ampIpPrefix} disabled={locked || !doc.job.ampShow} onValue={(ampIpPrefix) => onJob({ ampIpPrefix })} />
-        </section>
+        </Section>
 
-        <section aria-labelledby="settings-plot">
-          <h3 id="settings-plot">Rigging plot</h3>
+        <Section title="Mirrored arrays">
+          <div className="field">
+            <label className="check-field">
+              <input type="checkbox" checked={doc.job.mirrorAuto} disabled={locked} onChange={(e) => onJob({ mirrorAuto: e.target.checked })} />
+              <span>Copy changes to the mirror as I type</span>
+            </label>
+          </div>
+          {model.mirrorPairs > 0 ? (
+            <label className="check-field">
+              <input type="checkbox" checked={showMirrors} onChange={(e) => onShowMirrors(e.target.checked)} />
+              <span>
+                Show the {model.mirrorPairs} mirrored {model.mirrorPairs === 1 ? 'array' : 'arrays'} too (exact mirror images are hidden)
+              </span>
+            </label>
+          ) : (
+            <p className="muted">This report has no exact mirror images, so every array has its own card.</p>
+          )}
+        </Section>
+
+        <Section title="Rigging plot" startOpen={sharedPrefixes(prefixesOf(doc.job)).length > 0}>
           <div className="field">
             <label className="check-field">
               <input type="checkbox" checked={doc.job.sideLabels} disabled={locked} onChange={(e) => onJob({ sideLabels: e.target.checked })} />
@@ -351,25 +370,11 @@ export function SettingsDialog({ doc, model, locked, onJob, onCartSizes, onSymbo
               </button>
             </p>
           </div>
-        </section>
+        </Section>
 
-        <section aria-labelledby="settings-logo">
-          <h3 id="settings-logo">Logo</h3>
+        <Section title="Logo">
           <LogoField logo={doc.job.logo} locked={locked} onLogo={(logo) => onJob({ logo })} />
-        </section>
-        <section aria-labelledby="settings-display">
-          <h3 id="settings-display">Display</h3>
-          {model.mirrorPairs > 0 ? (
-            <label className="check-field">
-              <input type="checkbox" checked={showMirrors} onChange={(e) => onShowMirrors(e.target.checked)} />
-              <span>
-                Show the {model.mirrorPairs} mirrored {model.mirrorPairs === 1 ? 'array' : 'arrays'} too (exact mirror images are hidden)
-              </span>
-            </label>
-          ) : (
-            <p className="muted">This report has no exact mirror images, so every array has its own card.</p>
-          )}
-        </section>
+        </Section>
       </div>
       <div className="dialog-actions">
         <button type="button" className="button primary" onClick={onClose}>

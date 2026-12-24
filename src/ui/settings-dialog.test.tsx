@@ -13,10 +13,18 @@ const html = (d: Doc, locked = false, showMirrors = false) =>
   );
 
 describe('Settings', () => {
-  it('has a section for the cards, the rigging plot and the display, and none for defaults', () => {
+  it('folds into five sections, in order, with only Cards open to start with', () => {
     const out = html(docOf('a'));
-    for (const heading of ['Settings', 'Cards', 'Rigging plot', 'Display']) expect(out).toContain(`>${heading}</h`);
-    expect(out).not.toContain('>Defaults</h');
+    const headings = [...out.matchAll(/<details[^>]*><summary><h3[^>]*>([^<]*)<\/h3>/g)].map((m) => m[1]);
+    expect(headings).toEqual(['Cards', 'Patching', 'Mirrored arrays', 'Rigging plot', 'Logo']);
+    const open = [...out.matchAll(/<details[^>]*open=""[^>]*><summary><h3[^>]*>([^<]*)<\/h3>/g)].map((m) => m[1]);
+    expect(open).toEqual(['Cards']);
+  });
+
+  it('opens the rigging plot section too when two label prefixes clash, so the warning is in view', () => {
+    const d = docOf('a');
+    const out = html({ ...d, job: { ...d.job, prefixCp: 'pa' } });
+    expect(out).toMatch(/<details[^>]*open=""[^>]*><summary><h3[^>]*>Rigging plot<\/h3>/);
   });
 
   it('holds the side labels tick, and no longer the venue, the Origin (P0) note or the ground offset', () => {
@@ -52,7 +60,7 @@ describe('Settings', () => {
 
   it('has an Amp IP prefix group with a tick, off, and a box that holds 192.168. and takes up to 16 characters', () => {
     const out = html(docOf('a'));
-    expect(out).toContain('>Amp IP and Output</h3>');
+    expect(out).toContain('>Patching</h3>');
     expect(out).toContain('Show the Amp IP prefix on the cards');
     expect(out).toMatch(/<input type="checkbox"(?![^>]*checked)[^>]*><span>Show the Amp IP prefix on the cards/);
     expect(out).toContain('>Amp IP prefix</label>');

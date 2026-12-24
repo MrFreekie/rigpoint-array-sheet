@@ -84,10 +84,19 @@ async function withFakePickers(page: Page) {
   });
 }
 
+/** A file taken just before a Save replaces it can no longer be read (NotReadableError), so it is taken again. */
 const readOpfs = (page: Page, name: string) =>
   page.evaluate(async (n) => {
     const dir = await navigator.storage.getDirectory();
-    return (await (await dir.getFileHandle(n)).getFile()).text();
+    const handle = await dir.getFileHandle(n);
+    for (let tries = 1; ; tries++) {
+      try {
+        return await (await handle.getFile()).text();
+      } catch (e) {
+        if ((e as DOMException).name !== 'NotReadableError' || tries === 20) throw e;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    }
   }, name);
 
 const pickerCalls = (page: Page) =>

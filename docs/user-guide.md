@@ -306,15 +306,13 @@ The DXF has no scale bar, because it is already full size. It is a design aid an
 
 ## Settings
 
-The Settings button opens a box with the choices that belong to the whole job and not to one card. Escape or Close shuts it. An Issued file shows all of it but cannot change it.
+The Settings button opens a box with the choices that belong to the whole job and not to one card. Escape or Close shuts it. An Issued file shows all of it but cannot change it. The choices are in five sections. Cards is open to start with, and choosing a section's name opens or folds it.
 
 - Cards: the sizes of the carts, one field for each type of enclosure in the report, and a button to bring back the usual sizes. Leave a field blank to keep that type as one block, which is then not counted.
-- Amp IP and Output: the tick that shows the two columns on the cards (off for a new sheet), the tick that prints a prefix before each Amp IP on the cards, and the text of the prefix.
-- Rigging plot: the Grid size, the tick for the side labels, the tick for CL (on to start with), the Label prefixes and the four Symbols with the value written for each.
+- Patching: the tick that adds Ch, Feeder and Way to the pickups in the rigging summary and the motor patch card (off for a new sheet), the tick that shows Amp IP and Output on the cards (off for a new sheet), the tick that prints a prefix before each Amp IP on the cards, and the text of the prefix.
+- Mirrored arrays: the tick that copies changes to the mirror as you type, and the tick that shows the exact mirror images too.
+- Rigging plot: the Grid size, the tick for the side labels, the tick for CL (on to start with), the Label prefixes and the four Symbols with the value written for each. This section also starts open when two label prefixes are the same.
 - Logo: the picture printed on the cards and the plot.
-- Display: the tick that shows the exact mirror images too.
-- Mirrored arrays: the tick that copies changes to the mirror as you type.
-- Motor patching: the tick that adds Ch, Feeder and Way to the pickups in the rigging summary and the motor patch card (off for a new sheet).
 
 The Soundvision Origin (P0) note, the Soundvision Z zero and the venue are not in Settings. They are in the row under the rigging plot preview, with Print rigging plot and Download DXF.
 

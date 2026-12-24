@@ -118,7 +118,7 @@ test('Settings opens from the toolbar, closes with Escape, and keeps the Tab key
   await start(page);
   await openPdf(page, samplePdf('a'));
   const dialog = await openSettings(page);
-  for (const heading of ['Cards', 'Rigging plot', 'Display']) await expect(dialog.getByRole('heading', { name: heading })).toBeVisible();
+  for (const heading of ['Cards', 'Patching', 'Mirrored arrays', 'Rigging plot', 'Logo']) await expect(dialog.getByRole('heading', { name: heading })).toBeVisible();
   await expect(dialog.getByRole('heading', { name: 'Defaults' })).toHaveCount(0);
   for (let i = 0; i < 8; i++) {
     await page.keyboard.press('Tab');
@@ -126,6 +126,20 @@ test('Settings opens from the toolbar, closes with Escape, and keeps the Tab key
   }
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
+});
+
+test('Settings opens with only Cards unfolded, and a section opens from the keyboard', async ({ page }) => {
+  await start(page);
+  await openPdf(page, samplePdf('a'));
+  // Not openSettings: that helper unfolds every section.
+  await openMenu(page);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await expect(dialog.getByLabel('KARA II', { exact: true })).toBeVisible();
+  await expect(dialog.getByLabel('Grid size (m)')).toBeHidden();
+  await dialog.locator('summary', { hasText: 'Rigging plot' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByLabel('Grid size (m)')).toBeVisible();
 });
 
 test('Settings holds the show mirrors tick, and the fly sheet line has a button that does the same', async ({ page }) => {

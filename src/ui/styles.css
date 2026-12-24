@@ -781,12 +781,23 @@ th.n {
 }
 
 /* Settings: the box of whole job choices. Each cart size is a label and a short field on one line. */
-.settings section + section {
-  margin-top: 1.25rem;
+.settings details {
+  border-bottom: 1px solid currentColor;
+}
+
+/* The whole row opens a section, and it is tall enough to tap. */
+.settings summary {
+  cursor: pointer;
+  padding: 0.7rem 0;
+}
+
+.settings details[open] {
+  padding-bottom: 0.75rem;
 }
 
 .settings h3 {
-  margin: 0 0 0.35rem;
+  display: inline;
+  margin: 0 0 0 0.25rem;
   font-size: 1.05rem;
 }
 
