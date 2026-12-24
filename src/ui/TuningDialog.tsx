@@ -1,4 +1,4 @@
-// The tuning sheet: what the report states for each array (delay, gain, Autofilter, LF Contour, zoom and the delay and gain of
+// The tuning sheet: what the report states for each array (delay, gain, Autofilter, LF Contour, LF polar pattern, zoom and the delay and gain of
 // its groups), as a table to look at. An extra for the system tech, not part of the cards or the main PDF. It changes nothing
 // in the file, so it opens the same on every status. The PDF and image buttons save this table on its own.
 

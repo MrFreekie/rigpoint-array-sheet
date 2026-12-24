@@ -264,6 +264,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   33: (file) => file,
   // 35 added the pullback mark of a pickup, written only for a pickup the report calls a pullback, so an older file needs nothing.
   34: (file) => file,
+  // 36 added the LF polar pattern of the tuning, written only when the report states one, so an older file needs nothing.
+  35: (file) => file,
 };
 
 export function migrate(

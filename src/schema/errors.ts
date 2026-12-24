@@ -86,6 +86,7 @@ const FIELD_NAMES: Record<string, string> = {
   autofilter: 'Autofilter',
   lfContourFrequency: 'LF Contour frequency',
   lfContourGain: 'LF Contour gain',
+  lfPolar: 'LF polar pattern',
   zoom: 'Zoom factor',
   delay: 'Delay',
   gain: 'Gain',

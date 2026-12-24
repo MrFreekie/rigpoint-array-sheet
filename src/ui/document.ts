@@ -19,6 +19,7 @@ export {
   isPrinted,
   liveIndexes,
   markerOf,
+  engineerFor,
   newDoc,
   patchOf,
   plotPrintChosen,

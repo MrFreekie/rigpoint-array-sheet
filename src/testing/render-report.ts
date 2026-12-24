@@ -109,6 +109,7 @@ export function renderReport(document: ReportDocument, sources: RenderedSource[]
     if (t?.autofilter) line(t.autofilter);
     figure('Gain', t?.gain ?? null, 'dB');
     if (t?.lfContourFrequency != null && t.lfContourGain != null) line(`LF Contour: Frequency = ${t.lfContourFrequency} Hz; Gain = ${t.lfContourGain} dB`);
+    if (t?.lfPolar != null) line(`LF polar pattern - ${t.lfPolar}`);
     if (t?.zoom != null) line(`Zoom Factor (ratio): ${t.zoom}`);
     figure('Delay', t?.delay ?? null, 'ms');
     // Everything after the first enclosure is the enclosures' own settings, which the reader must not take for the source's.

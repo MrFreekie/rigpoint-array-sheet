@@ -20,7 +20,7 @@ describe('tuningRows', () => {
   });
 
   it('shows the own figures, the autofilter without its lead, the LF Contour and the zoom', () => {
-    const [name, delay, gain, autofilter, lf, zoom] = row(doc(), 'KARA II L Main').cells;
+    const [name, delay, gain, autofilter, lf, , zoom] = row(doc(), 'KARA II L Main').cells;
     expect(texts(name!)).toEqual(['KARA II L Main']);
     expect(delay).toEqual([]);
     expect(gain).toEqual([]);
@@ -52,6 +52,7 @@ describe('tuningRows', () => {
     expect(cells.slice(1, 3)).toEqual([[], []]);
     expect(cells[4]).toEqual([]);
     expect(cells[5]).toEqual([]);
+    expect(cells[6]).toEqual([]);
   });
 
   it('leaves out deleted arrays, and shows the report name under a title the person typed', () => {
@@ -67,7 +68,7 @@ describe('tuningRows', () => {
     for (const s of d.result.report.sources) delete s.tuning;
     expect(hasTuning(d)).toBe(false);
     expect(hasTuning(doc())).toBe(true);
-    expect(tuningRows(d)[0]!.cells.slice(1)).toEqual([[], [], [], [], []]);
+    expect(tuningRows(d)[0]!.cells.slice(1)).toEqual([[], [], [], [], [], []]);
     expect(noTuningNotice(false)).toBe('This file was saved before the app read tuning values. Use Update from PDF with the same report to read them. Update from PDF also brings back any array you deleted.');
     expect(noTuningNotice(true)).toBe('This file was saved before the app read tuning values. Create a new revision, then use Update from PDF with the same report to read them. Update from PDF also brings back any array you deleted.');
   });

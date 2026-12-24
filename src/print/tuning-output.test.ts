@@ -89,6 +89,7 @@ describe('a table wider than the page', () => {
       [line('3 dB'), line(`${NAME}: -4 dB`, true)],
       [line('Reduced latency (Disabled LF filters)')],
       [line('180 Hz, 2 dB')],
+      [],
       [line('1.1')],
     ],
   };
@@ -101,8 +102,8 @@ describe('a table wider than the page', () => {
   };
 
   it('never cuts a figure: the name of a group wraps and its figure stays whole on the last line', () => {
-    expect(column('Delay')).toEqual(['4.17 ms', 'ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGH', 'IJKLMNOPQRSTUVWXYZABC: 6 ms']);
-    expect(column('Gain')).toEqual(['3 dB', 'ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGH', 'IJKLMNOPQRSTUVWXYZABC: -4 dB']);
+    expect(column('Delay')).toEqual(['4.17 ms', 'ABCDEFGHIJKLMNOPQRSTUVWXY', 'ZABCDEFGHIJKLMNOPQRSTUVWX', 'YZABC: 6 ms']);
+    expect(column('Gain')).toEqual(['3 dB', 'ABCDEFGHIJKLMNOPQRSTUVWXY', 'ZABCDEFGHIJKLMNOPQRSTUVWX', 'YZABC: -4 dB']);
   });
 
   it('keeps the other figures on one line and whole, with no ellipsis anywhere', () => {
@@ -113,7 +114,7 @@ describe('a table wider than the page', () => {
 
   it('lets the Array and Autofilter columns wrap instead', () => {
     expect(column('Array')).toEqual(['KARA II L', 'Main']);
-    expect(column('Autofilter')).toEqual(['Reduced latency', '(Disabled LF filters)']);
+    expect(column('Autofilter')).toEqual(['Reduced latency', '(Disabled LF', 'filters)']);
   });
 
   it('gives the Soundvision Z zero a line of its own, whole, under the details', () => {

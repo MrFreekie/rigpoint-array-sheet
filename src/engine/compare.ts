@@ -67,6 +67,7 @@ function facts(s: ArraySource, withTuning: boolean): Map<string, string> {
     m.set('Gain', show(t.gain));
     m.set('Autofilter', show(t.autofilter));
     m.set('LF Contour', lfContour(t));
+    m.set('LF polar pattern', show(t.lfPolar ?? null));
     m.set('Zoom factor', show(t.zoom));
     // A group is named by its place in the chain, so two groups of the same name do not overwrite each other.
     let from = 0;

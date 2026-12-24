@@ -14,7 +14,7 @@ import { trackCarts } from '../engine/carts';
 import { withBridgeChanges } from '../engine/cable-bridges';
 import { findMirrors } from '../engine/symmetry';
 import { pickupWord, type ParseResult, type Report } from '../engine/types';
-import { carriedDoc, deletedList, displayName, extraOf, patchOf, settleDocWeights, type Doc } from './document';
+import { carriedDoc, deletedList, displayName, engineerFor, extraOf, patchOf, settleDocWeights, type Doc } from './document';
 import { extraPointsOf } from '../print/plot-input';
 import { sheetModel } from './sheet-model';
 
@@ -192,9 +192,11 @@ export function updateChanges(doc: Doc, fresh: ParseResult, sourceName: string, 
     trackCarts(d.result.report, fresh.report, d.carts).reset,
     trackExtras(d.result.report, fresh.report, d.extras).reset,
   ).concat(cablePickChanges(d.result.report, fresh.report, d.cablePicks, d.job.prefixCp));
-  if (reportChanges.length === 0) return [];
+  const engineer = engineerFor(d.job.engineer, fresh);
+  const filled: Change[] = engineer === d.job.engineer ? [] : [{ kind: 'changed', array: null, what: 'System engineer', saved: 'not typed', now: `${engineer}, from the report author` }];
+  if (reportChanges.length === 0) return filled;
   const lostMotors: Change[] = trackMotors(d.result.report, fresh.report, d.motors).reset.map((r) => ({ kind: 'changed', array: r.array || null, what: `Motor patch, ${r.side} pickup`, saved: 'typed', now: 'cleared, because the new PDF has no such pickup for this array' }));
-  const extra = [...lostMotors, ...lostItems(d, fresh.report), ...mirrorChanges(d, fresh), ...weightChanges(d, fresh, sourceName), ...pickMoves(d, fresh, sourceName)];
+  const extra = [...filled, ...lostMotors, ...lostItems(d, fresh.report), ...mirrorChanges(d, fresh), ...weightChanges(d, fresh, sourceName), ...pickMoves(d, fresh, sourceName)];
   // The cable bridges are kept as typed. They are listed with a difference in the report, and are not one themselves.
   // What the person typed that is lost, the pairs and the picks come first: the dialog lists the first 60 and these must not be among the rest.
   return withBridgeChanges([...extra, ...reportChanges], d.cableBridges);

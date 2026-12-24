@@ -108,6 +108,8 @@ export interface ArrayTuning {
   lfContourFrequency: string | null;
   /** The gain in dB of the LF Contour line. */
   lfContourGain: string | null;
+  /** The pattern of "LF polar pattern - X". Absent when the report states none. */
+  lfPolar?: string | null | undefined;
   /** "Zoom Factor (ratio): X". */
   zoom: string | null;
   /** The source's own delay in ms. */

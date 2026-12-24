@@ -172,11 +172,18 @@ const SHOW_NEW: PlotShow = { position: false, outlines: true };
 
 export const EMPTY_JOB: Job = { show: '', venue: '', engineer: '', company: '', zAxisZero: '', origin: '', sideLabels: true, gridM: GRID_DEFAULT_M, notes: '', showDate: '', cloudUrl: '', prefixPa: PREFIXES_DEFAULT.pa, prefixCp: PREFIXES_DEFAULT.cp, prefixCb: PREFIXES_DEFAULT.cb, prefixCustom: PREFIXES_DEFAULT.custom, showCl: true, xAxisShow: false, xAxisY: '', xAxisLabel: '', xAxisOrigin: false, mirrorAuto: false, motorShow: false, ampShow: false, ampIpPrefixShow: false, ampIpPrefix: AMP_PREFIX_DEFAULT, logo: '' };
 
+/** The System engineer as typed, or the report's author when the box is empty. */
+export function engineerFor(typed: string, result: ParseResult): string {
+  if (typed.trim() !== '') return typed;
+  // eslint-disable-next-line no-control-regex
+  return (result.report.document.author ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() || typed;
+}
+
 export function newDoc(result: ParseResult, sourceName: string): Doc {
   return {
     result,
     sourceName,
-    job: { ...EMPTY_JOB },
+    job: { ...EMPTY_JOB, engineer: engineerFor('', result) },
     offsets: {},
     titles: {},
     notes: {},
@@ -534,6 +541,7 @@ export function carriedDoc(doc: Doc, fresh: ParseResult, sourceName: string): Do
     ...doc,
     result: fresh,
     sourceName,
+    job: { ...doc.job, engineer: engineerFor(doc.job.engineer, fresh) },
     offsets: carry(doc.offsets, () => true),
     titles: carry(doc.titles, () => true),
     notes: carry(doc.notes, () => true),

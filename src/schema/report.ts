@@ -2,7 +2,7 @@
 // (later phases: saved files, autosave) validates it here first, as untrusted input.
 
 import { z } from 'zod';
-import { AUTOFILTER_MAX, PICKUP_CODE_MAX, TUNING_FIGURE_MAX, TUNING_GROUP_MAX } from '../engine/parse';
+import { AUTOFILTER_MAX, LF_POLAR_MAX, PICKUP_CODE_MAX, TUNING_FIGURE_MAX, TUNING_GROUP_MAX } from '../engine/parse';
 import { CABINET_TEXT_MAX, GROUP_NAME_MAX, GROUPS_MAX, PROBLEM_MESSAGE_MAX, REPORT_TEXT_MAX, WARNING_MESSAGE_MAX, WARNING_TITLE_MAX } from '../engine/report-text';
 import type { ParseResult } from '../engine/types';
 
@@ -36,6 +36,13 @@ const TuningSchema = z.object({
     .nullable(),
   lfContourFrequency: figure(),
   lfContourGain: figure(),
+  lfPolar: z
+    .string({ error: 'must be text' })
+    .max(LF_POLAR_MAX, { error: 'is too long' })
+    // eslint-disable-next-line no-control-regex
+    .refine((t) => !/[\u0000-\u001f\u007f]/.test(t), { error: 'cannot hold control characters' })
+    .nullable()
+    .optional(),
   zoom: figure(),
   delay: figure(),
   gain: figure(),

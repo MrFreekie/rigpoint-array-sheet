@@ -6,7 +6,7 @@ import { findMirrors } from '../engine/symmetry';
 import type { ArrayTuning } from '../engine/types';
 import { MISSING_TUNING_SENTENCE, TUNING_GROUP_KEY, TUNING_NOT_READ_SENTENCE } from '../print/small-print';
 
-export const TUNING_COLUMNS = ['Array', 'Delay', 'Gain', 'Autofilter', 'LF Contour', 'Zoom'] as const;
+export const TUNING_COLUMNS = ['Array', 'Delay', 'Gain', 'Autofilter', 'LF Contour', 'LF polar pattern', 'Zoom'] as const;
 
 
 interface TuningLine {
@@ -86,6 +86,7 @@ export function tuningRows(doc: Doc): TuningRow[] {
         figureCell(t?.gain ?? null, 'dB', (t?.groups ?? []).map((g) => ({ group: g.group, value: g.gain }))),
         text(autofilterText(t?.autofilter ?? null)),
         text(t ? lfContourText(t) : ''),
+        text(t?.lfPolar ?? ''),
         text(t?.zoom ?? ''),
       ],
     });

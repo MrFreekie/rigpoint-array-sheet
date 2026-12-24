@@ -200,6 +200,7 @@ The rigging summary is the last page, and it is also on screen below the plot. I
 - Rigging Point Static Loads appears when you have typed an additional weight. It lists every pickup of those arrays with the report's load, the weight and the two added together. A pickup whose load the report does not state shows a dash.
 - Array weights gives the Soundvision Array Weight as its own item for every array with a pickup. When a weight is typed it adds the Additional weight and the Total weight, which is the array weight plus that weight.
 - The heading of the summary has three rows: the status, show, venue and show date; then the Soundvision Z zero on a row of its own (Soundvision Z zero: and what you typed); then the system engineer and company (System engineer: Sam · Acme Audio), left out when neither is typed. The plot keeps its single line.
+- If the System engineer box is empty when you open a report, or when you use Update from PDF, the app fills it with the author the report states, if it states one. A name you have typed is never replaced. A box you empty is filled again by the next Update from PDF.
 - Bridge weights and Cable bridges and pickups appear when you have typed cable bridges (see Cable bridges).
 - Auto cable picks and custom points appears when you have added any (see Auto cable picks and custom points).
 
@@ -319,7 +320,7 @@ The Soundvision Origin (P0) note, the Soundvision Z zero and the venue are not i
 
 ## Tuning sheet
 
-The Tuning button, just before Settings, opens a table of what the report states for each array: its delay, gain, Autofilter, LF Contour and zoom. It is an extra for the system tech and not part of the sheet the crew prints. Under a figure, a smaller line gives the delay or gain of each Soundvision group the array sits in, for example `SUBS: 6 ms`. The array's own figure comes first. The table has every array that is not deleted, mirror images included, and the first column stays in view when you scroll sideways. The FIR and air figures are not read. A blank cell means the report states nothing the app could read for it. A figure the app does not understand, such as a comma for the decimal point, a plus sign or a note after the unit, is left blank and not guessed.
+The Tuning button, just before Settings, opens a table of what the report states for each array: its delay, gain, Autofilter, LF Contour, LF polar pattern (for example Cardioid) and zoom. It is an extra for the system tech and not part of the sheet the crew prints. Under a figure, a smaller line gives the delay or gain of each Soundvision group the array sits in, for example `SUBS: 6 ms`. The array's own figure comes first. The table has every array that is not deleted, mirror images included, and the first column stays in view when you scroll sideways. The FIR and air figures are not read. A blank cell means the report states nothing the app could read for it. A figure the app does not understand, such as a comma for the decimal point, a plus sign or a note after the unit, is left blank and not guessed.
 
 Download PDF and Save image in the same box save this table on its own, as a landscape A4 PDF or a PNG, named after the show followed by Tuning sheet. The table is never part of the main PDF, the printout or the card images. The box only shows, so an Issued file opens it the same way. A file saved before the app read tuning has no values yet, and the box says so. Choose Update from PDF with the same report to read them. That also brings back any array you deleted, because an update restores every array the new PDF has. On a read-only file, create a new revision first.
 
@@ -363,7 +364,7 @@ When there is a new version the app shows Update available. Press Reload when it
 
 ## What it reads, and what it does not
 
-For each array the app takes the name, the groups it sits in, flown or stacked, the enclosure rows with their angle, site angle and heights, the Panflex setting, the bumper, motors and pickup positions, the fixation positions of a stack, the position, site, azimuth, size, bottom elevation, top site and bottom site, the total weight, the enclosure weight and the motor loads, and the mechanical warnings Soundvision prints. For the tuning sheet it also reads delay, gain, Autofilter, LF Contour and zoom. It does not read the FIR or air compensation figures.
+For each array the app takes the name, the groups it sits in, flown or stacked, the enclosure rows with their angle, site angle and heights, the Panflex setting, the bumper, motors and pickup positions, the fixation positions of a stack, the position, site, azimuth, size, bottom elevation, top site and bottom site, the total weight, the enclosure weight and the motor loads, and the mechanical warnings Soundvision prints. For the tuning sheet it also reads delay, gain, Autofilter, LF Contour, LF polar pattern and zoom. It does not read the FIR or air compensation figures.
 
 The only figures the app works out are these.
 

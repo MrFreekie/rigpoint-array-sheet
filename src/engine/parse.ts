@@ -89,6 +89,9 @@ const ROW_LABEL = /^(?:(?:C([1-9]\d*)|R([1-9]\d*)) )?#(\d+)$/;
 /** The first line of an enclosure's own acoustic settings. Nothing after it is read: the FIR and air lines belong to the enclosures. */
 const ENCLOSURE_HEADING = /^Enclosure\b/;
 const LF_CONTOUR = /^LF Contour:\s*Frequency = (\S+) Hz;\s*Gain = (\S+) dB$/;
+const LF_POLAR = /^LF polar pattern - (.+)$/;
+/** The longest LF polar pattern kept. The saved file refuses more. */
+export const LF_POLAR_MAX = 40;
 const ZOOM = /^Zoom Factor \(ratio\):\s*(\S+)$/;
 /** The longest tuning figure and Autofilter line kept. The saved file refuses more. */
 export const TUNING_FIGURE_MAX = 20;
@@ -275,6 +278,10 @@ export function parseSoundvision(items: readonly TextItem[]): ParseResult {
     } else if ((m = LF_CONTOUR.exec(t))) {
       tuning.lfContourFrequency = figureText(m[1]);
       tuning.lfContourGain = figureText(m[2]);
+    } else if ((m = LF_POLAR.exec(t))) {
+      const pattern = m[1] ?? '';
+      // eslint-disable-next-line no-control-regex
+      if (pattern.length <= LF_POLAR_MAX && !/[\u0000-\u001f\u007f]/.test(pattern)) tuning.lfPolar = pattern;
     } else if ((m = ZOOM.exec(t))) {
       tuning.zoom = figureText(m[1]);
     } else {

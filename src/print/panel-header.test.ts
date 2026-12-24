@@ -5,7 +5,8 @@ import { cardContext, cardContent } from './card-content';
 import { sheetModel } from '../ui/sheet-model';
 import { cardHeader, cardStatusText, identity, showName, identityDate, panelHeader, projectName, revisionText, statusText, venueText } from './panel-header';
 
-const doc = () => newDoc(parseFixture('a'), 'a.pdf');
+// The fixtures state an author, which fills the System engineer; these headers start with nothing typed.
+const doc = () => { const d = newDoc(parseFixture('a'), 'a.pdf'); return { ...d, job: { ...d.job, engineer: '' } }; };
 
 describe('panelHeader', () => {
   it('names the status and the Soundvision project when no show is typed', () => {

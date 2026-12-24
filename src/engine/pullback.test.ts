@@ -116,11 +116,11 @@ describe('a pullback pickup', () => {
   it('is saved and comes back, and a version 34 file still opens', () => {
     const doc = newDoc(read([hang(1, 'Hang A')]), 'x.pdf');
     const text = serialiseDoc(doc, '0.1.0', new Date('2026-12-23T10:00:00.000Z'));
-    expect(JSON.parse(text).format).toBe('arraysheet/35');
+    expect(JSON.parse(text).format).toBe('arraysheet/36');
     expect(openFileText(text, null).doc.result.report.sources[0]!.pickups[1]!.pullback).toBe(true);
     const plain = hang(1, 'Hang A');
     plain.pickups = [plain.pickups[0]!];
-    const old = serialiseDoc(newDoc(read([{ ...plain, motors: 1 }]), 'x.pdf'), '0.1.0', new Date('2026-12-23T10:00:00.000Z')).replace('arraysheet/35', 'arraysheet/34');
+    const old = serialiseDoc(newDoc(read([{ ...plain, motors: 1 }]), 'x.pdf'), '0.1.0', new Date('2026-12-23T10:00:00.000Z')).replace('arraysheet/36', 'arraysheet/34');
     expect(openFileText(old, null).doc.result.report.sources).toHaveLength(1);
   });
 });

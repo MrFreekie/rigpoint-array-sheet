@@ -19,7 +19,7 @@ test('the Tuning button opens a table with the delay and the group line of an ar
   await openPdf(page, samplePdf('a'));
   const dialog = await openTuning(page);
 
-  await expect(dialog.getByRole('columnheader')).toHaveText(['Array', 'Delay', 'Gain', 'Autofilter', 'LF Contour', 'Zoom']);
+  await expect(dialog.getByRole('columnheader')).toHaveText(['Array', 'Delay', 'Gain', 'Autofilter', 'LF Contour', 'LF polar pattern', 'Zoom']);
   const rear = dialog.getByRole('row', { name: /SB28 L Rear/ });
   await expect(rear).toContainText('4.17 ms');
   await expect(rear).toContainText('SUBS: 4 ms');

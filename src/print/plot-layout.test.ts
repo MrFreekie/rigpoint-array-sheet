@@ -736,6 +736,8 @@ describe('plotContent', () => {
 
   it('heads every page with the company, system engineer and revision, leaving out what is blank', () => {
     const doc = newDoc(parseFixture('a'), 'a.pdf');
+    // The fixture states an author, which fills the System engineer.
+    doc.job = { ...doc.job, engineer: '' };
     expect(plotContent(doc, sheetModel(doc, false))!.details).toBe('');
     doc.job = { ...doc.job, company: 'Example Audio', engineer: ' A Person ' };
     doc.revision = 'Rev B';
