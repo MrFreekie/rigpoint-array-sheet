@@ -294,6 +294,8 @@ function segmentsCross(a: Seg, b: Seg): boolean {
 
 /** Whether a segment passes through a rectangle (Liang-Barsky). */
 function segmentHitsRect(sg: Seg, r: Rect): boolean {
+  // Wholly to one side: most segments are, and this is far cheaper than the clipping below.
+  if ((sg.x1 < r.x0 && sg.x2 < r.x0) || (sg.x1 > r.x1 && sg.x2 > r.x1) || (sg.y1 < r.y0 && sg.y2 < r.y0) || (sg.y1 > r.y1 && sg.y2 > r.y1)) return false;
   let t0 = 0;
   let t1 = 1;
   const dx = sg.x2 - sg.x1;
@@ -358,17 +360,34 @@ function placeLabels(requests: readonly LabelRequest[], occupied: Rect[], soft: 
     for (const dist of DISTANCES) for (const dir of DIRECTIONS) candidates.push({ box: spot(dir, dist === 0 ? gap : gap + dist), far: dist > 0 });
     const inBounds = (r: Rect) => r.x0 >= bounds.x0 && r.y0 >= bounds.y0 && r.x1 <= bounds.x1 && r.y1 <= bounds.y1;
     const leaderFor = (r: Rect): Seg => ({ x1: cx, y1: cy, x2: Math.min(Math.max(cx, r.x0), r.x1), y2: Math.min(Math.max(cy, r.y0), r.y1) });
-    const clashes = (c: { box: Rect; far: boolean }): number => {
+    /** What a spot costs, or Infinity as soon as it is no better than `limit`: nothing below takes cost off again, so it cannot win. */
+    const clashes = (c: { box: Rect; far: boolean }, limit: number): number => {
       // Covering another label or marker is worst, crossing a line next, sitting in an array's bounding box (which a turned box over-states) least.
       let n = 0;
-      for (const o of occupied) if (!req.ignore?.includes(o) && overlap(c.box, o)) n += soft.has(o) ? 1 : 30;
+      for (const o of occupied) {
+        if (!overlap(c.box, o) || req.ignore?.includes(o)) continue;
+        n += soft.has(o) ? 1 : 30;
+        if (n >= limit) return Infinity;
+      }
       const padded = inflate(c.box, 0.25);
-      n += segments.filter((sg) => segmentHitsRect(sg, padded)).reduce((sum, sg) => sum + (sg.kind === 'leader' ? 9 : sg.kind === 'origin' ? 12 : 3), 0);
+      for (const sg of segments) {
+        if (!segmentHitsRect(sg, padded)) continue;
+        n += sg.kind === 'leader' ? 9 : sg.kind === 'origin' ? 12 : 3;
+        if (n >= limit) return Infinity;
+      }
       if (c.far) {
         const l = leaderFor(c.box);
         const startsIn = (o: Rect) => cx >= o.x0 && cx <= o.x1 && cy >= o.y0 && cy <= o.y1;
-        n += 9 * occupied.filter((o) => !soft.has(o) && o !== a && !req.ignore?.includes(o) && !startsIn(o) && (placedLabels.has(o) || !overlap(a, o, 0)) && segmentHitsRect(l, o)).length;
-        n += 4 * segments.filter((sg) => (sg.kind === 'origin' || sg.kind === 'leader') && segmentsCross(l, sg)).length;
+        for (const o of occupied) {
+          if (!segmentHitsRect(l, o) || soft.has(o) || o === a || req.ignore?.includes(o) || startsIn(o) || (!placedLabels.has(o) && overlap(a, o, 0))) continue;
+          n += 9;
+          if (n >= limit) return Infinity;
+        }
+        for (const sg of segments) {
+          if ((sg.kind !== 'origin' && sg.kind !== 'leader') || !segmentsCross(l, sg)) continue;
+          n += 4;
+          if (n >= limit) return Infinity;
+        }
         // Between equals, the shorter leader wins.
         n += Math.hypot(l.x2 - l.x1, l.y2 - l.y1) * 0.01;
       }
@@ -378,7 +397,7 @@ function placeLabels(requests: readonly LabelRequest[], occupied: Rect[], soft: 
     let best: { box: Rect; far: boolean } | undefined;
     let bestCost = Infinity;
     for (const c of fits) {
-      const cost = clashes(c);
+      const cost = clashes(c, bestCost);
       if (cost < bestCost) {
         best = c;
         bestCost = cost;
