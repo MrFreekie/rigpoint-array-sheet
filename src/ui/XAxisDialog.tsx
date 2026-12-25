@@ -4,7 +4,7 @@
 import { useId } from 'react';
 import { TypedInput } from './TypedInput';
 import { checkCoord, cleanPointText } from '../engine/extra-points';
-import { AXIS_LABEL_DEFAULT, AXIS_LABEL_MAX } from '../engine/x-axis';
+import { AXIS_LABEL_DEFAULT, AXIS_LABEL_MAX, xAxisOf } from '../engine/x-axis';
 import { COORD_XY_LIMIT } from '../engine/typed-limits';
 import type { Job } from './document';
 import { Dialog } from './Dialog';
@@ -12,8 +12,14 @@ import { Dialog } from './Dialog';
 /** The label of the button that opens the box: says when the line is on the plot, and when it is the origin. */
 export function xAxisButtonLabel(job: Job): string {
   if (!job.xAxisShow) return 'X axis';
-  return job.xAxisOrigin ? 'X axis: origin' : 'X axis: on';
+  const axis = xAxisOf(job);
+  if (!axis) return 'X axis: not drawn';
+  return axis.origin ? 'X axis: origin' : 'X axis: on';
 }
+
+/** Said beside the button when the axis is asked to be the origin and cannot be, so nobody reads Y as counted from it. */
+export const xAxisNote = (job: Job): string | null =>
+  job.xAxisShow && job.xAxisOrigin && !xAxisOf(job) ? 'The X axis has no usable Y, so it is not the origin: X and Y are counted from the Soundvision origin.' : null;
 
 export function XAxisDialog({ job, locked, onJob, onClose }: { job: Job; locked: boolean; onJob: (patch: Partial<Job>) => void; onClose: () => void }) {
   return (

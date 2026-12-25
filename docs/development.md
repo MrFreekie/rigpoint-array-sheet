@@ -128,7 +128,7 @@ The rigging summary lists every pickup and every fixation position of the arrays
 
 ## Saved files
 
-A saved file is JSON in the format `arraysheet/36` (`FORMAT_VERSION` in `src/schema/array-file.ts`). It holds:
+A saved file is JSON in the format `arraysheet/37` (`FORMAT_VERSION` in `src/schema/array-file.ts`). It holds:
 
 - the report as read from the PDF (not the PDF), with the tuning of each array inside it, and the problems found
 - the show details, including the label prefixes, the grid size, the Amp IP prefix (shown or not, and its text), the choice to show the CL on the plot, the X axis of the plot, the cloud link and the logo
@@ -144,7 +144,7 @@ Every opened file is treated as untrusted. In order, it must pass the size limit
 
 ### The format steps
 
-Each version has a migration to the next in `src/files/migrations.ts`. There are thirty-five steps, from version 1 to version 36. A step that changes nothing in an older file still exists, because it makes an older copy of the app refuse the newer version rather than open it and drop what it does not know.
+Each version has a migration to the next in `src/files/migrations.ts`. There are thirty-six steps, from version 1 to version 37. A step that changes nothing in an older file still exists, because it makes an older copy of the app refuse the newer version rather than open it and drop what it does not know.
 
 - Version 2 added the print choices. A version 1 file printed every array, so the step chooses every array for printing.
 - Version 3 added the venue. The step gives an older file an empty venue.
@@ -179,6 +179,7 @@ Each version has a migration to the next in `src/files/migrations.ts`. There are
 - Version 34 added an optional `channel`, the control channel, to a motor patch. It is written only when typed, so the step changes nothing in an older file. `motorCards` in `src/print/motor-card.ts` lists the points by it as a `CardContent`, so the screen, print view, PDF and images draw the motor patch card as they draw an array card.
 - Version 35 added `pullback`, set on a pickup the report calls a pullback. It is written only for such a pickup, so the step changes nothing. An older copy of the app refuses the file, because it would drop the mark and call the pickup Rear.
 - Version 36 added `lfPolar` to the tuning, the pattern of an `LF polar pattern - X` line, 40 characters at most. It is written only when the report states one, so the step changes nothing. An older copy of the app would drop it.
+- Version 37 gave `lfPolar: null` a meaning: the file was saved before the app read the pattern. The step from 35 writes it on every tuning of an older file, and the tuning sheet then says why the column is blank. A version 36 file cannot be told either way, so its step changes nothing.
 - Version 31 added the X axis of the plot (`x_axis_show`, default false, `x_axis_y`, a figure in metres or blank, `x_axis_label`, up to 20 characters, and `x_axis_origin`, default false). The step gives an earlier file those defaults. `src/engine/x-axis.ts` holds the one translation: the saved figures, pickup numbering, cable picks, cable bridges and mirror pairing stay on Soundvision values, and a Y is moved only where it is printed or typed (`ShiftedInput` for the boxes). An older copy of the app refuses version 31 files.
 
 In every case an older copy of the app would have dropped the new data when it saved, so it refuses the new version. A date that is not a real date is left blank with a notice on opening, as the show date is, and a new revision starts without either. Every output takes the approval line from `approvalOf` in `src/files/approval.ts`. It is blank on a Draft whatever is typed, and says it on Issued. The typed values stay in the file and in the boxes.

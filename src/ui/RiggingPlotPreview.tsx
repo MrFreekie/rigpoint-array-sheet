@@ -12,7 +12,7 @@ import type { Underlay } from '../engine/underlay';
 import { fileTitle, plotShown, type Doc, type Job, type PlotShow } from './document';
 import type { SheetModel } from './sheet-model';
 import { VenueDialog, venueButtonLabel } from './VenueDialog';
-import { XAxisDialog, xAxisButtonLabel } from './XAxisDialog';
+import { XAxisDialog, xAxisButtonLabel, xAxisNote } from './XAxisDialog';
 import { CablePicksDialog, CustomPointsDialog, pointsButtonLabel } from './PointsDialogs';
 import type { CablePick, CustomPoint } from '../engine/extra-points';
 import { cableBridges, type CableBridge } from '../engine/cable-bridges';
@@ -154,6 +154,11 @@ export function RiggingPlotPreview({ doc, model, locked, onJob, onPlotPrinted, o
             {pointsButtonLabel('Cable bridges', bridgePlots.length)}
           </button>
         </div>
+        {xAxisNote(doc.job) ? (
+          <p className="field-error" role="status" data-testid="x-axis-note">
+            {xAxisNote(doc.job)}
+          </p>
+        ) : null}
         <label className="check-field">
           <input type="checkbox" checked={plotShown(doc).position} onChange={(e) => onPlotShow({ position: e.target.checked })} />
           <span>Show position</span>

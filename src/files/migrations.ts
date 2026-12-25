@@ -264,8 +264,17 @@ export const MIGRATIONS: Record<number, Migration> = {
   33: (file) => file,
   // 35 added the pullback mark of a pickup, written only for a pickup the report calls a pullback, so an older file needs nothing.
   34: (file) => file,
-  // 36 added the LF polar pattern of the tuning, written only when the report states one, so an older file needs nothing.
-  35: (file) => file,
+  // 36 added the LF polar pattern of the tuning, written only when the report states one. A file from before has not had it read,
+  // which null says, so the tuning sheet can tell the person why the column is blank.
+  35: (file) => {
+    const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+    const report = file['report'];
+    if (!isObject(report) || !Array.isArray(report['sources'])) return file;
+    const sources = report['sources'].map((s: unknown) => (isObject(s) && isObject(s['tuning']) ? { ...s, tuning: { ...s['tuning'], lfPolar: null } } : s));
+    return { ...file, report: { ...report, sources } };
+  },
+  // 37 gave a null LF polar pattern that meaning. A version 36 file has none to add: whether its pattern was read cannot be told.
+  36: (file) => file,
 };
 
 export function migrate(

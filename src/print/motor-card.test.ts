@@ -11,6 +11,7 @@ import { motorOf, withMotor } from '../files/motor';
 import { readPdfItems } from '../files/pdf-items';
 import { parseFixture } from '../testing/fixtures';
 import { sheetModel } from '../ui/sheet-model';
+import { patchChip } from './card-content';
 import { motorCards } from './motor-card';
 import { renderPdf } from './pdf-export';
 
@@ -41,13 +42,18 @@ describe('the motor patch card', () => {
     expect(card!.title).toBe('Motor patch');
     expect(card!.columns).toEqual(['Ch', 'Point', 'Description', 'Feeder', 'Way']);
     expect(card!.rows.slice(0, 3).map((r) => r.slice(0, 3))).toEqual([
-      ['2', 'CB2', 'Bridge A'],
+      ['2', 'CB2', 'Bridge A, pickup 2 of 2'],
       ['10', 'PA1', 'KARA II L Main'],
       ['A1', 'C1', 'Cable run'],
     ]);
     expect(card!.rows[1]!.slice(3)).toEqual(['MC1', '']);
     expect(card!.rows.slice(3).map((r) => r[0])).toEqual(card!.rows.slice(3).map(() => '–'));
     expect(card!.rows.slice(3).map((r) => r[1])).toEqual(['PA2', 'PA3', 'PA4', 'CB1']);
+  });
+
+  it('gives an empty Ch box on the summary a place to write, and leaves a typed channel plain', () => {
+    expect(patchChip('Ch', '')).toEqual(patchChip('Feeder', ''));
+    expect(patchChip('Ch', '3')).toBeNull();
   });
 
   it('has no card with the tick off', () => {

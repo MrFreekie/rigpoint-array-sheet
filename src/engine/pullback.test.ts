@@ -74,6 +74,14 @@ describe('a pullback pickup', () => {
     expect(drawn).toContain('Pullback');
   });
 
+  it('is marked beside its point on the plot drawing', () => {
+    const doc = newDoc(read([hang(1, 'Hang A')]), 'x.pdf');
+    const plot = plotContent(doc, sheetModel(doc, false))!;
+    const drawn = layoutPlotPages({ ...plot, footer: () => '' }, estimateWidth).flatMap((page) => page.ops).flatMap((op) => (op.op === 'text' ? [op.text] : []));
+    expect(drawn).toContain('PA2  150 kg Pullback');
+    expect(drawn).toContain('PA1  250 kg');
+  });
+
   it('pairs with its mirror without swapping the two loads', () => {
     const { report } = read([hang(1, 'Hang A'), hang(2, 'Hang B', -6)]);
     const [a, b] = report.sources;
@@ -116,11 +124,11 @@ describe('a pullback pickup', () => {
   it('is saved and comes back, and a version 34 file still opens', () => {
     const doc = newDoc(read([hang(1, 'Hang A')]), 'x.pdf');
     const text = serialiseDoc(doc, '0.1.0', new Date('2026-12-23T10:00:00.000Z'));
-    expect(JSON.parse(text).format).toBe('arraysheet/36');
+    expect(JSON.parse(text).format).toBe('arraysheet/37');
     expect(openFileText(text, null).doc.result.report.sources[0]!.pickups[1]!.pullback).toBe(true);
     const plain = hang(1, 'Hang A');
     plain.pickups = [plain.pickups[0]!];
-    const old = serialiseDoc(newDoc(read([{ ...plain, motors: 1 }]), 'x.pdf'), '0.1.0', new Date('2026-12-23T10:00:00.000Z')).replace('arraysheet/36', 'arraysheet/34');
+    const old = serialiseDoc(newDoc(read([{ ...plain, motors: 1 }]), 'x.pdf'), '0.1.0', new Date('2026-12-23T10:00:00.000Z')).replace('arraysheet/37', 'arraysheet/34');
     expect(openFileText(old, null).doc.result.report.sources).toHaveLength(1);
   });
 });

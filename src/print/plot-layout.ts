@@ -1130,7 +1130,7 @@ export function layoutPlotPages(input: PlotInput, measure: Measure): PlotPage[] 
   const requests: LabelRequest[] = points.map((p, i) => ({
     anchor: markerRects[i] as Rect,
     ignore: [boxRects.get(p.arrayIndex)].filter((r): r is Rect => !!r),
-    lines: [{ text: `${p.label}  ${p.load === null ? 'load not stated' : `${p.load}${p.typed ? TYPED_MARK : ''} kg`}${p.over === true ? ` ${OVER_RATING_MARK}` : ''}`, bold: true }],
+    lines: [{ text: `${p.label}  ${p.load === null ? 'load not stated' : `${p.load}${p.typed ? TYPED_MARK : ''} kg`}${p.over === true ? ` ${OVER_RATING_MARK}` : ''}${p.pullback ? ' Pullback' : ''}`, bold: true }],
   }));
   extras.forEach((p, i) => requests.push({ anchor: extraRects[i] as Rect, lines: [{ text: p.weight === null ? p.label : `${p.label}  ${kgText(p.weight)}${TYPED_MARK} kg`, bold: true }] }));
   bridgePickups.forEach((p) => {

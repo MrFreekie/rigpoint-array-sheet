@@ -38,20 +38,20 @@ describe('the LF polar pattern', () => {
 
   it('is saved, comes back, and is listed by Update from PDF', () => {
     const doc = newDoc(read('Cardioid'), 'a.pdf');
-    expect(asFile(doc).format).toBe('arraysheet/36');
+    expect(asFile(doc).format).toBe('arraysheet/37');
     expect(firstPattern(openFileText(serialiseDoc(doc, '0.1.0', NOW), null).doc)).toBe('Cardioid');
     const changes = updateChanges(newDoc(read(null), 'a.pdf'), read('Cardioid'), 'b.pdf');
     expect(changes.map((c) => c.what)).toContain('LF polar pattern');
   });
 
-  it('opens a version 35 file unchanged, and refuses an over-long pattern and a version 37 file', () => {
+  it('opens a version 35 file unchanged, and refuses an over-long pattern and a version 38 file', () => {
     const f = asFile(newDoc(read(null), 'a.pdf'));
     f.format = 'arraysheet/35';
     expect(openFileText(JSON.stringify(f), null).warning).toBeNull();
     const long = asFile(newDoc(read('Cardioid'), 'a.pdf'));
     long.report.sources[0].tuning.lfPolar = 'x'.repeat(41);
     expect(() => openFileText(JSON.stringify(long), null)).toThrow(/LF polar pattern: is too long/);
-    long.format = 'arraysheet/37';
+    long.format = 'arraysheet/38';
     expect(() => openFileText(JSON.stringify(long), null)).toThrow(/newer version/);
   });
 });

@@ -23,6 +23,8 @@ export interface TuningRow {
   index: number;
   /** One cell for each of TUNING_COLUMNS. */
   cells: TuningCell[];
+  /** Set when the file was saved before the app read this array's LF polar pattern. */
+  lfNotRead?: true | undefined;
 }
 
 /** True when the report holds tuning: a file saved before the app read it has none. */
@@ -57,10 +59,14 @@ function figureCell(own: string | null, unit: string, groups: { group: string; v
   ];
 }
 
+/** Why the column is blank in a file saved before the app read it: a blank there does not mean the report states none. */
+const LF_NOT_READ_SENTENCE = 'This file was saved before the app read the LF polar pattern, so that column is blank. To read it, use Update from PDF with the same report. A read-only file needs a new revision first.';
+
 /** The lines under the table: what a blank means, what is not read, and the key to the smaller lines when a row has one. */
 export function tuningFootnotes(rows: readonly TuningRow[]): string[] {
   const groupLines = rows.some((r) => [1, 2].some((c) => (r.cells[c] ?? []).some((l) => l.small)));
-  return [MISSING_TUNING_SENTENCE, TUNING_NOT_READ_SENTENCE, ...(groupLines ? [TUNING_GROUP_KEY] : [])];
+  const older = rows.some((r) => r.lfNotRead) ? [LF_NOT_READ_SENTENCE] : [];
+  return [MISSING_TUNING_SENTENCE, ...older, TUNING_NOT_READ_SENTENCE, ...(groupLines ? [TUNING_GROUP_KEY] : [])];
 }
 
 /** One row for each array that is not deleted, mirror images included, in the order of the report. */
@@ -80,6 +86,7 @@ export function tuningRows(doc: Doc): TuningRow[] {
     const text = (value: string) => (value === '' ? [] : [line(value)]);
     rows.push({
       index,
+      ...(t?.lfPolar === null ? { lfNotRead: true as const } : {}),
       cells: [
         [line(name), ...(name !== s.name ? [line(`Soundvision name: ${s.name}`, true)] : []), ...mirrorLine],
         figureCell(t?.delay ?? null, 'ms', (t?.groups ?? []).map((g) => ({ group: g.group, value: g.delay }))),

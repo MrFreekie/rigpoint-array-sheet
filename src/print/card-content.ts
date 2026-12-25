@@ -293,6 +293,8 @@ const EMPTY_PATCH_BOX: PatchColour = { name: 'empty', fill: '#ffffff', text: '#0
 
 /** The chip of a cell of a patch column: its colour when it is a single digit, the empty pencil box when it is blank, and null for text and for every other column. Text is drawn plain. */
 export function patchChip(column: string, cell: string): PatchColour | null {
+  // The control channel of the summary: an empty one is a box to write in too. A typed one stays plain, never a colour.
+  if (column === 'Ch') return cell === '' ? EMPTY_PATCH_BOX : null;
   if (!isPatchColumn(column)) return null;
   if (cell === '') return EMPTY_PATCH_BOX;
   return isPatchDigit(cell) ? PATCH_COLOURS[cell] : null;

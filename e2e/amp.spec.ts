@@ -62,7 +62,7 @@ test('an Amp IP and an Output are typed for each enclosure, saved, reopened, and
 
   const saved = await save(page);
   const json = saved.json as unknown as Saved & { format: string };
-  expect(json.format).toBe('arraysheet/36');
+  expect(json.format).toBe('arraysheet/37');
   const at = json.report.sources.findIndex((s) => s.name === 'KARA II L Out');
   expect(json.patch[at]?.[0]).toEqual({ feeder: '', way: '', ip: '1.12', output: 'AB' });
   expect(json.patch[at]?.[1]).toEqual({ feeder: '', way: '', ip: '007', output: 'ABCD' });

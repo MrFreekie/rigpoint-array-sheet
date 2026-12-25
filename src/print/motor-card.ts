@@ -36,7 +36,12 @@ function patchPoints(doc: Doc, model: SheetModel, sources: ReadonlySet<number>):
   });
   // The bridge's name alone: its table cell goes on with the size and tilt.
   const table = bridgeTable(cableBridges(doc.cableBridges, doc.job.prefixCb), doc.symbolValues);
-  const bridges = (table.refs ?? []).map((ref, i) => ({ ref, point: table.rows[i]?.[0] ?? '', description: (table.rows[i]?.[1] ?? '').split(',')[0] ?? '' }));
+  // Every pickup of a bridge has the bridge's name, so each says which pickup it is, as the Cable bridges box counts them.
+  const bridges = (table.refs ?? []).map((ref, i) => {
+    const name = (table.rows[i]?.[1] ?? '').split(',')[0] ?? '';
+    const which = ref.kind === 'bridge' ? `, pickup ${ref.pickup + 1} of ${doc.cableBridges[ref.i]?.pickups.length ?? 0}` : '';
+    return { ref, point: table.rows[i]?.[0] ?? '', description: `${name}${which}` };
+  });
   return [...arrays, ...points, ...bridges];
 }
 
