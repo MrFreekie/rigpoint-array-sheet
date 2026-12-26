@@ -34,7 +34,7 @@ Notes for anyone changing the code. If you only want to use the app, see the [RE
 
 `npm run ci` must pass before a push.
 
-Playwright builds the app and serves `dist/` on port 4173 itself. If a preview server is already running there it reuses it, so stop a stale one first. Set `E2E_BASE_URL` to run the suite against a deployed site instead. Locally it runs three workers. A full run under load can show a timeout or two, so rerun that spec alone before worrying. `npx playwright test --project=chromium --workers=2` is a gentler run. The phone project is `iphone-se`, and `android` is the other one. Firefox may not start on Windows. CI on Linux runs it, so use `npm run e2e:chromium` locally if it will not launch.
+Playwright builds the app and serves `dist/` on port 4173 itself. If a preview server is already running there it reuses it, so stop a stale one first. Set `E2E_BASE_URL` to run the suite against a deployed site instead, or `E2E_SKIP_BUILD=1` to test the `dist/` that is already there. Locally it runs three workers. A full run under load can show a timeout or two, so rerun that spec alone before worrying. `npx playwright test --project=chromium --workers=2` is a gentler run. The phone project is `iphone-se`, and `android` is the other one. Firefox may not start on Windows. CI on Linux runs it, so use `npm run e2e:chromium` locally if it will not launch.
 
 ESLint reads the whole tree. A stray worktree in `.claude/worktrees` makes `npm run lint` fail, so run `npx eslint src e2e` while one exists.
 
@@ -538,9 +538,11 @@ Card content (`src/print/card-content.ts`) is plain data that both the print car
 
 ## CI and deploy
 
-`.github/workflows/ci.yml` runs on every pull request and on every push to a branch other than main, and it can be called by another workflow. On Ubuntu with Node 24 it runs `npm ci`, typecheck, lint, the unit tests, the build, then installs Chromium, Firefox and WebKit and runs `npm run e2e` (two workers, one retry). When something fails it keeps the Playwright report for 14 days. The sample PDFs are not in the repository, so the tests that need them skip in CI.
+`.github/workflows/ci.yml` runs on every pull request and on every push to a branch other than main, and it can be called by another workflow. On Ubuntu with Node 24 it runs `npm ci`, typecheck, lint, the unit tests, the build, then installs Chromium, Firefox and WebKit and runs `npm run e2e` against that same build (two workers, one retry). When something fails it keeps the Playwright report for 14 days. The sample PDFs are not in the repository, so the tests that need them skip in CI.
 
-`.github/workflows/deploy.yml` runs on every push to main, and by hand. It first calls `ci.yml`, so main is checked there. Only when every check passes does it build the app and publish `dist/` to GitHub Pages. One deploy runs at a time, and a deploy in progress is not cancelled.
+`.github/workflows/deploy.yml` runs on every push to main, and by hand. It first calls `ci.yml` with `upload-site` on, so main is checked there and the `dist/` that passed is kept. Only when every check passes does it publish that `dist/` to GitHub Pages. Nothing is built again. Only the publishing job has permission to change the site. One deploy runs at a time, and a deploy in progress is not cancelled.
+
+Every action in both files is pinned to a full commit, with its version in a comment beside it. To update one, change the commit and the comment together.
 
 Commit and push only when the owner approves, because a push to main deploys. Watch a run with `gh run watch <id>`. If the browser install step hangs, cancel the run with `gh run cancel <id>`, wait until it reads completed, then `gh run rerun <id>`. Before any push, check the change for real names, venues, email addresses and Soundvision reports.
 
