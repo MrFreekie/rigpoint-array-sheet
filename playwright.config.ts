@@ -3,6 +3,8 @@ import { defineConfig, devices } from '@playwright/test';
 const PORT = 4173;
 /** Set E2E_BASE_URL to test a deployed site, e.g. https://arraysheet.freekieaudio.uk/ */
 const LIVE = process.env.E2E_BASE_URL;
+/** Set E2E_SKIP_BUILD=1 to test the dist/ that is already there. CI does, so that the build it tests is the one it publishes. */
+const BUILD = process.env.E2E_SKIP_BUILD === '1' ? '' : 'npm run build && ';
 const BASE = LIVE ?? `http://localhost:${PORT}/`;
 
 export default defineConfig({
@@ -31,7 +33,7 @@ export default defineConfig({
     ? {}
     : {
         webServer: {
-          command: `npm run build && npm run preview -- --port ${PORT} --strictPort`,
+          command: `${BUILD}npm run preview -- --port ${PORT} --strictPort`,
           url: BASE,
           reuseExistingServer: !process.env.CI,
           timeout: 120_000,
