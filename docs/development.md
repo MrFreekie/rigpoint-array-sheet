@@ -542,7 +542,7 @@ Card content (`src/print/card-content.ts`) is plain data that both the print car
 
 `.github/workflows/deploy.yml` runs on every push to main, and by hand. It first calls `ci.yml` with `upload-site` on, so main is checked there and the `dist/` that passed is kept. Only when every check passes does it publish that `dist/` to GitHub Pages. Nothing is built again. Only the publishing job has permission to change the site. One deploy runs at a time, and a deploy in progress is not cancelled.
 
-Every action in both files is pinned to a full commit, with its version in a comment beside it. To update one, change the commit and the comment together.
+Every action in both files is pinned to a full commit, with its version in a comment beside it. To update one, change the commit and the comment together. Dependabot (`.github/dependabot.yml`) checks them monthly and puts any updates in one pull request. `upload-pages-artifact` and `deploy-pages` only run on main, so the checks on that pull request do not try them. Watch the deploy after merging an update to either.
 
 Commit and push only when the owner approves, because a push to main deploys. Watch a run with `gh run watch <id>`. If the browser install step hangs, cancel the run with `gh run cancel <id>`, wait until it reads completed, then `gh run rerun <id>`. Before any push, check the change for real names, venues, email addresses and Soundvision reports.
 
